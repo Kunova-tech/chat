@@ -174,6 +174,19 @@ class PresenceTrackerTests {
         }
     }
 
+    /** 服务器关的时候记还连着的人的最后在线时间，但「显示为离线」的不记：和平时断开一样 */
+    @Test
+    void shuttingDownDoesNotGiveAwayPeopleShownAsOffline() {
+        var lastSeen = mock(LastSeenRepository.class);
+        var tracker = new PresenceTracker(directory(), (userIds, event) -> { }, lastSeen, PresenceChoices.inMemory());
+        tracker.connected(connectedEvent(ann, "s1"));
+        tracker.connected(connectedEvent(ben, "s2"));
+        tracker.choose(ann, PresenceChoices.Choice.OFFLINE);
+        tracker.shutdown();
+        org.mockito.Mockito.verify(lastSeen).recordAll(org.mockito.ArgumentMatchers.eq(java.util.Set.of(ben)),
+            org.mockito.ArgumentMatchers.any());
+    }
+
     /** 设了状态马上推给同事，自己别的设备也收到 presence.chosen */
     @Test
     void choosingAStatusIsPushed() throws Exception {

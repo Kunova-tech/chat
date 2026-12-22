@@ -1,7 +1,7 @@
 import { departmentLabel } from '../profile/details'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useSearchParams } from 'react-router'
+import { useLocation, useSearchParams } from 'react-router'
 import { useMe } from '../api/account'
 import {
   deleteEmployee,
@@ -68,13 +68,21 @@ export function EmployeesTab({
   const [typed, setTyped] = useState('')
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>(askedState ?? 'all')
-  // 左栏的「几人没设密码」改了地址：跟着换筛选
-  const [seenState, setSeenState] = useState(askedState)
-  if (askedState !== seenState) {
-    setSeenState(askedState)
-    if (askedState) setFilter(askedState)
-  }
   const [dept, setDept] = useState('')
+  // 已经在这一页时点了链接（左栏的「几人没设密码」、某个人）：照链接的来，之前搜的词、选的部门去掉，不然要看的人可能被筛掉了。
+  // 看的是 key 不是地址：点的还是同一个链接也算（中间自己换过筛选）
+  const { key } = useLocation()
+  const [seenKey, setSeenKey] = useState(key)
+  if (key !== seenKey) {
+    setSeenKey(key)
+    const person = params.get('person')
+    if (askedState || person) {
+      setFilter(askedState ?? 'all')
+      setQuery('')
+      setDept('')
+      setManagingId(person)
+    }
+  }
   const [notice, setNotice] = useState<{ text: string; tone: 'ok' | 'error' } | null>(null)
   // 所有操作共用一个：同一时间只会有一个在跑，错误显示在弹窗里（没有弹窗时显示在列表上面）
   const act = useAdminAction((job: () => Promise<unknown>) => job())

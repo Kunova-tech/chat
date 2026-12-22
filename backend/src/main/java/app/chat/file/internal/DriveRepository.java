@@ -167,6 +167,12 @@ class DriveRepository {
         return sql.query((rs, n) -> new Listed(item(rs, n), rs.getInt("child_count"))).list();
     }
 
+    /** 单独一项，像列表里那样带里面有几项 */
+    Optional<Listed> listed(UUID id) {
+        return jdbc.sql("SELECT " + COLUMNS + ", " + CHILD_COUNT + " AS child_count FROM drive_items i WHERE i.id = :id")
+            .param("id", id).query((rs, n) -> new Listed(item(rs, n), rs.getInt("child_count"))).optional();
+    }
+
     /** 从最上层到这一项（含这一项）的每一层：id 和名字。最多往上找 100 层（正常不超过 20 层）：数据万一绕成圈也停得下来 */
     List<Named> path(UUID itemId) {
         return jdbc.sql("""

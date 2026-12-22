@@ -109,6 +109,32 @@ class SearchFlowTests extends IntegrationTest {
         assertThat(bodies(second)).containsExactly("第 3 条 周报", "第 2 条 周报");
     }
 
+    /** 翻页时上一页最后一条所在的团队被删了：带着那条的时间接着翻，不漏掉后面的 */
+    @Test
+    void keepsPagingAfterTheLastHitIsDeleted() {
+        var older = team();
+        var doomed = createTeam("Doomed", older.admin(), older.member());
+        String general = null;
+        for (var c : older.admin().get("/api/teams/" + doomed + "/conversations").json()) {
+            if (c.path("isDefault").asBoolean()) {
+                general = c.path("id").asString();
+            }
+        }
+        send(older.admin(), older.general(), "盘点 旧的");
+        send(older.admin(), general, "盘点 新的");
+        var first = search(older.member(), null, "盘点", "&limit=1").json();
+        assertThat(bodies(first)).containsExactly("盘点 新的");
+        var last = first.path("results").get(0);
+        assertThat(companyAdmin().delete("/api/teams/" + doomed).status()).isEqualTo(204);
+
+        var before = "&limit=1&before=" + last.path("messageId").asString();
+        var next = search(older.member(), null, "盘点", before + "&beforeAt=" + last.path("createdAt").asString());
+        assertThat(next.status()).as(next.body()).isEqualTo(200);
+        assertThat(bodies(next.json())).containsExactly("盘点 旧的");
+        // 旧页面只给 id：说明白，不当成没有更多了
+        assertThat(search(older.member(), null, "盘点", before).code()).isEqualTo("search_cursor_gone");
+    }
+
     @Test
     void findsAttachmentsByFileName() {
         var t = team();

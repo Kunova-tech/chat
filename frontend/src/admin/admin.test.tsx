@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Me } from '../api/types'
 import type { DepartmentRow, Employee } from '../api/admin'
@@ -261,6 +261,65 @@ describe('admin console', () => {
     expect(within(panel).getByRole('button', { name: '重设密码', hidden: true })).toBeInTheDocument()
     // 不能给自己发消息
     expect(within(panel).getByRole('button', { name: '发消息', hidden: true })).toBeDisabled()
+  })
+
+  it('the waiting link clears an earlier search, and a person link switches the open panel', async () => {
+    const { router } = renderAt(
+      '/admin',
+      backend({
+        employees: [
+          employee({ id: 'u2', displayName: 'Chen Chen' }),
+          employee({ id: 'u3', displayName: 'New Kid', passwordSet: false, lastSignInAt: null }),
+        ],
+      }),
+    )
+    const list = await screen.findByRole('region', { name: '员工名单' })
+    await within(list).findByText('New Kid')
+    const search = screen.getByRole('searchbox', { name: '按名字或邮箱找' })
+    const link = document.querySelector('.admin-nav-waiting')!
+    fireEvent.change(search, { target: { value: 'chen' } })
+    fireEvent.click(link)
+    expect(await within(list).findByText('New Kid')).toBeInTheDocument()
+    expect(search).toHaveValue('')
+    // 地址没变也算：自己换了筛选再点一次
+    fireEvent.click(screen.getByRole('button', { name: /全部\s*2/ }))
+    fireEvent.click(link)
+    await waitFor(() => expect(within(list).queryByText('Chen Chen')).toBeNull())
+
+    await act(() => router.navigate('/admin?person=u2'))
+    await waitFor(() => expect(document.querySelector('.employee-panel.is-inline h2')).toHaveTextContent('Chen Chen'))
+    await act(() => router.navigate('/admin?person=u3'))
+    await waitFor(() => expect(document.querySelector('.employee-panel.is-inline h2')).toHaveTextContent('New Kid'))
+  })
+
+  it('the open panel follows a change by another admin and never puts the old value back', async () => {
+    let now = employee({ phone: '111' })
+    const base = backend()
+    const { fetchMock, client } = renderAt('/admin', (url, init) => {
+      if (url === '/api/admin/employees') return { status: 200, body: [now] }
+      if (url.endsWith('/u2/profile') && init?.method === 'PUT') {
+        now = { ...now, phone: JSON.parse(init.body as string).phone }
+        return { status: 200, body: now }
+      }
+      return base(url, init)
+    })
+    const panel = await openPanel('Chen Chen')
+    const save = within(panel).getByRole('button', { name: '保存' })
+    fireEvent.change(within(panel).getByLabelText('电话'), { target: { value: '222' } })
+
+    // 别的管理员改了名字和电话
+    now = { ...now, displayName: 'Chen New', phone: '333' }
+    await act(() => client.invalidateQueries({ queryKey: ['admin'] }))
+    await waitFor(() => expect(within(panel).getByLabelText('显示名称')).toHaveValue('Chen New'))
+    expect(within(panel).getByLabelText('电话')).toHaveValue('222')
+    expect(within(panel).getByText('刚被别人改过：电话「333」。保存会换成你写的。')).toBeInTheDocument()
+
+    fireEvent.click(save)
+    await waitFor(() => expect(callsTo(fetchMock, '/u2/profile')).toHaveLength(1))
+    expect(callsTo(fetchMock, '/employees/u2')).toHaveLength(0)
+    expect(await within(panel).findByText('已保存')).toBeInTheDocument()
+    expect(within(panel).queryByText(/刚被别人改过/)).toBeNull()
+    expect(save).toBeDisabled()
   })
 
   it('edit profile: name, department and phone save together (no job title)', async () => {

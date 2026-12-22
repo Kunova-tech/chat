@@ -394,14 +394,24 @@ export function AddTeamMembersDialog({ teamId, teamName, open, onClose, onAdded 
       }
     >
       <p className="dialog-text">{t('teams.members.addLead')}</p>
-      {open && members.isSuccess && (
+      {open && members.data && (
         <TeamPeoplePicker
           teamId={teamId}
           wide
-          exclude={(members.data ?? []).map((m) => m.userId)}
+          exclude={members.data.map((m) => m.userId)}
           picked={picked}
           onChange={setPicked}
         />
+      )}
+      {/* 名单没拉到就不知道谁已经在里面，先不让选：说明原因，能重试 */}
+      {open && !members.data && members.isFetching && <p className="empty">{t('common.loading')}</p>}
+      {open && !members.data && !members.isFetching && (
+        <>
+          <ErrorNotice error={members.error} />
+          <Button variant="quiet" size="small" onClick={() => void members.refetch()}>
+            {t('common.retry')}
+          </Button>
+        </>
       )}
       <ErrorNotice error={add.error} />
     </Dialog>

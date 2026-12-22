@@ -109,6 +109,19 @@ class DailyReportTests extends IntegrationTest {
         clock.advance(Duration.ofMinutes(5));
         job.remind();
         assertThat(pushes.to(device)).hasSize(3);
+        // 改走再改回来：没提醒过的 19:45 提醒一次，已经提醒过的 19:42 不再提醒
+        admin.put("/api/admin/departments/" + department + "/daily-report", Map.of("on", true, "at", "19:45"));
+        job.remind();
+        assertThat(pushes.await(device, 4)).hasSize(4);
+        admin.put("/api/admin/departments/" + department + "/daily-report", Map.of("on", true, "at", "19:42"));
+        assertThat(job.remind()).isZero();
+        admin.put("/api/admin/departments/" + department + "/daily-report", Map.of("on", true, "at", "19:45"));
+        assertThat(job.remind()).isZero();
+        // 第二天从头算
+        admin.put("/api/admin/departments/" + department + "/daily-report", Map.of("on", true, "at", "19:42"));
+        clock.set(LocalDateTime.of(2027, 1, 14, 19, 43).atZone(ZONE).toInstant());
+        job.remind();
+        assertThat(pushes.await(device, 5)).hasSize(5);
         // 只开关、不带时间：时间不变
         var off = admin.put("/api/admin/departments/" + department + "/daily-report", Map.of("on", false));
         assertThat(off.json().path("dailyReportAt").asString()).isEqualTo("19:42");

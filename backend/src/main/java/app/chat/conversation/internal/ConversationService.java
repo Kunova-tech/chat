@@ -829,10 +829,8 @@ class ConversationService implements ChannelPosting {
         conversations.createChannel(teamId, name, null, false, true, creatorId);
     }
 
-    /** 新成员（负责人也一样）自动进所有标准频道（含默认频道）；私密频道要有人拉。 */
+    /** 新成员（负责人也一样）自动进所有标准频道（含默认频道）；私密频道要有人拉。团队变了的推送团队模块先发过了（TeamChanged）。 */
     void memberJoined(UUID teamId, UUID userId, boolean leader) {
-        // 先告诉团队里的人团队变了（他的左栏出现这个团队，别人的成员名单里多了他），再推频道
-        teamChanged(teamId, teams.memberIds(teamId));
         // 默认频道（和它的话题）只自动放负责人，别的人由负责人在频道里拉；老的标准频道还是团队全员
         var skip = new java.util.HashSet<UUID>();
         if (!leader) {
@@ -852,7 +850,7 @@ class ConversationService implements ChannelPosting {
         }
     }
 
-    /** 团队信息变了（加入、改名、角色变）：这些人的页面重新问一次团队列表。 */
+    /** 团队信息变了（进人、出人、改名、角色变）：这些人的页面重新问一次团队列表。 */
     void teamChanged(UUID teamId, Collection<UUID> userIds) {
         if (!userIds.isEmpty()) {
             pusher.push(List.copyOf(userIds), RealtimeEvent.of("team.updated", null, null, Map.of("teamId", teamId)));

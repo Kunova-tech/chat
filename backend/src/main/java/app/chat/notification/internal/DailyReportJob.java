@@ -23,7 +23,7 @@ import org.springframework.stereotype.Component;
  * 日报提醒（V70）：开了日报的部门，部门里的人每个工作日（周一到周五）到点收到「该写日报了」，点开是部门频道。
  * 几点由部门定（V71，默认 17:30），按每个人自己的时区（通知设置里的，没存过的用默认时区）。每分钟看一次，到点后一小时内
  * 还没提醒过的发一次（服务器到点时正好在重启也不会漏；过了一小时就不补了，跨不过半夜）。一天只发一次，记在 daily_report_sent；
- * 那里也记着是按几点提醒的（V72），部门改了提醒时间，当天按新时间再提醒一次。
+ * 那里也记着当天按哪几个时间提醒过（V74）：部门改了提醒时间，当天按新时间再提醒一次；改回已经提醒过的时间不再提醒。
  * 遵守免打扰：那会儿在免打扰的人今天就不提醒了。
  */
 @Component
@@ -104,13 +104,17 @@ class DailyReportJob {
         return inWindow ? local.toLocalDate() : null;
     }
 
-    /** 记下今天按 at 提醒过了；今天按同一个时间已经记过（别的实例或上一分钟发过）返回 false，改过时间的照样能再记。 */
+    /** 记下今天按 at 提醒过了；今天按这个时间已经记过（哪怕中间改成过别的时间）返回 false，没提醒过的新时间照样能再记。 */
     private boolean claim(UUID userId, LocalDate today, LocalTime at) {
         return jdbc.sql("""
-                INSERT INTO daily_report_sent (user_id, sent_on, sent_for) VALUES (:user, :day, :at)
-                ON CONFLICT (user_id) DO UPDATE SET sent_on = EXCLUDED.sent_on, sent_for = EXCLUDED.sent_for
-                 WHERE daily_report_sent.sent_on < EXCLUDED.sent_on
-                    OR daily_report_sent.sent_for IS DISTINCT FROM EXCLUDED.sent_for
+                INSERT INTO daily_report_sent AS s (user_id, sent_on, sent_for, sent_times)
+                VALUES (:user, :day, :at, ARRAY[CAST(:at AS time)])
+                ON CONFLICT (user_id) DO UPDATE
+                   SET sent_on = EXCLUDED.sent_on, sent_for = EXCLUDED.sent_for,
+                       sent_times = CASE WHEN s.sent_on = EXCLUDED.sent_on THEN s.sent_times || EXCLUDED.sent_times
+                                         ELSE EXCLUDED.sent_times END
+                 WHERE s.sent_on < EXCLUDED.sent_on
+                    OR (s.sent_for IS DISTINCT FROM EXCLUDED.sent_for AND NOT s.sent_times @> EXCLUDED.sent_times)
                 """)
             .param("user", userId).param("day", today).param("at", at).update() > 0;
     }

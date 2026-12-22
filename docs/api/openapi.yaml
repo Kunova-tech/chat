@@ -1480,7 +1480,7 @@ paths:
       - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
     patch:
       tags: [teams]
-      summary: 设为负责人或成员（只有公司管理员）。团队可以没有负责人
+      summary: 设为负责人或成员（只有公司管理员）。团队可以没有负责人。本来就是这个角色时什么都不做（不记操作记录、不推送）
       requestBody:
         required: true
         content:
@@ -2797,7 +2797,7 @@ paths:
       tags: [drive]
       summary: |
         上传一个文件（multipart，字段 file，什么类型都行）。一个请求最多 100 MB；更大的（最多 2 GB）先分片上传（/api/uploads），再带 uploadId、不带请求体调这里。path 是上传整个文件夹时的相对路径（含文件名，「设计稿/图标/a.png」），
-        里面的文件夹没有就建。重名的文件自动改成「名字 (1).扩展名」。空间算这棵树的主人的；不够 409 drive_full。每人每小时最多 1000 个
+        里面的文件夹没有就建；和已有的文件同名时文件夹叫「名字 (1)」，已经有这个文件夹就放进去。重名的文件自动改成「名字 (1).扩展名」，超过 200 字时截短名字、留着扩展名。空间算这棵树的主人的；不够 409 drive_full。每人每小时最多 1000 个
       parameters:
         - { name: parentId, in: query, schema: { type: string, format: uuid } }
         - { name: channelId, in: query, description: parentId 为空时传到这个频道文件库的最上层（占团队空间，不够 409 drive_team_full）, schema: { type: string, format: uuid } }
@@ -3436,11 +3436,12 @@ paths:
       summary: |
         搜消息正文和附件文件名（不分大小写，% 和 _ 按普通字符），搜自己所在的所有会话（频道、私聊、小群），撤回的不算。
         命中项的 teamId 是频道所在团队，私聊和小群为 null。
-        最新的在前；下一页把这一页最后一条的 messageId 传给 before
+        最新的在前；下一页把这一页最后一条的 messageId 传给 before、createdAt 传给 beforeAt
       parameters:
         - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 100 } }
         - { name: conversationId, in: query, schema: { type: string, format: uuid }, description: 只在这个会话里搜 }
         - { name: before, in: query, schema: { type: string, format: uuid } }
+        - { name: beforeAt, in: query, schema: { type: string, format: date-time }, description: before 那条的 createdAt；带上它，那条消息已经被删掉（团队删了）也能接着翻 }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
       responses:
         "200":
@@ -3456,6 +3457,7 @@ paths:
                     items: { $ref: "#/components/schemas/SearchHit" }
                   hasMore: { type: boolean }
         "400": { description: validation_failed（空的或超过 100 字） }
+        "410": { description: search_cursor_gone：只给了 before、没给 beforeAt，而那条消息已经不在了 }
 
   /api/notifications/push-key:
     get:

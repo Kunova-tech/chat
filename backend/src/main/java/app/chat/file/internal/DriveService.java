@@ -61,6 +61,8 @@ class DriveService implements DriveLookup {
     /** 每人每小时最多往网盘传几个文件（上传整个文件夹时一个文件算一次） */
     static final int UPLOADS_PER_HOUR = 1000;
     static final int MAX_NAME = 200;
+    /** 最后一个点后面（含点）超过这么长就不当扩展名 */
+    private static final int MAX_EXTENSION = 20;
     static final int MAX_SHARES = 50;
     static final int MAX_DEPTH = 20;
     private static final Pattern BAD_NAME = Pattern.compile("[\\p{Cntrl}\\u202A-\\u202E\\u2066-\\u2069/\\\\]");
@@ -500,7 +502,7 @@ class DriveService implements DriveLookup {
             throw nameTaken();
         }
         drive.rename(itemId, clean, userId);
-        return view(drive.find(itemId).orElseThrow(), 0, List.of());
+        return shown(userId, itemId);
     }
 
     /**
@@ -524,14 +526,14 @@ class DriveService implements DriveLookup {
             }
         }
         if (java.util.Objects.equals(row.parentId(), parentId)) {
-            return view(row, 0, List.of());
+            return shown(userId, itemId);
         }
         if (drive.nameTaken(row.space(), parentId, row.name(), row.id())) {
             throw nameTaken();
         }
         checkDepth(parentId, drive.height(itemId));
         drive.move(itemId, parentId, row.name(), userId);
-        return view(drive.find(itemId).orElseThrow(), 0, List.of());
+        return shown(userId, itemId);
     }
 
     /** 删掉：个人网盘的进主人的回收站（编辑者删的也进主人的）；频道文件库的进删的人的，删别人传的要团队负责人 */
@@ -563,7 +565,7 @@ class DriveService implements DriveLookup {
         }
         drive.restore(itemId, parent, uniqueName(row.space(), parent, row.name()));
         log.info("drive.restored id={}", itemId);
-        return view(drive.find(itemId).orElseThrow(), 0, List.of());
+        return shown(userId, itemId);
     }
 
     @Transactional
@@ -1037,11 +1039,21 @@ class DriveService implements DriveLookup {
         if (existing.isPresent()) {
             return existing.get().id();
         }
-        if (drive.nameTaken(space.id(), parentId, name, null)) {
-            // 同名的是个文件：文件夹改个名字放
-            return newFolder(space, parentId, uniqueName(space.id(), parentId, name), by).id();
+        if (!drive.nameTaken(space.id(), parentId, name, null)) {
+            return newFolder(space, parentId, name, by).id();
         }
-        return newFolder(space, parentId, name, by).id();
+        // 同名的是个文件：文件夹叫「名字 (1)」。一起传的下一个文件也走到这里，要进刚建的那个，不能每个文件各建一个
+        for (int i = 1; i < 10_000; i++) {
+            var candidate = numbered(name, i);
+            var folder = drive.childFolder(space.id(), parentId, candidate);
+            if (folder.isPresent()) {
+                return folder.get().id();
+            }
+            if (!drive.nameTaken(space.id(), parentId, candidate, null)) {
+                return newFolder(space, parentId, candidate, by).id();
+            }
+        }
+        throw nameTaken();
     }
 
     private ItemRow newFolder(Space space, UUID parentId, String name, UUID by) {
@@ -1056,16 +1068,28 @@ class DriveService implements DriveLookup {
         if (!drive.nameTaken(owner, parentId, name, null)) {
             return name;
         }
-        int dot = name.lastIndexOf('.');
-        var stem = dot > 0 ? name.substring(0, dot) : name;
-        var ext = dot > 0 ? name.substring(dot) : "";
         for (int i = 1; i < 10_000; i++) {
-            var candidate = stem + " (" + i + ")" + ext;
+            var candidate = numbered(name, i);
             if (!drive.nameTaken(owner, parentId, candidate, null)) {
                 return candidate;
             }
         }
         throw nameTaken();
+    }
+
+    /** 「名字 (2).扩展名」。加上序号超过最长长度时截短前面的名字，扩展名留着（长得不像扩展名的当作名字的一部分） */
+    static String numbered(String name, int i) {
+        int dot = name.lastIndexOf('.');
+        if (dot <= 0 || name.length() - dot > MAX_EXTENSION) {
+            dot = name.length();
+        }
+        var tail = " (" + i + ")" + name.substring(dot);
+        int keep = Math.min(dot, MAX_NAME - tail.length());
+        if (keep < dot && Character.isHighSurrogate(name.charAt(keep - 1))) {
+            keep--; // 不把一个表情切成两半
+        }
+        var stem = name.substring(0, keep);
+        return (keep < dot ? stem.stripTrailing() : stem) + tail;
     }
 
     private static List<String> folderSegments(String path) {
@@ -1104,6 +1128,12 @@ class DriveService implements DriveLookup {
             : Map.<UUID, List<ShareView>>of();
         return decorate(viewer, rows.stream()
             .map(r -> view(r.item(), r.childCount(), shares.getOrDefault(r.item().id(), List.of()))).toList());
+    }
+
+    /** 改完以后的这一项，和列表里看到的一样：里面有几项、分享给了谁（主人才看得到）、评论数、我收藏没有 */
+    ItemView shown(UUID viewer, UUID itemId) {
+        var listed = drive.listed(itemId).orElseThrow(DriveService::notFound);
+        return views(viewer, viewer.equals(listed.item().ownerId()), List.of(listed)).getFirst();
     }
 
     /** 给一批要显示的项填上没解决的评论数、我收藏没有 */

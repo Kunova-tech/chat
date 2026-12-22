@@ -122,7 +122,7 @@ function TeamOverview({ team, onRemoving, onDeleted }: { team: AdminTeam; onRemo
         </div>
       </header>
 
-      <ErrorNotice error={stats.error ?? files.error} />
+      <ErrorNotice error={stats.error ?? files.error ?? members.error} />
 
       <div className="dash-row td-body">
         <div className="dash-wide td-col">
@@ -130,10 +130,13 @@ function TeamOverview({ team, onRemoving, onDeleted }: { team: AdminTeam; onRemo
             <div className="dash-card dash-stat">
               <span className="dash-stat-label">{t('admin.teams.dash.statMembers')}</span>
               <strong className="dash-stat-value">{team.memberCount}</strong>
-              <span className="dash-stat-sub td-online">
-                <i className="td-online-dot" aria-hidden="true" />
-                {t('admin.teams.dash.online', { count: online })}
-              </span>
+              {/* 名单没拉到时不写「0 人在线」 */}
+              {members.data && (
+                <span className="dash-stat-sub td-online">
+                  <i className="td-online-dot" aria-hidden="true" />
+                  {t('admin.teams.dash.online', { count: online })}
+                </span>
+              )}
             </div>
             <div className="dash-card dash-stat">
               <span className="dash-stat-label">{t('admin.teams.dash.statMessages')}</span>

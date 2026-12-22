@@ -2,7 +2,9 @@ package app.chat.search.internal;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -21,8 +23,14 @@ class SearchRepository {
         this.jdbc = jdbc;
     }
 
-    /** 我所在的所有会话（频道、私聊、小群）里搜；只按会话成员过滤。 */
-    List<Hit> search(UUID userId, String query, UUID conversationId, UUID before, int limit) {
+    /** 这条消息是什么时候发的；已经不在库里了（团队、频道删掉了）是空。撤回的还在 */
+    Optional<Instant> sentAt(UUID messageId) {
+        return jdbc.sql("SELECT created_at FROM messages WHERE id = :id").param("id", messageId)
+            .query((rs, i) -> rs.getObject("created_at", OffsetDateTime.class).toInstant()).optional();
+    }
+
+    /** 我所在的所有会话（频道、私聊、小群）里搜；只按会话成员过滤。before、beforeAt 是上一页最后一条的 id 和时间，要一起给。 */
+    List<Hit> search(UUID userId, String query, UUID conversationId, UUID before, Instant beforeAt, int limit) {
         var sql = new StringBuilder("""
             SELECT m.id, m.conversation_id, m.team_id, m.seq, m.sender_id, m.body, m.created_at,
                    (SELECT a.file_name FROM attachments a
@@ -41,7 +49,7 @@ class SearchRepository {
             sql.append(" AND m.conversation_id = :c");
         }
         if (before != null) {
-            sql.append(" AND (m.created_at, m.id) < (SELECT created_at, id FROM messages WHERE id = :before)");
+            sql.append(" AND (m.created_at, m.id) < (:beforeAt, :before)");
         }
         sql.append(" ORDER BY m.created_at DESC, m.id DESC LIMIT :limit");
         var statement = jdbc.sql(sql.toString())
@@ -51,7 +59,8 @@ class SearchRepository {
             statement = statement.param("c", conversationId);
         }
         if (before != null) {
-            statement = statement.param("before", before);
+            statement = statement.param("before", before)
+                .param("beforeAt", OffsetDateTime.ofInstant(beforeAt, ZoneOffset.UTC));
         }
         return statement.query((rs, i) -> new Hit(
             rs.getObject("id", UUID.class),
