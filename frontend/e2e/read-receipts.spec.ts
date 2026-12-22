@@ -54,7 +54,7 @@ test('read receipts: dm sent/read, read n/m in the menu, group list', async ({ b
   await expect(secondRow.getByText('已读', { exact: true })).toBeVisible({ timeout: 15_000 })
 
   // 3. 像 Teams：旧的那条在「更多」菜单里也有「已读 1/1」，点开是名单
-  await firstRow.hover()
+  await firstRow.locator('.msg-body').hover()
   await firstRow.getByRole('button', { name: '更多' }).click()
   await a.getByRole('menuitem', { name: '已读 1/1' }).click()
   const dmDialog = a.getByRole('dialog', { name: '全部已读' })

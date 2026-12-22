@@ -1805,8 +1805,8 @@
   transition: opacity 0.12s;
 }
 
-/* 只在鼠标移上去、键盘聚焦（focus-visible）或它的菜单、表情面板开着时显示；点过一下留下的焦点不算 */
-.msg:hover .msg-tools,
+/* 只在鼠标碰到气泡（同一行旁边的空白不算）、键盘聚焦（focus-visible）或它的菜单、表情面板开着时显示；点过一下留下的焦点不算 */
+.msg-bubble-wrap:hover .msg-tools,
 .msg:has(:focus-visible) .msg-tools,
 .msg:has(.msg-tool[aria-expanded='true']) .msg-tools {
   opacity: 1;
@@ -1820,7 +1820,7 @@
     pointer-events: auto;
   }
 
-  .msg:hover:not(.is-active, :has(:focus-visible)) .msg-tools {
+  .msg:not(.is-active, :has(:focus-visible)) .msg-bubble-wrap:hover .msg-tools {
     opacity: 0;
     pointer-events: none;
   }

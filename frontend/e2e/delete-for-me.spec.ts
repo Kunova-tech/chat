@@ -15,7 +15,7 @@ const send = async (page: Page, to: string, text: string) => {
 
 const openMore = async (page: Page, text: string) => {
   const row = page.locator('.msg', { hasText: text })
-  await row.hover()
+  await row.locator('.msg-body').hover()
   await row.getByRole('button', { name: '更多' }).click()
   return page.getByRole('menu', { name: '消息操作' })
 }

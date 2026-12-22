@@ -41,14 +41,14 @@ test('two people chat in real time: message, mention, reaction, quote reply, edi
   await expect(messageRow(a.page, '发布前请看一下').locator('.mention')).toHaveCount(0)
 
   // 2. 王芳加表情：陈晨 1 秒内看到
-  await rowB.hover()
+  await rowB.locator('.msg-body').hover()
   await rowB.getByRole('button', { name: '加表情' }).click()
   await b.page.getByRole('group', { name: '加表情' }).getByRole('button', { name: '🎉' }).first().click()
   const rowA = messageRow(a.page, '发布前请看一下')
   await expect(rowA.locator('.reaction')).toContainText('🎉', WITHIN_ONE_SECOND)
 
   // 3. 王芳引用回复：回复直接出现在聊天里，陈晨 1 秒内看到，带着原消息的引用
-  await rowB.hover()
+  await rowB.locator('.msg-body').hover()
   await rowB.getByRole('button', { name: '更多' }).click()
   await b.page.getByRole('menuitem', { name: '回复' }).click()
   await expect(b.page.locator('.reply-bar')).toContainText(`回复 ${nameA}`)
@@ -61,7 +61,7 @@ test('two people chat in real time: message, mention, reaction, quote reply, edi
   await expect(replyA.locator('.quote')).toContainText('发布前请看一下', WITHIN_ONE_SECOND)
 
   // 4. 陈晨编辑（在底部输入框里改）：王芳 1 秒内看到新内容和「编辑于 …」，引用里的内容也跟着变；点它看得到改之前的
-  await rowA.hover()
+  await rowA.locator('.msg-body').hover()
   await rowA.getByRole('button', { name: '更多' }).click()
   await a.page.getByRole('menuitem', { name: '编辑' }).click()
   await expect(a.page.locator('.reply-bar.is-edit')).toContainText('编辑消息')
@@ -82,7 +82,7 @@ test('two people chat in real time: message, mention, reaction, quote reply, edi
 
   // 5. 陈晨撤回：王芳 1 秒内看到「撤回了一条消息」，回复还在，引用显示原消息已撤回
   const editedA = messageRow(a.page, '（周五前）')
-  await editedA.hover()
+  await editedA.locator('.msg-body').hover()
   await editedA.getByRole('button', { name: '更多' }).click()
   // 菜单里是「删除」，自己 24 小时内的消息在弹窗里选「为所有人撤回」
   await a.page.getByRole('menuitem', { name: '删除' }).click()

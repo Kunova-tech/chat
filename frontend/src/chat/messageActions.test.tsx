@@ -118,20 +118,23 @@ describe('message actions: desktop toolbar and menu', () => {
     expect(names).toEqual(['👍', '❤️', '😆', '😮', '😢', '😡', '加表情', '回复', '更多'])
   })
 
-  it('toolbar: only there while the mouse is on the message (thousands of messages would each carry one)', () => {
+  it('toolbar: only there while the mouse is on the bubble, not the empty space beside it (thousands of messages would each carry one)', () => {
     show(message({ senderId: 'u2' }), true, false)
     expect(screen.queryByRole('toolbar', { name: '消息操作' })).toBeNull()
     const row = document.getElementById('msg-m1')!
     fireEvent.pointerOver(row)
+    expect(screen.queryByRole('toolbar', { name: '消息操作' })).toBeNull()
+    const bubble = row.querySelector('.msg-bubble-wrap')!
+    fireEvent.pointerOver(bubble)
     expect(screen.getByRole('toolbar', { name: '消息操作' })).toBeInTheDocument()
-    fireEvent.pointerOut(row)
+    fireEvent.pointerOut(bubble)
     expect(screen.queryByRole('toolbar', { name: '消息操作' })).toBeNull()
   })
 
   it('toolbar: stays while its more menu is open, even after the mouse leaves', () => {
     show(message({ senderId: 'u2' }))
     fireEvent.click(screen.getByRole('button', { name: '更多' }))
-    fireEvent.pointerOut(document.getElementById('msg-m1')!)
+    fireEvent.pointerOut(document.querySelector('#msg-m1 .msg-bubble-wrap')!)
     expect(screen.getByRole('toolbar', { name: '消息操作' })).toBeInTheDocument()
     expect(screen.getByRole('menu', { name: '消息操作' })).toBeInTheDocument()
   })
