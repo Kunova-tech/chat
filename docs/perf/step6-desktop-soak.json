@@ -1,0 +1,291 @@
+{
+ "rows": [
+  {
+   "name": "开始",
+   "heapMB": 24.73,
+   "nodes": 8332,
+   "docs": 4,
+   "listeners": 1561,
+   "renderer": 269,
+   "gpu": 275,
+   "main": 144,
+   "total": 713
+  },
+  {
+   "name": "安静 1",
+   "heapMB": 22.52,
+   "nodes": 8221,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 357,
+   "gpu": 619,
+   "main": 143,
+   "total": 1144
+  },
+  {
+   "name": "安静 2",
+   "heapMB": 22.82,
+   "nodes": 8213,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 392,
+   "gpu": 812,
+   "main": 137,
+   "total": 1367
+  },
+  {
+   "name": "安静 3",
+   "heapMB": 22.98,
+   "nodes": 8209,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 442,
+   "gpu": 882,
+   "main": 138,
+   "total": 1487
+  },
+  {
+   "name": "安静 4",
+   "heapMB": 23.19,
+   "nodes": 8209,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 475,
+   "gpu": 901,
+   "main": 138,
+   "total": 1540
+  },
+  {
+   "name": "安静 5",
+   "heapMB": 23.32,
+   "nodes": 8209,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 494,
+   "gpu": 916,
+   "main": 141,
+   "total": 1577
+  },
+  {
+   "name": "安静 6",
+   "heapMB": 23.37,
+   "nodes": 8209,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 499,
+   "gpu": 1030,
+   "main": 137,
+   "total": 1692
+  },
+  {
+   "name": "安静 7",
+   "heapMB": 23.52,
+   "nodes": 8209,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 523,
+   "gpu": 1016,
+   "main": 138,
+   "total": 1702
+  },
+  {
+   "name": "安静 8",
+   "heapMB": 23.82,
+   "nodes": 8209,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 514,
+   "gpu": 971,
+   "main": 141,
+   "total": 1651
+  },
+  {
+   "name": "安静 9",
+   "heapMB": 23.9,
+   "nodes": 8209,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 515,
+   "gpu": 1044,
+   "main": 138,
+   "total": 1722
+  },
+  {
+   "name": "安静 10",
+   "heapMB": 24,
+   "nodes": 8209,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 519,
+   "gpu": 996,
+   "main": 140,
+   "total": 1680
+  },
+  {
+   "name": "安静 11",
+   "heapMB": 24.1,
+   "nodes": 8209,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 510,
+   "gpu": 994,
+   "main": 140,
+   "total": 1669
+  },
+  {
+   "name": "安静 12",
+   "heapMB": 24.38,
+   "nodes": 8209,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 527,
+   "gpu": 1055,
+   "main": 137,
+   "total": 1745
+  },
+  {
+   "name": "安静 13",
+   "heapMB": 24.37,
+   "nodes": 8209,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 514,
+   "gpu": 968,
+   "main": 142,
+   "total": 1649
+  },
+  {
+   "name": "安静 14",
+   "heapMB": 24.5,
+   "nodes": 8205,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 531,
+   "gpu": 1003,
+   "main": 140,
+   "total": 1700
+  },
+  {
+   "name": "来消息 1",
+   "heapMB": 24.87,
+   "nodes": 8217,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 545,
+   "gpu": 1050,
+   "main": 145,
+   "total": 1765
+  },
+  {
+   "name": "来消息 2",
+   "heapMB": 25,
+   "nodes": 8209,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 536,
+   "gpu": 967,
+   "main": 142,
+   "total": 1671
+  },
+  {
+   "name": "来消息 3",
+   "heapMB": 25.03,
+   "nodes": 8209,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 566,
+   "gpu": 1008,
+   "main": 144,
+   "total": 1744
+  },
+  {
+   "name": "来消息 4",
+   "heapMB": 25.17,
+   "nodes": 8213,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 567,
+   "gpu": 1032,
+   "main": 141,
+   "total": 1766
+  },
+  {
+   "name": "来消息 5",
+   "heapMB": 25.24,
+   "nodes": 8209,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 550,
+   "gpu": 994,
+   "main": 145,
+   "total": 1714
+  },
+  {
+   "name": "来消息 6",
+   "heapMB": 25.37,
+   "nodes": 8209,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 530,
+   "gpu": 1045,
+   "main": 144,
+   "total": 1745
+  },
+  {
+   "name": "来消息 7",
+   "heapMB": 25.27,
+   "nodes": 8205,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 543,
+   "gpu": 1005,
+   "main": 147,
+   "total": 1721
+  },
+  {
+   "name": "来消息 8",
+   "heapMB": 25.33,
+   "nodes": 8209,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 551,
+   "gpu": 975,
+   "main": 149,
+   "total": 1701
+  },
+  {
+   "name": "来消息 9",
+   "heapMB": 25.4,
+   "nodes": 8205,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 545,
+   "gpu": 1040,
+   "main": 148,
+   "total": 1759
+  },
+  {
+   "name": "来消息 10",
+   "heapMB": 25.56,
+   "nodes": 8205,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 548,
+   "gpu": 956,
+   "main": 151,
+   "total": 1680
+  },
+  {
+   "name": "闲置 45 秒后",
+   "heapMB": 28.37,
+   "nodes": 8205,
+   "docs": 4,
+   "listeners": 1550,
+   "renderer": 546,
+   "gpu": 657,
+   "main": 149,
+   "total": 1378
+  }
+ ],
+ "errors": []
+}

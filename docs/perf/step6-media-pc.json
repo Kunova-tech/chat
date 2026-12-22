@@ -1,0 +1,116 @@
+{
+  "profile": "pc",
+  "mem": {
+    "打开前": {
+      "heapMB": 17.3,
+      "nodes": 8337,
+      "listeners": 1538,
+      "rendererMB": 154,
+      "gpuMB": 197
+    },
+    "打开后": {
+      "heapMB": 24.8,
+      "nodes": 10399,
+      "listeners": 2403,
+      "rendererMB": 171,
+      "gpuMB": 226
+    },
+    "翻到头": {
+      "heapMB": 50.4,
+      "nodes": 25874,
+      "listeners": 8548,
+      "rendererMB": 388,
+      "gpuMB": 789
+    },
+    "滚回底部": {
+      "heapMB": 50.4,
+      "nodes": 25871,
+      "listeners": 8544,
+      "rendererMB": 398,
+      "gpuMB": 777
+    },
+    "看图器连翻后": {
+      "heapMB": 51.9,
+      "nodes": 27898,
+      "listeners": 10392,
+      "rendererMB": 581,
+      "gpuMB": 934
+    },
+    "换到别的会话": {
+      "heapMB": 23.3,
+      "nodes": 8357,
+      "listeners": 1550,
+      "rendererMB": 432,
+      "gpuMB": 929
+    }
+  },
+  "open": {
+    "messagesMs": 230,
+    "imagesMs": 289
+  },
+  "scrollUp": {
+    "frames": 2298,
+    "p50": 6.1,
+    "p95": 24.2,
+    "worst": 145,
+    "droppedPct": 3,
+    "longTasks": 8,
+    "longest": 75,
+    "checks": 153,
+    "checksWithUnloaded": 2,
+    "msgs": 862
+  },
+  "scrollDown": {
+    "frames": 2456,
+    "p50": 6.1,
+    "p95": 18.1,
+    "worst": 24,
+    "droppedPct": 0,
+    "longTasks": 0,
+    "longest": 0,
+    "checks": 163,
+    "checksWithUnloaded": 0,
+    "msgs": 862
+  },
+  "viewer": [
+    235,
+    233,
+    232,
+    237,
+    232,
+    231,
+    235,
+    232,
+    229,
+    235,
+    233,
+    230,
+    231,
+    230,
+    235,
+    235,
+    235,
+    230,
+    232,
+    233,
+    235,
+    233,
+    234,
+    230,
+    234,
+    234,
+    232,
+    230,
+    231,
+    231,
+    235,
+    233,
+    230,
+    236,
+    232,
+    234,
+    232,
+    232,
+    241
+  ]
+}

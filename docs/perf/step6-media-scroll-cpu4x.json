@@ -1,0 +1,170 @@
+[
+ {
+  "probe": false,
+  "msgs": 100,
+  "p50": 6.1,
+  "p95": 18.1,
+  "dropped": 0
+ },
+ {
+  "probe": true,
+  "msgs": 100,
+  "p50": 6.1,
+  "p95": 18.2,
+  "dropped": 0
+ },
+ {
+  "probe": false,
+  "msgs": 100,
+  "p50": 6.1,
+  "p95": 18.1,
+  "dropped": 0
+ },
+ {
+  "probe": true,
+  "msgs": 100,
+  "p50": 6.1,
+  "p95": 18.2,
+  "dropped": 0
+ },
+ {
+  "probe": false,
+  "msgs": 100,
+  "p50": 12.1,
+  "p95": 24.3,
+  "dropped": 4.6
+ },
+ {
+  "probe": true,
+  "msgs": 100,
+  "p50": 12.2,
+  "p95": 36.3,
+  "dropped": 12.3
+ },
+ {
+  "probe": false,
+  "msgs": 300,
+  "p50": 6.1,
+  "p95": 24.3,
+  "dropped": 3.7
+ },
+ {
+  "probe": true,
+  "msgs": 300,
+  "p50": 6.1,
+  "p95": 24.2,
+  "dropped": 1.8
+ },
+ {
+  "probe": false,
+  "msgs": 300,
+  "p50": 6.1,
+  "p95": 24.2,
+  "dropped": 0.9
+ },
+ {
+  "probe": true,
+  "msgs": 300,
+  "p50": 6.1,
+  "p95": 24.3,
+  "dropped": 1.4
+ },
+ {
+  "probe": false,
+  "msgs": 300,
+  "p50": 6.1,
+  "p95": 24.3,
+  "dropped": 3.2
+ },
+ {
+  "probe": true,
+  "msgs": 300,
+  "p50": 6.1,
+  "p95": 24.2,
+  "dropped": 0.9
+ },
+ {
+  "probe": false,
+  "msgs": 550,
+  "p50": 6.1,
+  "p95": 30.3,
+  "dropped": 9.6
+ },
+ {
+  "probe": true,
+  "msgs": 550,
+  "p50": 6.1,
+  "p95": 30.3,
+  "dropped": 8.7
+ },
+ {
+  "probe": false,
+  "msgs": 550,
+  "p50": 6.1,
+  "p95": 30.3,
+  "dropped": 10
+ },
+ {
+  "probe": true,
+  "msgs": 550,
+  "p50": 6.1,
+  "p95": 30.3,
+  "dropped": 9.1
+ },
+ {
+  "probe": false,
+  "msgs": 550,
+  "p50": 6.1,
+  "p95": 30.3,
+  "dropped": 10.5
+ },
+ {
+  "probe": true,
+  "msgs": 550,
+  "p50": 6.1,
+  "p95": 30.4,
+  "dropped": 10.5
+ },
+ {
+  "probe": false,
+  "msgs": 862,
+  "p50": 6.1,
+  "p95": 42.4,
+  "dropped": 11.9
+ },
+ {
+  "probe": true,
+  "msgs": 862,
+  "p50": 6.3,
+  "p95": 42.4,
+  "dropped": 11.9
+ },
+ {
+  "probe": false,
+  "msgs": 862,
+  "p50": 6.1,
+  "p95": 42.4,
+  "dropped": 11.4
+ },
+ {
+  "probe": true,
+  "msgs": 862,
+  "p50": 12,
+  "p95": 42.3,
+  "dropped": 11.4
+ },
+ {
+  "probe": false,
+  "msgs": 862,
+  "p50": 12.1,
+  "p95": 48.6,
+  "dropped": 12.3
+ },
+ {
+  "probe": true,
+  "msgs": 862,
+  "p50": 12.1,
+  "p95": 54.4,
+  "dropped": 12.3
+ }
+]
