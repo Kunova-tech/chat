@@ -88,6 +88,9 @@
   --s-6: 24px;
   --s-8: 32px;
 
+  /* 频道、话题右边红色的「@2」：上面是白字，比 --danger 深一点才看得清 */
+  --mention: #cf3f5c;
+
   --shadow-float: 0 8px 24px rgb(4 8 26 / 0.22);
   --shadow-pop: 0 18px 48px rgb(4 6 20 / 0.42);
 }
@@ -143,6 +146,7 @@
   --av-s: 70%;
   --av-l: 90%;
   --av-text-l: 38%;
+  --mention: #c2334f;
   --shadow-float: 0 8px 24px rgb(40 40 110 / 0.1);
   --shadow-pop: 0 18px 48px rgb(40 40 110 / 0.18);
 }

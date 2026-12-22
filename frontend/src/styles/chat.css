@@ -10770,3 +10770,94 @@ label.workgroup-candidate:hover {
   font-size: var(--text-xs);
   font-weight: 400;
 }
+
+/*
+ * 团队的频道栏（2026-12 照用户给的参考图改外观）：行更紧凑，小标题配「＋」，
+ * 打开着的那一项只有一块圆角底色，鼠标移上去更淡，未读的名字加粗变亮，@ 我是一个红色胶囊
+ */
+.convo-list .convo-item .convo-badge.is-mention,
+.convo-list .convo-badge.is-mention {
+  background: var(--mention);
+  color: #fff;
+}
+
+.channel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 30px;
+  padding: 0 4px 0 10px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.channel-head-add {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.channel-head-add svg {
+  width: 15px;
+  height: 15px;
+}
+
+.channel-head-add:hover {
+  color: var(--mist);
+  background: var(--hover);
+}
+
+.team-channels :is(.convo-item, .topic-item) {
+  border-radius: 8px;
+}
+
+.team-channels :is(.convo-item, .topic-item).active::before {
+  display: none;
+}
+
+.team-channels.convo-list li.has-more:hover:not(:has(.topic-branch:hover)) > :is(.convo-item, .topic-item):not(.active),
+.team-channels .topic-item:hover:not(.active) {
+  background: var(--hover);
+}
+
+.team-channels.convo-list li.has-more > :is(.convo-item, .topic-item).active {
+  color: var(--mist);
+  font-weight: 650;
+  background: var(--sel);
+}
+
+.is-desktop .team-channels .convo-item {
+  height: 32px;
+  gap: 8px;
+  font-size: calc(var(--text-md) - 1px);
+}
+
+.is-desktop .team-channels .topic-item {
+  height: 30px;
+}
+
+.is-desktop .team-channels .convo-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.is-desktop .team-channels .convo-badge {
+  min-width: 22px;
+  height: 18px;
+  border-radius: 9px;
+  line-height: 18px;
+}
+
+.is-desktop .team-channels li.has-topics > :is(.convo-more, .topic-toggle) {
+  top: 16px;
+}

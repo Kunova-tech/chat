@@ -4541,3 +4541,13 @@ html[data-keyboard] .app-mobile .m-tabs {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* 频道小标题右边的「＋」：手指要点得到 */
+.app-mobile .channel-head {
+  height: 40px;
+}
+
+.app-mobile .channel-head-add {
+  width: 44px;
+  height: 40px;
+}
