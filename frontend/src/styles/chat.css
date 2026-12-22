@@ -8559,7 +8559,7 @@ button.camera-glass:disabled {
 }
 
 /*
- * 频道下面的话题（频道的分支）：一条竖线从频道的 # 下面挂下来，每个话题一个小横线接着。
+ * 频道下面的话题（频道的分支）：往里缩一格，不画线（2026-12 按用户要求去掉树状线）。
  * 有话题的频道在行的右边一个箭头收起、展开（和团队名右边的箭头一样：收起朝右、展开朝下），
  * 电脑上鼠标移上去 ⋯ 出来时箭头往左让一格。不再显示拖动把手（整行照样能拖）；
  * ⋯ 和箭头对着频道那一行，不是整块（下面还挂着话题）的中间
@@ -8649,28 +8649,6 @@ button.camera-glass:disabled {
 .topic-branch > li {
   position: relative;
   padding-left: 14px;
-}
-
-.topic-branch > li::before {
-  content: '';
-  position: absolute;
-  top: -1px;
-  bottom: 0;
-  left: 0;
-  border-left: 1.5px solid var(--line-strong);
-}
-
-.topic-branch > li:last-child::before {
-  bottom: 50%;
-}
-
-.topic-branch > li::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 10px;
-  border-top: 1.5px solid var(--line-strong);
 }
 
 .topic-item {
@@ -10842,8 +10820,55 @@ label.workgroup-candidate:hover {
   font-size: calc(var(--text-md) - 1px);
 }
 
+/*
+ * 对齐成几列（照参考图）：图标一列、名字一列、右边的数字一列，话题和频道一样高、一样大的字，
+ * 图标落在频道名那一列；收起话题的箭头放在最左边，不占数字那一列
+ */
+.team-channels.convo-list ul.topic-branch {
+  margin: 1px 0 6px;
+}
+
+.team-channels .topic-branch > li {
+  padding-left: 0;
+}
+
+.team-channels .topic-item {
+  font-size: inherit;
+}
+
+.team-channels .topic-item:is(.is-unread, .active) .topic-icon svg {
+  color: inherit;
+}
+
+.team-channels li.has-topics > .topic-toggle {
+  left: 0;
+}
+
+.is-desktop .team-channels .convo-item {
+  padding-left: 16px;
+}
+
+.is-desktop .team-channels .channel-head {
+  padding-left: 20px;
+}
+
 .is-desktop .team-channels .topic-item {
-  height: 30px;
+  height: 32px;
+  padding-left: 46px;
+  font-size: calc(var(--text-md) - 1px);
+}
+
+.team-channels.convo-list li.has-topics > .convo-item {
+  padding-right: 8px;
+}
+
+.is-desktop .team-channels .topic-toggle {
+  width: 18px;
+}
+
+.team-channels .topic-toggle svg {
+  width: 12px;
+  height: 12px;
 }
 
 .is-desktop .team-channels .convo-icon svg {
