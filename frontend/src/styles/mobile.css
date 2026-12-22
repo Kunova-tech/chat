@@ -4547,22 +4547,22 @@ html[data-keyboard] .app-mobile .m-tabs {
   height: 48px;
 }
 
-.app-mobile .team-channels.convo-list li.has-topics > .convo-item {
+.app-mobile .team-channels.convo-list li.is-heading > .convo-item {
   height: 44px;
   padding-left: 32px;
   font-size: var(--text-sm);
 }
 
-.app-mobile .team-channels.convo-list li.has-topics:has(> .topic-add) > .convo-item {
+.app-mobile .team-channels.convo-list li.is-heading:has(> .topic-add) > .convo-item {
   padding-right: 48px;
 }
 
-.app-mobile .team-channels li.has-topics > :is(.topic-toggle, .topic-add) {
+.app-mobile .team-channels li.is-heading > :is(.topic-toggle, .topic-add) {
   top: 22px;
   height: 44px;
 }
 
-.app-mobile .team-channels li.has-topics > .topic-toggle {
+.app-mobile .team-channels li.is-heading > .topic-toggle {
   left: 0;
   width: 32px;
 }
