@@ -34,6 +34,9 @@ class ActivityFlowTests extends IntegrationTest {
     private ActivityService activity;
 
     @Autowired
+    private ActivityRecorder recorder;
+
+    @Autowired
     private CallRecords callRecords;
 
     private Person person(String name) {
@@ -48,6 +51,7 @@ class ActivityFlowTests extends IntegrationTest {
         var cat = person("Cat");
         var id = createTeam("Act", leader.client(), ann.client(), bob.client(), cat.client());
         // 被加进团队的动态不是这些测试要看的
+        recorder.settle();
         jdbc.sql("DELETE FROM activity_items WHERE team_id = :t AND kind = 'team_added'").param("t", UUID.fromString(id)).update();
         String general = null;
         for (var c : leader.client().get("/api/teams/" + id + "/conversations").json()) {
@@ -73,17 +77,20 @@ class ActivityFlowTests extends IntegrationTest {
         return res.json();
     }
 
-    private static JsonNode items(Person who, String query) {
+    /** 动态是后台线程记的，先等排着的写完再看 */
+    private JsonNode items(Person who, String query) {
+        recorder.settle();
         var res = who.client().get("/api/activity" + query);
         assertThat(res.status()).as(res.body()).isEqualTo(200);
         return res.json();
     }
 
-    private static List<JsonNode> list(Person who) {
+    private List<JsonNode> list(Person who) {
         return items(who, "").path("items").valueStream().toList();
     }
 
-    private static long unread(Person who) {
+    private long unread(Person who) {
+        recorder.settle();
         return who.client().get("/api/activity/unread-count").json().path("count").asLong();
     }
 

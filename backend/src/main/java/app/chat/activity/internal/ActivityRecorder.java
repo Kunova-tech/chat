@@ -13,23 +13,29 @@ import app.chat.realtime.EventPusher;
 import app.chat.realtime.RealtimeEvent;
 import app.chat.team.TeamEvents.MemberJoined;
 import app.chat.team.TeamEvents.TeamCreated;
+import jakarta.annotation.PreDestroy;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 听别的模块的事件，给相关的人记一条动态并推 activity.created。
- * 都在原来的事务提交之后、另开一个事务处理：动态出了问题只记日志，不会让发消息、建事件、加成员失败。
+ * 都在原来的事务提交之后、由一条后台线程按顺序一件件写库：动态出了问题只记日志，不会让发消息、建事件、加成员失败。
+ * 不能在原来的线程上另开事务：监听的时候原来的数据库连接还没还，每个请求就要占两个连接，十来个人同时标记已读
+ * 就会互相等满 30 秒，整个后端都回不了请求（ActivityConnectionsTests）。
  * 自己做的事不记。日志里不写消息内容（ADR-0011）。
  */
 @Component
@@ -42,6 +48,9 @@ class ActivityRecorder {
     private final ActivityService service;
     private final EventPusher pusher;
     private final TransactionTemplate transaction;
+    /** 只有一条线程：先后顺序不乱（先记 @，再因为读到了标已读），最多也只占一个数据库连接 */
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(
+        Thread.ofPlatform().daemon().name("activity-record").factory());
     /** 刚建的团队 → 建它的管理员：他自己被加进自己建的团队不算动态。 */
     private final Map<UUID, UUID> creators = new ConcurrentHashMap<>();
 
@@ -52,7 +61,24 @@ class ActivityRecorder {
         this.service = service;
         this.pusher = pusher;
         this.transaction = new TransactionTemplate(transactions);
-        this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    /** 停机、换版本时把排着的写完再走 */
+    @PreDestroy
+    void close() throws InterruptedException {
+        worker.shutdown();
+        if (!worker.awaitTermination(10, TimeUnit.SECONDS)) {
+            log.warn("Activity records still queued at shutdown were dropped");
+        }
+    }
+
+    /** 等前面排着的都写完（测试用） */
+    void settle() {
+        try {
+            worker.submit(() -> { }).get(30, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @TransactionalEventListener(fallbackExecution = true)
@@ -99,12 +125,8 @@ class ActivityRecorder {
         if (event.authorId() == null || event.authorId().equals(event.reactorId())) {
             return;
         }
-        try {
-            transaction.executeWithoutResult(status ->
-                service.reactionRemoved(event.authorId(), event.messageId(), event.reactorId(), event.emoji()));
-        } catch (RuntimeException e) {
-            log.error("Removing activity for reaction on {} failed", event.messageId(), e);
-        }
+        later("Removing activity for reaction on " + event.messageId(), () ->
+            service.reactionRemoved(event.authorId(), event.messageId(), event.reactorId(), event.emoji()));
     }
 
     @TransactionalEventListener(fallbackExecution = true)
@@ -158,44 +180,47 @@ class ActivityRecorder {
 
     @TransactionalEventListener(fallbackExecution = true)
     void on(ConversationRead event) {
-        try {
-            transaction.executeWithoutResult(status ->
-                service.conversationRead(event.userId(), event.conversationId(), event.lastReadSeq()));
-        } catch (RuntimeException e) {
-            log.error("Marking activity read for conversation {} failed", event.conversationId(), e);
-        }
+        later("Marking activity read for conversation " + event.conversationId(), () ->
+            service.conversationRead(event.userId(), event.conversationId(), event.lastReadSeq()));
     }
 
     @TransactionalEventListener(fallbackExecution = true)
     void on(MessagesHidden event) {
-        try {
-            transaction.executeWithoutResult(status -> service.messagesHidden(event.userId(), event.conversationId(),
-                event.messageIds(), event.clearedUpTo()));
-        } catch (RuntimeException e) {
-            log.error("Removing activity for hidden messages in conversation {} failed", event.conversationId(), e);
-        }
+        later("Removing activity for hidden messages in conversation " + event.conversationId(), () ->
+            service.messagesHidden(event.userId(), event.conversationId(), event.messageIds(), event.clearedUpTo()));
     }
 
     private void record(String what, List<NewItem> items) {
         if (items.isEmpty()) {
             return;
         }
-        try {
-            transaction.executeWithoutResult(status -> {
-                var rows = new ArrayList<Row>();
-                for (var item : items) {
-                    rows.add(repository.insert(item));
+        later("Recording activity for " + what, () -> {
+            var rows = new ArrayList<Row>();
+            for (var item : items) {
+                rows.add(repository.insert(item));
+            }
+            var views = resolver.freshViews(rows);
+            for (var row : rows) {
+                var view = views.get(row.id());
+                if (view != null) {
+                    pusher.push(List.of(row.userId()), RealtimeEvent.of("activity.created", null, null, view));
                 }
-                var views = resolver.freshViews(rows);
-                for (var row : rows) {
-                    var view = views.get(row.id());
-                    if (view != null) {
-                        pusher.push(List.of(row.userId()), RealtimeEvent.of("activity.created", null, null, view));
-                    }
+            }
+        });
+    }
+
+    /** 排进后台线程，在自己的事务里做。出错只记日志 */
+    private void later(String what, Runnable work) {
+        try {
+            worker.execute(() -> {
+                try {
+                    transaction.executeWithoutResult(status -> work.run());
+                } catch (RuntimeException e) {
+                    log.error("{} failed", what, e);
                 }
             });
-        } catch (RuntimeException e) {
-            log.error("Recording activity for {} failed", what, e);
+        } catch (RejectedExecutionException e) {
+            log.warn("{} skipped: shutting down", what);
         }
     }
 }

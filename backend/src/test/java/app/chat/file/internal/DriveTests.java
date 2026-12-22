@@ -2,6 +2,7 @@ package app.chat.file.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.chat.activity.internal.ActivitySettled;
 import app.chat.support.ApiClient;
 import app.chat.support.IntegrationTest;
 import java.net.URLEncoder;
@@ -12,11 +13,15 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
 
 /** 个人网盘（ADR-0027）：文件夹、上传、改名移动、回收站、空间、分享、发到聊天、存到网盘 */
 class DriveTests extends IntegrationTest {
+
+    @Autowired
+    private ApplicationContext context;
 
     @Autowired
     JdbcClient jdbc;
@@ -190,6 +195,7 @@ class DriveTests extends IntegrationTest {
         assertThat(stranger.get("/api/drive/items?folder=" + project).status()).isEqualTo(404);
 
         // 「动态」里有一条：Owner 分享了 Project
+        ActivitySettled.await(context);
         var activity = amy.get("/api/activity").json().path("items");
         assertThat(activity.get(0).path("kind").asString()).isEqualTo("file_shared");
         assertThat(activity.get(0).path("file").path("name").asString()).isEqualTo("Project");
@@ -234,6 +240,7 @@ class DriveTests extends IntegrationTest {
         owner.put("/api/drive/items/" + project + "/shares", Map.of("entries", List.of()));
         assertThat(amy.get("/api/drive/items?folder=" + project).status()).isEqualTo(404);
         assertThat(amy.get("/api/drive/shared").json().size()).isZero();
+        ActivitySettled.await(context);
         assertThat(amy.get("/api/activity").json().path("items").size()).isZero();
     }
 

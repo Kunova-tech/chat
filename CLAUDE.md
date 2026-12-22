@@ -99,6 +99,8 @@ cd mobile; npm run android:test                                  # 安卓外壳�
   先在开发者工具 Application → Service Workers 里注销再刷新。
 - Vite 偶尔没发现用脚本改过的文件，页面还是旧的：`touch` 一下那个文件。
 - Bash 的 heredoc 会吃掉反斜杠：要写含 `\` 的代码（正则、Java 字符串）用 Write 工具。
+- 听 `@TransactionalEventListener` 时原来的数据库连接还没还（连接池一共 10 个）：不要在里面用 `REQUIRES_NEW` 另开事务，十来个请求同时来就会互相等满 30 秒、整个后端卡死。
+  要写库就交给后台线程，像 `ActivityRecorder`（一条线程按顺序写；测试里看动态之前先 `settle()` 或 `ActivitySettled.await`），`ActivityConnectionsTests` 守着这一条。
 - 后端测试用 `RecordingPushGateway` 代替真的推送服务，endpoint 里带 `gone` 的模拟订阅失效。
 - 桌面版（`desktop/`）：`CHAT_DESKTOP_DEBUG=1 npm run dev` 在终端打印外壳收到的未读数和通知；加 `--remote-debugging-port=9223`
   可以用 CDP 在页面里执行代码。Electron 的 Cookie 和浏览器分开，要在窗口里重新登录。开发版数据在 `%APPDATA%\chat-desktop-dev`，
