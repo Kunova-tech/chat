@@ -2,7 +2,9 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ActivityItem } from '../api/activity'
 import type { Conversation, Me } from '../api/types'
+import { useMessageStore } from '../chat/messageStore'
 import { handle } from '../chat/realtime'
+import { useReplyDraft } from '../chat/replyDraft'
 import i18n from '../i18n'
 import { seenText } from '../test/emojiText'
 import { stubViewport } from '../test/media'
@@ -198,6 +200,36 @@ describe('activity', () => {
     expect(await screen.findByText('已回复')).toBeInTheDocument()
     // 回了就算看过了
     await waitFor(() => expect(state.reads).toContain('a1'))
+  })
+
+  it('hasNoQuickReplyOnAPhone', async () => {
+    stubViewport(true)
+    const { handler } = backend([mention, reply])
+    renderAt('/activity', handler)
+    const list = await screen.findByRole('list', { name: '动态列表' })
+    expect(within(list).getAllByRole('link')).toHaveLength(2)
+    expect(within(list).queryByRole('button', { name: '回复 王芳' })).toBeNull()
+  })
+
+  it('openingAnItemDoesNotStartAReply', async () => {
+    const { handler } = backend([mention])
+    renderAt('/activity', (url, init) => {
+      if (url.startsWith('/api/conversations/c1/messages')) {
+        const message = { id: 'm1', seq: 7, updatedSeq: 7, conversationId: 'c1', senderId: 'u2', clientMsgId: 'x1', body: '看一下设计稿',
+          replyToId: null, replyTo: null, mentionIds: ['u1'], mentionsAll: false, reactions: [], attachments: [],
+          editedAt: null, deletedAt: null, createdAt: new Date().toISOString(), systemEvent: null }
+        return { status: 200, body: { messages: [message], hasMore: false, syncSeq: 7 } }
+      }
+      return handler(url, init)
+    })
+    const list = await screen.findByRole('list', { name: '动态列表' })
+    fireEvent.click(within(list).getByRole('link'))
+
+    // 那条消息拉下来了，但输入框是平常的样子，不带引用
+    await waitFor(() => expect(useMessageStore.getState().byConversation.c1?.messages.some((m) => m.id === 'm1')).toBe(true))
+    expect(await screen.findByRole('link', { name: '打开会话' })).toBeInTheDocument()
+    expect(useReplyDraft.getState().byConversation.c1).toBeUndefined()
+    expect(document.querySelector('.reply-bar')).toBeNull()
   })
 
   it('showsTheEmptyHintWhenThereIsNothing', async () => {

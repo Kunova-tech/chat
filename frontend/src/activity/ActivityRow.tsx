@@ -49,8 +49,9 @@ export function ActivityRow({ item, also = [], where, mobile }: {
   const time = formatListTime(item.createdAt, i18n.language, t('chat.yesterday'))
   const path = activityPath(item, mobile)
   const person = item.actor?.displayName ?? item.team?.name ?? '?'
-  // 有人 @我、回复我：不用点进会话，就在这一条下面直接回一句（引用那条消息）
-  const canReply = (item.kind === 'mention' || item.kind === 'reply') && !!item.conversation && !!item.message && !item.message.deleted
+  // 有人 @我、回复我：不用点进会话，就在这一条下面直接回一句（引用那条消息）。
+  // 只在电脑上有：手机上按钮一直显示、就在手指点的地方，一碰就弹键盘，点哪里都是打开会话
+  const canReply = !mobile && (item.kind === 'mention' || item.kind === 'reply') && !!item.conversation && !!item.message && !item.message.deleted
   const [replying, setReplying] = useState(false)
   const [text, setText] = useState('')
   const [sent, setSent] = useState(false)
@@ -105,7 +106,7 @@ export function ActivityRow({ item, also = [], where, mobile }: {
     setSent(true)
   }
   return (
-    <li className={canReply ? 'activity-entry can-reply' : 'activity-entry'}>
+    <li className="activity-entry">
       {path ? (
         <Link to={path} className={className} data-kind={item.kind} onClick={open}>
           {content}

@@ -420,7 +420,6 @@ export const en: Messages = {
     replied: 'Replied',
     openConversation: 'Open conversation',
     andOthers: '{{name}} and {{count}} others',
-    replyTo: 'Reply to {{name}}',
     filters: { label: 'Filter activity', all: 'All', unread: 'Unread', mentions: '@Mentions', reactions: 'Reactions', invites: 'Invites', teams: 'Teams' },
     mentionsCount: '@Mentions {{count}}',
     today: 'Today',
