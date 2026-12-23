@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../api/client'
 import { conversationKey, markUnread, pinMessage, unpinMessage, usePinnedMessages, useReads } from '../api/conversations'
-import { QUICK_EMOJI, type ConversationType, type Message } from '../api/types'
+import type { ConversationType, Message } from '../api/types'
 import { fileUrl } from '../api/files'
 import { addFavorite, refreshStickers, saveSticker } from '../api/stickers'
 import { copyText } from '../lib/clipboard'
@@ -23,6 +23,7 @@ import { plainText } from './inlineImages'
 import { startReply } from './replyDraft'
 import { prepareSticker } from './stickerImage'
 import { stickerError, stickerLabel } from './stickerText'
+import { quickEmojiFor, rememberReaction } from './quickEmoji'
 import { useRecentEmoji } from './recentEmoji'
 import { holdUnread, isUnreadHeld, releaseUnread } from './unreadHold'
 import { startSelecting } from './messageSelection'
@@ -95,8 +96,11 @@ export function MessageActions(props: Props) {
   // 用过的表情记进面板的「最近用过」
   const onReact = (emoji: string) => {
     useRecentEmoji.getState().use(emoji)
+    // 点已经放过的是去掉，不算用了一次
+    if (!mineReacted(emoji)) rememberReaction(emoji)
     props.onReact(emoji)
   }
+  const quick = quickEmojiFor(m, meId)
   const mineReacted = (emoji: string) => m.reactions.some((r) => r.emoji === emoji && r.userIds.includes(meId))
 
   const closePicker = useCallback((restoreFocus: boolean) => {
@@ -120,7 +124,7 @@ export function MessageActions(props: Props) {
         // 外面这层和气泡一样宽，只管把工具栏摆在气泡角上（见 chat.css 的 .msg-tools-anchor）
         <div className="msg-tools-anchor">
           <div className="msg-tools" role="toolbar" aria-label={t('chat.messageActions')}>
-            {QUICK_EMOJI.map((emoji) => (
+            {quick.map((emoji) => (
               <button
                 key={emoji}
                 type="button"
@@ -215,7 +219,7 @@ export function MessageActions(props: Props) {
           items={items}
           header={
             <div className="convo-menu-emoji" role="group" aria-label={t('chat.react')}>
-              {QUICK_EMOJI.map((emoji) => (
+              {quick.map((emoji) => (
                 <button
                   key={emoji}
                   type="button"
@@ -266,6 +270,7 @@ export function MessageActions(props: Props) {
           edited={m.editedAt ? t('chat.editedAt', { time: editedTime(m.editedAt, i18n.language) }) : null}
           onHistory={props.onHistory}
           items={items}
+          quick={quick}
           isPressed={mineReacted}
           onReact={onReact}
           onClose={onSheetClose}
@@ -453,7 +458,7 @@ function useActionItems(
  * 编辑过的消息最上面一行「编辑于 … · 查看编辑记录」（手机没有悬停，点它打开编辑记录）。
  * 用原生 <dialog>，自带焦点限制和 Esc；点暗处关掉
  */
-function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, isPressed, onReact, onClose }: {
+function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, quick, isPressed, onReact, onClose }: {
   /** 按住的那块气泡：照它的位置摆，并在上面放一份一样的 */
   anchor: HTMLElement
   mine: boolean
@@ -464,6 +469,8 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, i
   edited: string | null
   onHistory: () => void
   items: ConvoMenuItem[]
+  /** 最上面那一排：常用表情，加上我放过的 */
+  quick: string[]
   isPressed: (emoji: string) => boolean
   onReact: (emoji: string) => void
   onClose: () => void
@@ -605,7 +612,7 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, i
           </button>
         )}
         <div className="msg-focus-emoji">
-          {QUICK_EMOJI.map((emoji) => (
+          {quick.map((emoji) => (
             <button
               key={emoji}
               type="button"

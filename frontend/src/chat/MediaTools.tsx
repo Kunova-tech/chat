@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { lazyPanel } from '../lib/lazyPanel'
 import { useDriveActions } from '../api/drive'
 import { fileUrl, formatSize, thumbnailUrl } from '../api/files'
-import { QUICK_EMOJI, type Attachment, type Message } from '../api/types'
+import type { Attachment, Message } from '../api/types'
 import { formatDateTime } from '../lib/format'
 import { canCopyImage, copyImageFrom } from '../snip/imageClipboard'
 import { isEditableImage } from '../snip/shapes'
@@ -24,6 +24,7 @@ import type { ViewerInfo, ViewerZoom } from './ImageViewer'
 import { ChatPeople, isVideoAttachment } from './imageGallery'
 import { downloadForEdit, replyToMedia, sendEditedImage, useLiveMessage, type MediaSource } from './mediaSource'
 import { displayName } from './names'
+import { quickEmojiFor, rememberReaction } from './quickEmoji'
 import { useRecentEmoji } from './recentEmoji'
 import { MutedGlyph, PipGlyph } from './VideoPlayer'
 import { ViewerVideoControls } from './viewerVideoControls'
@@ -246,6 +247,7 @@ export function MessageMediaFooter({ attachment: a, info, source }: { attachment
   const react = (emoji: string) => {
     if (!message || !meId) return
     useRecentEmoji.getState().use(emoji)
+    if (!pressed(emoji)) rememberReaction(emoji)
     void toggleReaction(message, emoji, meId).catch(() => setNote(t('chat.reactFailed')))
   }
   const sendReply = (e: FormEvent) => {
@@ -455,6 +457,7 @@ export function VideoRail({ attachment: a, info, source }: { attachment: Attachm
   const react = (emoji: string) => {
     if (!message || !meId) return
     useRecentEmoji.getState().use(emoji)
+    if (mine !== emoji) rememberReaction(emoji)
     void toggleReaction(message, emoji, meId).catch(() => setNote(t('chat.reactFailed')))
   }
   const sendReply = (e: FormEvent) => {
@@ -641,6 +644,7 @@ export function DesktopMediaBar({ attachment: a, info, source, zoom }: {
     setReacting(null)
     if (!message || !meId) return
     useRecentEmoji.getState().use(emoji)
+    if (!pressed(emoji)) rememberReaction(emoji)
     void toggleReaction(message, emoji, meId).catch(() => setNote(t('chat.reactFailed')))
   }
 
@@ -685,7 +689,7 @@ export function DesktopMediaBar({ attachment: a, info, source, zoom }: {
             </BarButton>
             {reacting === 'quick' && (
               <span className="viewer-react-pop" role="group" aria-label={t('chat.react')}>
-                {QUICK_EMOJI.map((emoji) => (
+                {(message ? quickEmojiFor(message, meId) : []).map((emoji) => (
                   <button key={emoji} type="button" className="viewer-react" aria-pressed={pressed(emoji)}
                     aria-label={t('chat.reactWith', { emoji })} title={t('chat.reactWith', { emoji })} onClick={() => react(emoji)}>
                     <Emoji emoji={emoji} />

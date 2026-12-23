@@ -1859,8 +1859,38 @@
   line-height: 1;
 }
 
-.msg-tool-emoji[aria-pressed='true'] {
-  background: var(--violet-soft);
+/* 常用表情那一排里我放过的那个：不加框，放大、浮起来，打开时弹一下；其他的变淡。
+   工具栏、手机长按面板、右键菜单、看图四处一样 */
+:is(.msg-tool-emoji, .msg-focus-emoji button, .convo-menu-emoji button, .viewer-react) .emoji {
+  transition: transform 0.18s ease, opacity 0.18s ease;
+}
+
+:is(.msg-tool-emoji, .msg-focus-emoji button, .convo-menu-emoji button, .viewer-react)[aria-pressed='true'] .emoji {
+  transform: translateY(-2px) scale(1.35);
+  filter: drop-shadow(0 3px 4px rgb(0 0 0 / 0.3));
+  animation: emoji-mine-pop 0.42s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+:is(.msg-tools, .msg-focus-emoji, .convo-menu-emoji, .viewer-react-pop):has(> [aria-pressed='true'])
+  > [aria-pressed='false']:not(:hover, :focus-visible)
+  .emoji {
+  opacity: 0.55;
+}
+
+@keyframes emoji-mine-pop {
+  from {
+    transform: scale(0.7);
+  }
+  55% {
+    transform: translateY(-5px) scale(1.55);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.msg-tool-emoji, .msg-focus-emoji button, .convo-menu-emoji button, .viewer-react) .emoji {
+    transition: none;
+    animation: none !important;
+  }
 }
 
 .msg-tool-wrap {
@@ -2147,7 +2177,6 @@
   line-height: 1;
 }
 
-.msg-focus-emoji button[aria-pressed='true'],
 .msg-focus-emoji button[aria-expanded='true'] {
   background: var(--violet-soft);
 }
@@ -3647,11 +3676,6 @@
   height: 24px;
 }
 
-/* 我已经回应过的：底下一圈紫色 */
-.viewer-react[aria-pressed='true'] {
-  background: rgb(139 123 255 / 0.35);
-}
-
 .viewer-reply-send {
   background: linear-gradient(135deg, var(--violet), var(--iris));
   color: var(--on-accent);
@@ -4584,10 +4608,6 @@ button.composer-file-thumb:focus-visible {
   min-height: 36px;
   padding: 0;
   font-size: 20px;
-}
-
-.convo-menu .convo-menu-emoji button[aria-pressed='true'] {
-  background: var(--violet-soft);
 }
 
 .convo-menu button.is-danger {
