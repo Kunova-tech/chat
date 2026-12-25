@@ -10123,6 +10123,12 @@ button.camera-glass:disabled {
   background: rgb(0 0 0 / 0.18);
 }
 
+/* 压在彩色封面上：移上去、按下也是白的，不跟普通图标按键变深色 */
+.person-card-close:is(:hover, :active) {
+  color: #fff;
+  background: rgb(0 0 0 / 0.32);
+}
+
 .person-dialog .person-card {
   justify-items: stretch;
   gap: 2px;
