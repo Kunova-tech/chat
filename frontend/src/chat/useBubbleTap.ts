@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, type TouchEvent } from 'react'
-import { within } from '../lib/pointer'
+import { useCallback, useEffect, useRef, type MouseEvent, type TouchEvent } from 'react'
+import { fromMouse, within } from '../lib/pointer'
 import { LONG_PRESS_MS, LONG_PRESS_SLOP } from './useLongPress'
 
 /** 点一下以后等这么久（毫秒）：手指抬起后这段时间里又按下去就可能是双击，没有才算单击 */
@@ -8,6 +8,11 @@ export const DOUBLE_TAP_WAIT_MS = 250
 const LATE_CLICK_MS = 500
 /** 气泡里自己有用处的东西，点它们做它们自己的事 */
 export const TAP_OWNERS = 'button, a, input, audio, video'
+/** 点了会打开的：图片、视频、圆形视频消息、贴纸、文件（音频卡片的播放键不算）。它们也能双击，所以要等一下才打开 */
+const OPENERS = '.attachment-image, .attachment-video-open, .round-video-button, .msg-sticker, a.attachment-file'
+
+/** 这一下归它自己管（链接、播放键……），不看是不是双击 */
+const ownTap = (target: Element) => !!target.closest(TAP_OWNERS) && !target.closest(OPENERS)
 
 /**
  * 手机上点消息气泡，分出单击和双击。
@@ -34,7 +39,7 @@ export function useBubbleTap(onDouble: (bubble: HTMLElement, y: number) => void)
     const second = now - lifted.current < DOUBLE_TAP_WAIT_MS
     lifted.current = -Infinity
     press.current = null
-    if (e.touches.length !== 1 || !within(e.currentTarget, e.target) || (e.target as Element).closest(TAP_OWNERS)) return
+    if (e.touches.length !== 1 || !within(e.currentTarget, e.target) || ownTap(e.target as Element)) return
     press.current = { at: now, x: e.touches[0].clientX, y: e.touches[0].clientY, second }
   }
 
@@ -73,5 +78,22 @@ export function useBubbleTap(onDouble: (bubble: HTMLElement, y: number) => void)
     window.addEventListener('pointerdown', cancelSingle, { capture: true, passive: true })
   }, [cancelSingle])
 
-  return { tap, touch: { onTouchStart, onTouchMove, onTouchEnd, onTouchCancel } }
+  // 正在把等过的那一下交还给图片、文件：别再接住
+  const passing = useRef(false)
+  /** 手指点在图片、视频、贴纸、文件上：先接住，确定不是双击再替它点一下 */
+  const onClickCapture = (e: MouseEvent<HTMLElement>) => {
+    // 键盘、读屏的点击 detail 是 0，照常马上打开
+    if (passing.current || e.detail === 0 || fromMouse(e) || !within(e.currentTarget, e.target)) return
+    const opener = (e.target as Element).closest<HTMLElement>(OPENERS)
+    if (!opener) return
+    e.preventDefault()
+    e.stopPropagation()
+    tap(() => {
+      passing.current = true
+      opener.click()
+      passing.current = false
+    })
+  }
+
+  return { tap, onClickCapture, touch: { onTouchStart, onTouchMove, onTouchEnd, onTouchCancel } }
 }

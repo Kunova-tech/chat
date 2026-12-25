@@ -526,7 +526,7 @@ function MessageItemView({
   // 双击的那块气泡（手机）：上面弹一条表情，没有菜单；没弹是 null
   const [bar, setBar] = useState<{ anchor: HTMLElement; tapY: number } | null>(null)
   const closeBar = useCallback(() => setBar(null), [])
-  const { tap: tapBubble, touch: bubbleTouch } = useBubbleTap((anchor, y) => {
+  const { tap: tapBubble, onClickCapture: holdOpen, touch: bubbleTouch } = useBubbleTap((anchor, y) => {
     if (!selecting && !deleted) setBar({ anchor, tapY: y - anchor.getBoundingClientRect().top })
   })
   // 删除确认：第一次点「删除」才挂上（和编辑记录一样），不然每条消息都带一个藏着的 <dialog>
@@ -680,7 +680,7 @@ function MessageItemView({
     setMenuAt({ x: e.clientX, y: e.clientY })
   }
   // 手指点一下气泡：手机上和长按一样弹操作层（像安卓的 Telegram），双击只弹一条表情（像 WhatsApp）；平板上在气泡旁边亮出工具栏。
-  // 图片、链接、引用这些自己有用处的，点了做它们自己的事，传不到这里。鼠标点的不算：移上来就有工具栏
+  // 图片、链接、引用这些自己有用处的，点了做它们自己的事，传不到这里（图片、视频、贴纸、文件也能双击，见 useBubbleTap）。鼠标点的不算：移上来就有工具栏
   const onTap = (e: MouseEvent<HTMLElement>) => {
     if (fromMouse(e) || !within(e.currentTarget, e.target) || pressedElsewhere(e.currentTarget)) return
     if ((e.target as Element).closest(TAP_OWNERS)) return
@@ -800,6 +800,10 @@ function MessageItemView({
         bodyProps={phone ? {
           ...press,
           onTouchStartCapture: (e) => notePressedImage(e.target),
+          onClickCapture: (e) => {
+            press.onClickCapture(e)
+            if (!e.isPropagationStopped()) holdOpen(e)
+          },
           onTouchStart: (e) => {
             press.onTouchStart(e)
             bubbleTouch.onTouchStart(e)

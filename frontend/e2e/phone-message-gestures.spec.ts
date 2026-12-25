@@ -149,3 +149,61 @@ test('on a phone, swiping a message right replies to it; a tap or long-press ope
 
   await context.close()
 })
+
+test('on a phone, a picture and a file take a double tap too; one tap still opens them', async ({ browser, request }) => {
+  const stamp = Date.now()
+  const me = await newEmployee(request, `双击 ${stamp}`)
+  const friendName = `图友 ${stamp}`
+  const friend = await newEmployee(request, friendName)
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  const page = await context.newPage()
+  await signInThroughUi(page, me.email, me.password)
+  await page.goto('/chat')
+  await startChatThroughUi(page, [friend.email])
+  await expect(page.getByRole('heading', { name: friendName, level: 1 })).toBeVisible()
+
+  const photo = await page.screenshot({ clip: { x: 0, y: 0, width: 300, height: 200 } })
+  const sendFile = async (name: string, mimeType: string, buffer: Buffer) => {
+    await page.locator('input[type="file"]:not([accept])').setInputFiles({ name, mimeType, buffer })
+    // 发图预览刚打开的那一下点发送不算（防连点），等一下
+    await page.waitForTimeout(800)
+    await page.getByRole('button', { name: '发送', exact: true }).last().click()
+  }
+  const sent = page.getByRole('log').locator('.msg:not(.is-pending)')
+  await sendFile('a.png', 'image/png', photo)
+  const picture = sent.locator('.attachment-image')
+  await expect(picture).toBeVisible()
+  await sendFile('b.txt', 'text/plain', Buffer.from('hello'))
+  const file = sent.locator('a.attachment-file')
+  await expect(file).toBeVisible()
+  await page.waitForTimeout(500)
+
+  const tap = async (target: typeof file, times: number) => {
+    const box = (await target.boundingBox())!
+    for (let i = 0; i < times; i++) await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
+  }
+  const bar = page.locator('.msg-react-bar')
+  const viewer = page.locator('dialog.viewer[open]')
+  let downloads = 0
+  page.on('download', () => downloads++)
+
+  for (const target of [picture, file]) {
+    await tap(target, 2)
+    await expect(bar).toBeVisible()
+    await page.waitForTimeout(700)
+    await expect(viewer).toHaveCount(0)
+    expect(downloads).toBe(0)
+    if (process.env.E2E_SHOT && target === picture) await page.screenshot({ path: process.env.E2E_SHOT })
+    await bar.getByRole('button', { name: '👍' }).tap()
+    await expect(bar).toHaveCount(0)
+    await expect(sent.locator('.reaction')).toHaveCount(target === picture ? 1 : 2)
+    await page.waitForTimeout(400)
+  }
+
+  const download = page.waitForEvent('download')
+  await tap(file, 1)
+  expect((await download).suggestedFilename()).toBe('b.txt')
+  await tap(picture, 1)
+  await expect(viewer).toBeVisible()
+  await context.close()
+})

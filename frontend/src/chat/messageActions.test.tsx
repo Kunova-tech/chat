@@ -934,6 +934,50 @@ describe('message actions: phone', () => {
     expect(layer()).toBeNull()
   })
 
+  it.each([
+    ['picture', '.attachment-image', { attachments: [{ id: 'p1', fileName: 'a.png', mimeType: 'image/png', size: 3, width: 10, height: 10, image: true, thumbnail: true }] }],
+    ['video', '.attachment-video-open', { attachments: [{ id: 'v1', fileName: 'a.mp4', mimeType: 'video/mp4', size: 3, width: 10, height: 10, image: false, thumbnail: true }] }],
+    ['file', '.attachment-file', { attachments: [{ id: 'f1', fileName: 'a.pdf', mimeType: 'application/pdf', size: 3, image: false, thumbnail: false }] }],
+    ['sticker', '.msg-sticker', { sticker: { id: 's1', url: '/s1.png', emoji: '😂', width: 100, height: 100 } }],
+  ])('double tap on a %s opens the row of emoji; one tap still opens it, after the wait', (_, selector, extra) => {
+    show(message({ senderId: 'u2', body: '', ...extra } as Partial<Message>), true, false)
+    const it = document.querySelector<HTMLElement>(`.msg-body ${selector}`)!
+    // 真的点到它身上的次数
+    const opened = vi.fn((e: Event) => e.preventDefault())
+    it.addEventListener('click', opened)
+    const real = () => {
+      fireEvent.pointerDown(it, finger)
+      fireEvent.touchStart(it, touch(100, 100))
+      fireEvent.touchEnd(it)
+      fireEvent.pointerUp(it, finger)
+      return fireEvent.click(it, { detail: 1 })
+    }
+    // 先接住，浏览器自己不会打开、下载
+    expect(real()).toBe(false)
+    act(() => void vi.advanceTimersByTime(120))
+    real()
+    act(() => void vi.advanceTimersByTime(1000))
+    expect(bar()).not.toBeNull()
+    expect(document.querySelector('.msg-body dialog')).toBeNull()
+    act(() => void closeTopmost(null))
+    opened.mockClear()
+    real()
+    act(() => void vi.advanceTimersByTime(DOUBLE_TAP_WAIT_MS))
+    expect(opened).toHaveBeenCalledTimes(1)
+    expect(bar()).toBeNull()
+    expect(layer()).toBeNull()
+  })
+
+  it('the play button of an audio file is not held back', () => {
+    show(message({ senderId: 'u2', body: '', attachments: [{ id: 'a1', fileName: 'a.mp3', mimeType: 'audio/mpeg', size: 3, image: false, thumbnail: false }] } as unknown as Partial<Message>), true, false)
+    const play = document.querySelector<HTMLElement>('.attachment-audio-play')!
+    const clicked = vi.fn((e: Event) => e.stopPropagation())
+    play.addEventListener('click', clicked)
+    fireEvent.pointerDown(play, finger)
+    fireEvent.click(play, { detail: 1 })
+    expect(clicked).toHaveBeenCalledTimes(1)
+  })
+
   it('double tap: a tap elsewhere or the back key only puts the row away; ＋ opens all emoji', () => {
     show(message({ senderId: 'u2' }), true, false)
     const open = () => {
