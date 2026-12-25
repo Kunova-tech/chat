@@ -27,12 +27,12 @@ class PushRulesTests {
     void voiceMessagesSayHowLongTheyAre() {
         var voice = new MessagePosted(UUID.randomUUID(), null, UUID.randomUUID(), "dm", null, 1, OTHER, "", 1, Set.of(),
             false, Map.of(ME, "all"), null, null, 12_400, null, false);
-        assertThat(PushNotifier.payload(voice, "Ann", null, false, false)).containsEntry("body", "🎤 语音 0:12");
-        assertThat(PushNotifier.payload(voice, "Ann", null, true, false)).containsEntry("body", "🎤 Voice message 0:12");
+        assertThat(PushNotifier.payload(voice, "Ann", null, false, ME)).containsEntry("body", "🎤 语音 0:12");
+        assertThat(PushNotifier.payload(voice, "Ann", null, true, ME)).containsEntry("body", "🎤 Voice message 0:12");
         var round = new MessagePosted(UUID.randomUUID(), null, UUID.randomUUID(), "dm", null, 1, OTHER, "", 1, Set.of(),
             false, Map.of(ME, "all"), null, null, null, 7_200, false);
-        assertThat(PushNotifier.payload(round, "Ann", null, false, false)).containsEntry("body", "📹 视频消息 0:07");
-        assertThat(PushNotifier.payload(round, "Ann", null, true, false)).containsEntry("body", "📹 Video message 0:07");
+        assertThat(PushNotifier.payload(round, "Ann", null, false, ME)).containsEntry("body", "📹 视频消息 0:07");
+        assertThat(PushNotifier.payload(round, "Ann", null, true, ME)).containsEntry("body", "📹 Video message 0:07");
         assertThat(PushNotifier.clock(300)).isEqualTo("0:01");
         assertThat(PushNotifier.clock(65_000)).isEqualTo("1:05");
     }
@@ -59,16 +59,43 @@ class PushRulesTests {
     @Test
     void payloadNamesTheSenderAndChannel() {
         var photo = "/api/users/" + OTHER + "/avatar/0123456789";
-        var channel = PushNotifier.payload(event("channel", Set.of(ME), false, "看一下", 0), "Ann", photo, false, true);
-        assertThat(channel).containsEntry("title", "Ann · #design").containsEntry("body", "看一下").containsEntry("mention", true);
+        var channel = PushNotifier.payload(event("channel", Set.of(ME), false, "看一下", 0), "Ann", photo, false, ME);
+        assertThat(channel).containsEntry("title", "Ann 提到了你 · #design").containsEntry("body", "看一下").containsEntry("mention", true);
         assertThat(channel).containsEntry("senderId", OTHER.toString()).containsEntry("senderAvatarUrl", photo);
         assertThat((String) channel.get("url")).startsWith("/t/");
-        var files = PushNotifier.payload(event("dm", Set.of(), false, "", 3), "Ann", null, false, false);
+        var files = PushNotifier.payload(event("dm", Set.of(), false, "", 3), "Ann", null, false, ME);
         assertThat(files).containsEntry("title", "Ann").containsEntry("body", "📎 3 个文件").containsEntry("mention", false);
         // 没有照片时 senderAvatarUrl 也在，是 null（桌面版退回默认图标）
         assertThat(files).containsEntry("senderId", OTHER.toString()).containsEntry("senderAvatarUrl", null);
-        var english = PushNotifier.payload(event("dm", Set.of(), false, "", 1), "Ann", null, true, false);
+        var english = PushNotifier.payload(event("dm", Set.of(), false, "", 1), "Ann", null, true, ME);
         assertThat(english).containsEntry("body", "📎 1 file");
+    }
+
+    private static String title(String type, String name, Set<UUID> mentions, boolean all, UUID replyTo, boolean english) {
+        var event = new MessagePosted(UUID.randomUUID(), null, UUID.randomUUID(), type, name, 1, OTHER, "hi", 0, mentions, all,
+            Map.of(ME, "all"), null, replyTo, null, null, false);
+        return (String) PushNotifier.payload(event, "Ann", null, english, ME).get("title");
+    }
+
+    @Test
+    void titlesSayWhatTheSenderDidToYou() {
+        var me = Set.of(ME);
+        assertThat(title("group", "项目群", me, false, null, false)).isEqualTo("Ann 提到了你 · 项目群");
+        assertThat(title("group", "项目群", me, false, null, true)).isEqualTo("Ann mentioned you · 项目群");
+        assertThat(title("group", null, me, false, null, true)).isEqualTo("Ann mentioned you");
+        assertThat(title("channel", "design", Set.of(), true, null, false)).isEqualTo("Ann 提到了所有人 · #design");
+        assertThat(title("channel", "design", Set.of(), true, null, true)).isEqualTo("Ann mentioned everyone · #design");
+        // 又 @频道 又单独 @我：写「提到了你」
+        assertThat(title("channel", "design", me, true, null, false)).isEqualTo("Ann 提到了你 · #design");
+        assertThat(title("group", "项目群", Set.of(), false, ME, false)).isEqualTo("Ann 回复了你 · 项目群");
+        assertThat(title("group", "项目群", Set.of(), false, ME, true)).isEqualTo("Ann replied to you · 项目群");
+        // 回复我同时 @我：@ 优先
+        assertThat(title("group", "项目群", me, false, ME, false)).isEqualTo("Ann 提到了你 · 项目群");
+        // @ 的、回复的是别人，或者普通消息：和以前一样
+        assertThat(title("group", "项目群", Set.of(UUID.randomUUID()), false, UUID.randomUUID(), false)).isEqualTo("Ann · 项目群");
+        assertThat(title("channel", "design", Set.of(), false, null, false)).isEqualTo("Ann · #design");
+        // 私聊只有名字
+        assertThat(title("dm", null, me, false, ME, false)).isEqualTo("Ann");
     }
 
     private static final Set<DayOfWeek> NONE = Set.of();

@@ -174,7 +174,7 @@ class NotificationFlowTests extends IntegrationTest {
         var plain = both.stream().filter(p -> "大家好".equals(p.payload().path("body").asString())).findFirst().orElseThrow();
         assertThat(plain.urgent()).isFalse();
         var push = both.stream().filter(p -> p != plain).findFirst().orElseThrow();
-        assertThat(push.payload().path("title").asString()).isEqualTo("Admin · #综合");
+        assertThat(push.payload().path("title").asString()).isEqualTo("Admin 提到了你 · #综合");
         assertThat(push.payload().path("body").asString()).isEqualTo("@Member 看一下设计稿");
         assertThat(push.payload().path("url").asString()).isEqualTo("/t/" + t.id() + "/c/" + t.general());
         assertThat(push.urgent()).isTrue();
@@ -212,7 +212,7 @@ class NotificationFlowTests extends IntegrationTest {
             var event = memberSocket.await("notification");
             assertThat(event.path("conversationId").asString()).isEqualTo(t.general());
             var data = event.path("data");
-            assertThat(data.path("title").asString()).isEqualTo("Admin · #综合");
+            assertThat(data.path("title").asString()).isEqualTo("Admin 提到了你 · #综合");
             assertThat(data.path("body").asString()).isEqualTo("@Member 看一下设计稿");
             assertThat(data.path("url").asString()).isEqualTo("/t/" + t.id() + "/c/" + t.general());
             assertThat(data.path("mention").asBoolean()).isTrue();

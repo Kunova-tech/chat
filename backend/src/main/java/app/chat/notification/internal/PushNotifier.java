@@ -177,7 +177,7 @@ class PushNotifier {
         for (var userId : wanted) {
             var recipient = names.get(userId);
             boolean english = recipient != null && recipient.locale() != null && recipient.locale().startsWith("en");
-            var payload = payload(event, senderName, senderAvatarUrl, english, mentioned(event, userId));
+            var payload = payload(event, senderName, senderAvatarUrl, english, userId);
             // 这个人选的提示音：网页和桌面版放它，off 时浏览器推送发静音通知、安卓用不响的渠道
             payload.put("sound", sounds.getOrDefault(userId, Sounds.DEFAULT).message());
             payloads.put(userId, payload);
@@ -272,7 +272,7 @@ class PushNotifier {
     }
 
     /**
-     * 推送内容（明文 JSON，发出前加密）。标题是发消息的人，频道和小群后面加会话名；
+     * 推送内容（明文 JSON，发出前加密）。标题见 {@link #title}；
      * 正文是消息开头一段，只有附件时写「N 个文件」，语音消息写「语音 0:12」。
      * senderId、senderAvatarUrl 给桌面版的系统通知当图标用；发消息的人没有照片时 senderAvatarUrl 是 null。
      */
@@ -283,14 +283,7 @@ class PushNotifier {
     }
 
     static Map<String, Object> payload(MessagePosted event, String senderName, String senderAvatarUrl, boolean english,
-                                       boolean mentioned) {
-        var title = new StringBuilder(senderName);
-        if ("channel".equals(event.conversationType()) && event.conversationName() != null) {
-            title.append(" · #").append(event.conversationName());
-        } else if ("group".equals(event.conversationType()) && event.conversationName() != null
-            && !event.conversationName().isBlank()) {
-            title.append(" · ").append(event.conversationName());
-        }
+                                       UUID userId) {
         var lines = new ArrayList<String>();
         if (event.callKind() != null) {
             lines.add(english ? "Missed call" : "未接来电");
@@ -310,7 +303,7 @@ class PushNotifier {
             lines.add("📎 " + (english ? n + (n == 1 ? " file" : " files") : n + " 个文件"));
         }
         var body = new LinkedHashMap<String, Object>();
-        body.put("title", title.toString());
+        body.put("title", title(event, senderName, english, userId));
         body.put("body", String.join("\n", lines));
         // 聊天（私聊、小群）不属于团队，地址是 /chat/c/...；频道是 /t/团队/c/...
         body.put("url", event.teamId() == null ? "/chat/c/" + event.conversationId()
@@ -318,10 +311,34 @@ class PushNotifier {
         body.put("tag", event.conversationId().toString());
         body.put("conversationId", event.conversationId().toString());
         body.put("messageId", event.messageId().toString());
-        body.put("mention", mentioned);
+        body.put("mention", mentioned(event, userId));
         body.put("senderId", event.senderId().toString());
         body.put("senderAvatarUrl", senderAvatarUrl);
         return body;
+    }
+
+    /**
+     * 标题：发消息的人，频道和小群里再写他对 userId 做了什么（提到了你、提到了所有人、回复了你，只写最前面的一样），
+     * 最后是会话名：手机上标题太长会截断，先截掉的是会话名。私聊只有名字。
+     */
+    private static String title(MessagePosted event, String senderName, boolean english, UUID userId) {
+        boolean channel = "channel".equals(event.conversationType());
+        if (!channel && !"group".equals(event.conversationType())) {
+            return senderName;
+        }
+        var title = new StringBuilder(senderName);
+        if (event.mentionIds().contains(userId)) {
+            title.append(english ? " mentioned you" : " 提到了你");
+        } else if (event.mentionsAll()) {
+            title.append(english ? " mentioned everyone" : " 提到了所有人");
+        } else if (userId.equals(event.replyToSenderId())) {
+            title.append(english ? " replied to you" : " 回复了你");
+        }
+        var name = event.conversationName();
+        if (name != null && !name.isBlank()) {
+            title.append(channel ? " · #" : " · ").append(name);
+        }
+        return title.toString();
     }
 
     /** Topic 请求头最多 32 个 base64url 字符：去掉横线的 UUID 正好 32 个 */
