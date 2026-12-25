@@ -11,6 +11,8 @@ export interface ConvoMenuItem {
   danger?: boolean
   /** 左边的 18px 线条图标 */
   icon?: ReactNode
+  /** 鼠标停在这一项上时的说明（读屏也会念） */
+  hint?: string
   /** 几个里选一个的菜单项：有这个字段就是 menuitemradio，true 的在右边打勾 */
   checked?: boolean
   /** 这一项前面画一条分隔线（和上一组分开） */
@@ -39,7 +41,7 @@ interface Props {
   onClose: (restoreFocus: boolean) => void
 }
 
-/** 菜单刚打开的这段时间里的滚动不算（见下面） */
+/** 菜单刚打开的这段时间里的滚轮不算（见下面） */
 const SETTLE_MS = 200
 
 /**
@@ -82,18 +84,19 @@ export function ConvoMenu({ x, y, alignRight = false, label, className, items, h
       if (!menu.current?.contains(e.target as Node)) onClose(false)
     }
     const away = () => onClose(false)
-    // 滚动就关；但刚打开的一小会儿不算：打开菜单时页面可能跟着挪一两像素（浏览器自己的滚动校正），
-    // 那会让菜单一出来就没了（点「更多」没反应）。人真要滚动不会这么快
+    // 人自己滚（滚轮、触控板）才关；手指滚动、拖滚动条先会按下，上面那句就关了。
+    // 列表自己动的不关：别人发来消息、图片撑高了，不然正要点「回复」菜单就没了。
+    // 刚打开的一小会儿也不算：滚着的时候点右键，滚轮还有余劲
     const opened = performance.now()
-    const scrolled = () => {
-      if (performance.now() - opened > SETTLE_MS) away()
+    const onWheel = (e: WheelEvent) => {
+      if (performance.now() - opened > SETTLE_MS && !menu.current?.contains(e.target as Node)) away()
     }
     document.addEventListener('pointerdown', onDown)
-    window.addEventListener('scroll', scrolled, true)
+    document.addEventListener('wheel', onWheel, { capture: true, passive: true })
     window.addEventListener('resize', away)
     return () => {
       document.removeEventListener('pointerdown', onDown)
-      window.removeEventListener('scroll', scrolled, true)
+      document.removeEventListener('wheel', onWheel, true)
       window.removeEventListener('resize', away)
     }
     // 只在打开时跑一次
@@ -143,6 +146,7 @@ export function ConvoMenu({ x, y, alignRight = false, label, className, items, h
             role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
             aria-checked={item.checked}
             aria-label={item.content ? item.label : undefined}
+            title={item.hint}
             className={`${item.danger ? 'is-danger' : ''}${item.separated ? ' has-separator' : ''}${item.content ? ' is-card' : ''}`.trim() || undefined}
             tabIndex={-1}
             disabled={item.disabled}

@@ -8,9 +8,10 @@ import type { ConversationType, Message } from '../api/types'
 import { fileUrl } from '../api/files'
 import { addFavorite, refreshStickers, saveSticker } from '../api/stickers'
 import { copyText } from '../lib/clipboard'
-import { downloadable, downloadAttachments } from '../lib/download'
-import { isNativeApp } from '../native/bridge'
+import { canDownload, downloadable, downloadAttachments } from '../lib/download'
+import { mainlyMouse, usingPointer } from '../lib/pointer'
 import { canCopyImage, copyImageFrom } from '../snip/imageClipboard'
+import { copyPicture } from './imageMenu'
 import { errorMessage } from '../lib/errors'
 import { passed } from '../lib/serverClock'
 import { ArrowUpRightIcon, CheckCircleIcon, CopyIcon, DownloadIcon, EyeIcon, EyeOffIcon, MoreIcon, PencilIcon, PinIcon, PinOffIcon, PlusIcon, QuoteIcon, ReplyIcon, StarIcon, TrashIcon } from '../ui/icons'
@@ -23,8 +24,7 @@ import { plainText } from './inlineImages'
 import { startReply } from './replyDraft'
 import { prepareSticker } from './stickerImage'
 import { stickerError, stickerLabel } from './stickerText'
-import { quickEmojiFor, rememberReaction } from './quickEmoji'
-import { useRecentEmoji } from './recentEmoji'
+import { useQuickRow } from './quickEmoji'
 import { holdUnread, isUnreadHeld, releaseUnread } from './unreadHold'
 import { startSelecting } from './messageSelection'
 import { useCopiedImage } from './copiedImage'
@@ -32,6 +32,7 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import type { MemberMap } from './names'
 import { ReadByDialog } from './ReadByDialog'
 import { readByFor, type Receipt } from './readReceipts'
+import { forgetReads } from './reportRead'
 
 interface Props {
   message: Message
@@ -40,9 +41,10 @@ interface Props {
   mine: boolean
   /** 公告模式下的成员不能发消息，也就不给「回复」 */
   canReply: boolean
-  /** 手机：不显示悬停工具栏，长按后（sheetAnchor 是按住的那块气泡）弹出操作层 */
+  /** 手机宽度：点一下、长按气泡弹出操作层（sheet） */
   phone: boolean
-  sheetAnchor: HTMLElement | null
+  /** 操作层对着哪块气泡；tapped 是点一下打开的（不是长按） */
+  sheet: { anchor: HTMLElement; tapped: boolean } | null
   onSheetClose: () => void
   onReact: (emoji: string) => void
   onEdit: () => void
@@ -60,19 +62,21 @@ interface Props {
   /** 「已读 n/m」点开的名单要名字和头像 */
   members: MemberMap
   /**
-   * 电脑上的悬停工具栏挂不挂上。消息列表里只给鼠标在上面、键盘聚焦到、点过的那一条（MessageItem 管），
+   * 悬停工具栏挂不挂上。消息列表里只给鼠标在上面、键盘聚焦到、点过的那一条（MessageItem 管），
    * 不然几千条消息每条都带一整套按钮，页面元素多了好几倍，打字、滚动都慢（docs/perf）。
-   * 自己的表情面板、「更多」菜单开着时不管它，一直挂着。不传就是一直挂着
+   * 自己的表情面板、「更多」菜单开着时不管它，一直挂着。不传就是一直挂着（手机宽度是不挂）
    */
   toolbar?: boolean
+  /** 从菜单打开的弹窗（删除、编辑记录，画在外面）开着 */
+  dialogOpen?: boolean
 }
 
 /**
- * 一条消息的操作：电脑上是移上去出现的工具栏（常用表情、加表情、更多）加「更多」文字菜单，
- * 手机上是长按弹出的底部面板（同样的表情和菜单）。菜单项在 useActionItems 里按情况排好，两处共用。
+ * 一条消息的操作：鼠标移上去出现的工具栏（常用表情、加表情、更多）加「更多」文字菜单、右键菜单（窗口拉窄了也有），
+ * 手机上是点一下、长按弹出的操作层（同样的表情和菜单）。菜单项在 useActionItems 里按情况排好，几处共用。
  */
 export function MessageActions(props: Props) {
-  const { message: m, meId, phone, sheetAnchor, onSheetClose, contextAt } = props
+  const { message: m, meId, phone, sheet, onSheetClose, contextAt } = props
   const { t, i18n } = useTranslation()
   const [picker, setPicker] = useState(false)
   // 右键菜单里点「+」：菜单关掉，完整表情面板开在那个「+」的位置
@@ -84,23 +88,33 @@ export function MessageActions(props: Props) {
   const [readBy, setReadBy] = useState<Receipt | null>(null)
   const plus = useRef<HTMLButtonElement>(null)
   const more = useRef<HTMLButtonElement>(null)
+  const entry = useRef<HTMLButtonElement>(null)
 
-  // 「已复制」几秒后自己消失
+  // 「已复制」几秒后自己消失（「正在复制…」一直留到复制好）
   useEffect(() => {
-    if (!note) return
+    if (!note || note === t('chat.copyingImage')) return
     const id = window.setTimeout(() => setNote(''), 2500)
     return () => window.clearTimeout(id)
-  }, [note])
+  }, [note, t])
+
+  // 弹窗开着时工具栏已经收了，关掉以后焦点没处可回：用键盘的人放回这一条的入口上，接着往下走
+  const dialogOpen = !!props.dialogOpen || forwarding || readBy !== null
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    const closed = wasOpen.current && !dialogOpen
+    wasOpen.current = dialogOpen
+    if (!closed || usingPointer()) return
+    // 弹窗这时候可能还没真的关上（关上之前外面都点不到、也放不了焦点）
+    const id = window.setTimeout(() => {
+      if (document.activeElement === document.body) entry.current?.focus()
+    })
+    return () => window.clearTimeout(id)
+  }, [dialogOpen])
 
   const items = useActionItems(props, setNote, () => setForwarding(true), setReadBy)
-  // 用过的表情记进面板的「最近用过」
-  const onReact = (emoji: string) => {
-    useRecentEmoji.getState().use(emoji)
-    // 点已经放过的是去掉，不算用了一次
-    if (!mineReacted(emoji)) rememberReaction(emoji)
-    props.onReact(emoji)
-  }
-  const quick = quickEmojiFor(m, meId)
+  const toolbar = (props.toolbar ?? !phone) || picker || menuAt !== null
+  // 那一排表情开着的时候不重排，收起来再打开才是新的顺序
+  const quick = useQuickRow(toolbar || !!contextAt || !!sheet, m, meId)
   const mineReacted = (emoji: string) => m.reactions.some((r) => r.emoji === emoji && r.userIds.includes(meId))
 
   const closePicker = useCallback((restoreFocus: boolean) => {
@@ -112,15 +126,16 @@ export function MessageActions(props: Props) {
     <>
       {/* 工具栏不常挂的时候（消息列表里），给键盘留一个看不见的入口：Tab 到这里工具栏就挂上、亮出来，
           再按 Tab 或回车进工具栏。鼠标点不到它，不抢输入框的焦点 */}
-      {!phone && props.toolbar !== undefined && (
+      {(!phone || mainlyMouse()) && props.toolbar !== undefined && (
         <button
+          ref={entry}
           type="button"
           className="visually-hidden"
           aria-label={t('chat.messageActions')}
           onClick={(e) => e.currentTarget.parentElement?.querySelector<HTMLButtonElement>('.msg-tools button')?.focus()}
         />
       )}
-      {!phone && (props.toolbar !== false || picker || menuAt !== null) && (
+      {toolbar && (
         // 外面这层和气泡一样宽，只管把工具栏摆在气泡角上（见 chat.css 的 .msg-tools-anchor）
         <div className="msg-tools-anchor">
           <div className="msg-tools" role="toolbar" aria-label={t('chat.messageActions')}>
@@ -131,7 +146,7 @@ export function MessageActions(props: Props) {
                 className="msg-tool msg-tool-emoji"
                 aria-label={emoji}
                 aria-pressed={mineReacted(emoji)}
-                onClick={() => onReact(emoji)}
+                onClick={() => props.onReact(emoji)}
               >
                 <Emoji emoji={emoji} />
               </button>
@@ -155,7 +170,7 @@ export function MessageActions(props: Props) {
                   isPressed={mineReacted}
                   onPick={(emoji) => {
                     closePicker(true)
-                    onReact(emoji)
+                    props.onReact(emoji)
                   }}
                   onClose={closePicker}
                 />
@@ -227,7 +242,7 @@ export function MessageActions(props: Props) {
                   aria-pressed={mineReacted(emoji)}
                   onClick={() => {
                     props.onContextClose?.()
-                    onReact(emoji)
+                    props.onReact(emoji)
                   }}
                 >
                   <Emoji emoji={emoji} />
@@ -256,14 +271,15 @@ export function MessageActions(props: Props) {
           isPressed={mineReacted}
           onPick={(emoji) => {
             setPickerAt(null)
-            onReact(emoji)
+            props.onReact(emoji)
           }}
           onClose={() => setPickerAt(null)}
         />
       )}
-      {phone && sheetAnchor && (
+      {phone && sheet && (
         <ActionSheet
-          anchor={sheetAnchor}
+          anchor={sheet.anchor}
+          tapped={sheet.tapped}
           mine={props.mine}
           title={t('chat.messageActions')}
           preview={m.sticker ? stickerLabel(m.sticker, t) : m.body || m.attachments.map((a) => a.fileName).join('、')}
@@ -272,7 +288,7 @@ export function MessageActions(props: Props) {
           items={items}
           quick={quick}
           isPressed={mineReacted}
-          onReact={onReact}
+          onReact={props.onReact}
           onClose={onSheetClose}
         />
       )}
@@ -282,7 +298,6 @@ export function MessageActions(props: Props) {
           onClose={(count) => {
             setForwarding(false)
             if (count > 0) setNote(t('chat.forwarded', { count }))
-            else more.current?.focus()
           }}
         />
       )}
@@ -329,6 +344,7 @@ function useActionItems(
     // 先拦住自动已读再发请求：服务器的 read.updated 比响应先到时，也不会被马上读回去
     const wasHeld = isUnreadHeld(m.conversationId)
     holdUnread(m.conversationId)
+    forgetReads(m.conversationId)
     try {
       await markUnread(m.conversationId, m.id)
       setNote(t('chat.markedUnread'))
@@ -364,19 +380,19 @@ function useActionItems(
       onSelect: () => {
         // 手机上输入框长按不给粘贴图片，靠输入框上方的「粘贴图片」：页面里记住了就算复制成功（局域网地址写不了剪贴板也行）
         useCopiedImage.getState().remember(picture)
-        if (mobile) {
+        // 窗口拉窄的电脑也是手机外框，但用的是 Ctrl+V：等真的放进剪贴板了再说「已复制」，没成也要说
+        if (mobile && !(mainlyMouse() && canCopyImage())) {
           setNote(t('chat.copiedImage'))
           if (canCopyImage()) void copyImageFrom(fileUrl(picture.id))
           return
         }
-        if (!canCopyImage()) return setNote(t('chat.copyImageInsecure'))
-        void copyImageFrom(fileUrl(picture.id)).then((ok) => setNote(ok ? t('chat.copiedImage') : t('chat.copyImageFailed')))
+        copyPicture(fileUrl(picture.id), setNote, t)
       },
     })
   }
-  // 下载到电脑：右键按在哪张图、哪个视频上就下那个，按在别处下第一张；有好几个文件再给「全部下载」，打成一个 zip。
-  // 安卓 App 里存文件另有一套（存到相册），这里先不给
-  if (!isNativeApp) {
+  // 下载：右键、长按按在哪张图、哪个视频上就下那个，按在别处下第一张；有好几个文件再给「全部下载」，打成一个 zip。
+  // 安卓 App 里存进相册
+  if (canDownload()) {
     const files = m.attachments.filter(downloadable)
     const media = (a: Message['attachments'][number]) => a.image || a.mimeType.startsWith('video/')
     const one = files.find((a) => a.id === props.imageId && media(a)) ?? files.find(media)
@@ -452,15 +468,17 @@ function useActionItems(
 }
 
 /**
- * 手机上长按消息弹出的操作层（像 WhatsApp）：后面的聊天变暗虚化，按住的那条气泡亮出来、原地浮起；
+ * 手机上点一下或长按消息弹出的操作层：后面的聊天变暗虚化，按住的那条气泡亮出来、原地浮起；
  * 上面一排常用表情（最右「+」展开全部表情），下面贴着一个带图标的菜单。自己的消息靠右，别人的靠左。
  * 气泡在屏幕很下面时整块往上挪，太长的气泡只露出一部分，表情和菜单总是看得到。
  * 编辑过的消息最上面一行「编辑于 … · 查看编辑记录」（手机没有悬停，点它打开编辑记录）。
  * 用原生 <dialog>，自带焦点限制和 Esc；点暗处关掉
  */
-function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, quick, isPressed, onReact, onClose }: {
+function ActionSheet({ anchor, tapped, mine, title, preview, edited, onHistory, items, quick, isPressed, onReact, onClose }: {
   /** 按住的那块气泡：照它的位置摆，并在上面放一份一样的 */
   anchor: HTMLElement
+  /** 点一下打开的：手快连点两下时，第二下不算 */
+  tapped: boolean
   mine: boolean
   title: string
   /** 读屏念的：长按的是哪条（贴纸写「贴纸 😂」，只有附件写文件名）；看得见的是上面那份气泡 */
@@ -470,7 +488,7 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, q
   onHistory: () => void
   items: ConvoMenuItem[]
   /** 最上面那一排：常用表情，加上我放过的 */
-  quick: string[]
+  quick: readonly string[]
   isPressed: (emoji: string) => boolean
   onReact: (emoji: string) => void
   onClose: () => void
@@ -481,6 +499,7 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, q
   const copy = useRef<HTMLDivElement>(null)
   const downOnBackdrop = useRef(false)
   const touched = useRef(false)
+  const [opened] = useState(() => performance.now())
   const [all, setAll] = useState(false)
 
   // 要在下面量高度、摆位置之前打开：没打开的 <dialog> 不显示，量出来高度是 0，「放不下往上挪」就不起作用，
@@ -488,6 +507,8 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, q
   useLayoutEffect(() => {
     const dialog = ref.current
     if (dialog && !dialog.open) dialog.showModal?.()
+    // 手指点开的：焦点放在这一层上，不落在第一个表情上（刚打开的网页会给它画一圈紫边，看着像已经选了它）
+    if (usingPointer()) dialog?.focus()
   }, [])
 
   // 放一份和按住的那块一样的气泡（不能点、读屏不念、不带 id）
@@ -559,6 +580,7 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, q
     <dialog
       ref={ref}
       className="msg-focus"
+      tabIndex={-1}
       aria-label={title}
       onClose={(e) => {
         if (e.target === e.currentTarget) onClose()
@@ -566,6 +588,7 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, q
       // 长按松手时跟来的那个 click 会落在刚打开的这一层上（可能正好是某个菜单项或暗处）：
       // 手指重新按下之前的点击一律不算，免得一打开就点中了什么
       onPointerDown={(e) => {
+        if (tapped && performance.now() - opened < DOUBLE_TAP_MS) return
         touched.current = true
         downOnBackdrop.current = onBackdrop(e.target)
       }}
@@ -657,6 +680,9 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, q
   )
 }
 
+/** 点一下打开操作层后，这么久以内（毫秒）的下一次按下算连点的第二下 */
+const DOUBLE_TAP_MS = 300
+
 /** 吞掉接下来很快到的那一个 click（手指松开后浏览器补的那个）；过一会儿没来就不管了 */
 function swallowNextClick() {
   const swallow = (e: MouseEvent) => {
@@ -713,16 +739,17 @@ function EmojiPicker({ anchor, at, mine, isPressed, onPick, onClose }: {
     const onDown = (e: PointerEvent) => {
       if (!inside(e.target)) onClose(false)
     }
-    const onScroll = (e: Event) => {
+    // 人自己滚才关；别人发来消息、点了表情，列表自己会动，正挑着的面板不能没了（和 ConvoMenu 一样）
+    const onWheel = (e: WheelEvent) => {
       if (!inside(e.target)) onClose(false)
     }
     const onResize = () => onClose(false)
     document.addEventListener('pointerdown', onDown)
-    document.addEventListener('scroll', onScroll, true)
+    document.addEventListener('wheel', onWheel, { capture: true, passive: true })
     window.addEventListener('resize', onResize)
     return () => {
       document.removeEventListener('pointerdown', onDown)
-      document.removeEventListener('scroll', onScroll, true)
+      document.removeEventListener('wheel', onWheel, true)
       window.removeEventListener('resize', onResize)
     }
   }, [anchor, onClose])

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { fileUrl, thumbnailUrl } from '../api/files'
 import {
@@ -8,24 +8,42 @@ import {
   peekClipboardImage,
   readClipboardImage,
 } from '../native/clipboardImage'
+import { onComposerVisit } from '../native/onComposerVisit'
 import { CloseIcon, GalleryIcon } from '../ui/icons'
 import { COPIED_IMAGE_TTL, useCopiedImage, type CopiedImage } from './copiedImage'
+import { shotStands, useShotSuggestion, type ShotSuggestion } from './shotSuggestion'
 
-type Problem = 'failed' | 'tooLarge' | 'none'
+type Problem = 'failed' | 'tooLarge' | 'none' | 'denied'
+/** 正在问的那一张：聊天里复制的、刚截的，或者系统剪贴板里那张的时间戳 */
+type Target = CopiedImage | ShotSuggestion | number
+
+/** 截图文件名里的时间只到秒，剪贴板的时间戳到毫秒：差这么多以内还算同一张 */
+const SAME_SHOT_MS = 2000
+
+interface Props {
+  /** 手机布局。粘贴图片那两种只在手机布局里出，电脑上直接 Ctrl V */
+  mobile: boolean
+  /** 返回放进去没有（满 10 个文件、太大就没有，那时这一条留着） */
+  onPaste: (file: File) => boolean
+  onDismiss?: () => void
+}
 
 /**
- * 手机上输入框上方的「粘贴图片」（安卓输入框剪贴板里只有图片时长按不给粘贴，见 copiedImage.ts）：
- * - 刚在聊天里「复制图片」的那张（带缩略图）；
+ * 输入框上方的一条图片，点一下交给 onPaste，像粘贴一样放进输入框；点 × 不要了。一次只出一条，按这个先后：
+ * - 刚在聊天里「复制图片」的那张（手机布局；安卓输入框剪贴板里只有图片时长按不给粘贴，见 copiedImage.ts）；
+ * - 刚截的图「要发吗？」（电脑、手机都有，见 useShotSuggestions.ts）；
  * - 安卓 App（0.13.0 起）里别的 App 复制的图片：点输入框、回到 App 时问外壳剪贴板里有没有，点了才读（native/clipboardImage.ts）。
- * 点一下交给 onPaste，像粘贴一样放进输入框；点 × 不要了。
  */
-export function PasteCopiedImage({ onPaste }: { onPaste: (file: File) => void }) {
+export function PasteCopiedImage({ mobile, onPaste, onDismiss }: Props) {
   const { t } = useTranslation()
   const image = useCopiedImage((s) => s.image)
   const clear = useCopiedImage((s) => s.clear)
-  const [busy, setBusy] = useState(false)
-  // 哪一张出了问题（换了一张就不算）
-  const [problem, setProblem] = useState<{ on: CopiedImage | number; what: Problem } | null>(null)
+  const suggested = useShotSuggestion((s) => s.shot)
+  const drop = useShotSuggestion((s) => s.drop)
+  // 点了哪一张、正在等图；哪一张出了问题（换了一张就都不算）
+  const [waiting, setWaiting] = useState<Target | null>(null)
+  const [problem, setProblem] = useState<{ on: Target; what: Problem } | null>(null)
+  const wanted = useRef<Target | null>(null)
   // 系统剪贴板里那张图的时间戳（App 里才有）
   const [clipStamp, setClipStamp] = useState<number | null>(null)
 
@@ -38,109 +56,124 @@ export function PasteCopiedImage({ onPaste }: { onPaste: (file: File) => void })
     return () => window.clearTimeout(timer)
   }, [image, clear])
 
-  // App 里：一出来、点输入框、回到 App 时问一下剪贴板。安卓 10 起 App 拿到焦点之后才让看剪贴板，回到 App 时稍等一下再问
+  // App 里：一出来、点输入框、回到 App 时问一下剪贴板
   useEffect(() => {
-    if (!hasNativeClipboard()) return
+    if (!mobile || !hasNativeClipboard()) return
     let alive = true
-    const check = () => {
+    const stop = onComposerVisit(() => {
       void peekClipboardImage().then((stamp) => {
         if (alive) setClipStamp(stamp !== null && !clipboardStampHandled(stamp) ? stamp : null)
       })
-    }
-    let timer = window.setTimeout(check, 0)
-    const later = () => {
-      window.clearTimeout(timer)
-      timer = window.setTimeout(check, 300)
-    }
-    const onFocusIn = (e: FocusEvent) => {
-      if (e.target instanceof HTMLElement && e.target.closest('.composer')) check()
-    }
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') later()
-    }
-    document.addEventListener('focusin', onFocusIn)
-    document.addEventListener('visibilitychange', onVisible)
-    window.addEventListener('focus', later)
+    })
     return () => {
       alive = false
-      window.clearTimeout(timer)
-      document.removeEventListener('focusin', onFocusIn)
-      document.removeEventListener('visibilitychange', onVisible)
-      window.removeEventListener('focus', later)
+      stop()
     }
-  }, [])
+  }, [mobile])
 
-  /** 这一张用过、不要了：聊天里复制图片时系统剪贴板可能也是它，一起算处理过，不再冒出第二条 */
+  // 拿图要等（浏览器在问让不让读、要下载）：拿到时交给最新的 onPaste，这期间打的字不会被盖掉；已经离开这个聊天就不放了
+  const give = useRef<((file: File) => boolean) | null>(null)
+  useEffect(() => {
+    give.current = onPaste
+    return () => {
+      give.current = null
+    }
+  })
+
+  const copied = mobile ? image : null
+  const shot = copied ? null : suggested
+  const stamp = mobile ? clipStamp : null
+  const target: Target | null = copied ?? shot ?? stamp
+  // 给读屏软件的：空的也一直在页面里，这一条冒出来、出了问题时里面有了字才会念
+  if (target === null) return <span className="visually-hidden" role="status" />
+  const busy = waiting === target
+  const shownProblem = problem && problem.on === target ? problem.what : null
+
+  /** 这一张用过、不要了：系统剪贴板里可能也是它，一起算处理过，不再冒出第二条。复制得比截图早的是另一张，留着接着问 */
   const done = () => {
-    if (clipStamp !== null) markClipboardStampHandled(clipStamp)
-    setClipStamp(null)
-    clear()
+    if (clipStamp !== null && !(shot && clipStamp < shot.at - SAME_SHOT_MS)) {
+      markClipboardStampHandled(clipStamp)
+      setClipStamp(null)
+    }
+    if (shot) drop()
+    else clear()
   }
 
-  const target: CopiedImage | number | null = image ?? clipStamp
-  if (target === null) return null
-  const shownProblem = problem && problem.on === target ? problem.what : null
+  const load = async (): Promise<File | Problem> => {
+    if (shot) return shot.load()
+    if (!copied) return readClipboardImage()
+    const res = await fetch(fileUrl(copied.id), { credentials: 'same-origin' })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const blob = await res.blob()
+    return new File([blob], copied.fileName, { type: copied.mimeType || blob.type })
+  }
 
   const paste = async () => {
     if (busy) return
-    setBusy(true)
+    wanted.current = target
+    setWaiting(target)
     setProblem(null)
+    // 等的时候点了 ×、自己贴了图、又截了一张：等到的这一张不要了
+    const stillWanted = () => wanted.current === target && (!shot || shotStands(shot))
     try {
-      if (typeof target === 'number') {
-        const got = await readClipboardImage()
-        if (typeof got === 'string') {
-          setProblem({ on: target, what: got })
-          return
-        }
-        onPaste(got)
-      } else {
-        const res = await fetch(fileUrl(target.id), { credentials: 'same-origin' })
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const blob = await res.blob()
-        onPaste(new File([blob], target.fileName, { type: target.mimeType || blob.type }))
-      }
-      done()
+      const got = await load()
+      if (!give.current || !stillWanted()) return
+      if (typeof got === 'string') return setProblem({ on: target, what: got })
+      if (give.current(got)) done()
     } catch {
-      setProblem({ on: target, what: 'failed' })
+      if (stillWanted()) setProblem({ on: target, what: 'failed' })
     } finally {
-      setBusy(false)
+      if (wanted.current === target) setWaiting(null)
     }
   }
 
   const label = shownProblem === 'failed' ? t('chat.pasteImageFailed')
     : shownProblem === 'tooLarge' ? t('chat.pasteImageTooLarge')
-    : shownProblem === 'none' ? t('chat.pasteImageUnreadable')
-    : typeof target === 'number' ? t('chat.pasteClipboardImage') : t('chat.pasteImage')
+    : shownProblem === 'denied' ? t('chat.pasteDenied')
+    : shownProblem === 'none' ? t(shot ? 'chat.pasteNoImage' : 'chat.pasteImageUnreadable')
+    : shot ? t('chat.pasteShot')
+    : copied ? t('chat.pasteImage') : t('chat.pasteClipboardImage')
+  const dismiss = t(shot ? 'chat.pasteShotDismiss' : 'chat.pasteImageDismiss')
+  // 没有缩略图（还没读）的画一个图标
+  const picture = shot ? shot.thumb : copied ? (copied.thumbnail ? thumbnailUrl(copied.id) : fileUrl(copied.id)) : null
 
   return (
-    <div className="paste-image-bar">
-      <button
-        type="button"
-        className="paste-image-button"
-        disabled={busy}
-        // 不让输入框先失去焦点、键盘收起再弹出
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => void paste()}
-      >
-        {typeof target === 'number' ? (
-          <span className="paste-image-icon" aria-hidden="true">
-            <GalleryIcon width={22} height={22} />
-          </span>
-        ) : (
-          <img src={target.thumbnail ? thumbnailUrl(target.id) : fileUrl(target.id)} alt="" decoding="async" />
-        )}
-        <span>{label}</span>
-      </button>
-      <button
-        type="button"
-        className="icon-button icon-button-small"
-        aria-label={t('chat.pasteImageDismiss')}
-        title={t('chat.pasteImageDismiss')}
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={done}
-      >
-        <CloseIcon />
-      </button>
-    </div>
+    <>
+      <span className="visually-hidden" role="status">{label}</span>
+      <div className="paste-image-bar">
+        <button
+          type="button"
+          className="paste-image-button"
+          disabled={busy}
+          // 不让输入框先失去焦点、键盘收起再弹出
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => void paste()}
+        >
+          {picture ? (
+            <img src={picture} alt="" decoding="async" />
+          ) : (
+            <span className="paste-image-icon" aria-hidden="true">
+              <GalleryIcon width={22} height={22} />
+            </span>
+          )}
+          <span>{label}</span>
+        </button>
+        <button
+          type="button"
+          className="icon-button icon-button-small"
+          aria-label={dismiss}
+          title={dismiss}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => {
+            wanted.current = null
+            setWaiting(null)
+            done()
+            onDismiss?.()
+          }}
+        >
+          <CloseIcon />
+        </button>
+      </div>
+    </>
   )
 }

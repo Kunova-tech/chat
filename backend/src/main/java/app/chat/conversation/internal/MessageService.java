@@ -285,7 +285,7 @@ class MessageService implements MeetingCards, FileNotices {
     }
 
     /**
-     * 标为未读：把我读到的位置退到这条消息之前（只影响自己）。已经比这更早就不动；变了就通知我的其他设备。
+     * 标为未读：把我读到的位置退到这条消息之前（只影响自己，对方看到的「已读」不变）。已经比这更早就不动；变了就通知我的其他设备。
      */
     void markUnread(UUID conversationId, UUID userId, UUID messageId) {
         tx.executeWithoutResult(status -> {

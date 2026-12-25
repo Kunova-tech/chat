@@ -1,5 +1,6 @@
+import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
-import { keepNewerMessages } from './conversations'
+import { keepNewerMessages, mergeRead, readsKey } from './conversations'
 import type { Conversation } from './types'
 
 const chat = (over: Partial<Conversation>): Conversation => ({
@@ -42,5 +43,29 @@ describe('keepNewerMessages', () => {
     const cached = [chat({ lastSeq: 2, lastMessageAt: '2026-12-08T01:59:00Z', unreadCount: 3 })]
     expect(keepNewerMessages(fetched, cached)).toEqual(fetched)
     expect(keepNewerMessages(fetched, undefined)).toBe(fetched)
+  })
+})
+
+describe('mergeRead', () => {
+  const read = (userId: string, lastReadSeq: number) => ({ userId, lastReadSeq })
+
+  it('只往前走；没拉过的会话不写', () => {
+    const client = new QueryClient()
+    mergeRead(client, 'c1', 'u2', 5)
+    expect(client.getQueryData(readsKey('c1'))).toBeUndefined()
+    client.setQueryData(readsKey('c1'), [read('u2', 3), read('u3', 8)])
+    mergeRead(client, 'c1', 'u2', 5)
+    mergeRead(client, 'c1', 'u3', 6)
+    expect(client.getQueryData(readsKey('c1'))).toEqual([read('u2', 5), read('u3', 8)])
+    expect(client.getQueryState(readsKey('c1'))?.isInvalidated).toBe(false)
+  })
+
+  it('断过线、等下次打开重新拉的：收到一个人的位置，还是要重新拉', () => {
+    const client = new QueryClient()
+    client.setQueryData(readsKey('c1'), [read('u2', 3)])
+    void client.invalidateQueries({ queryKey: ['reads'] })
+    mergeRead(client, 'c1', 'u3', 5)
+    expect(client.getQueryData(readsKey('c1'))).toEqual([read('u2', 3), read('u3', 5)])
+    expect(client.getQueryState(readsKey('c1'))?.isInvalidated).toBe(true)
   })
 })

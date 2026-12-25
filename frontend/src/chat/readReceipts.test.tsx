@@ -173,13 +173,14 @@ function conversation(type: Conversation['type']): Conversation {
   }
 }
 
-function show(type: Conversation['type'], reads: ReadEntry[]) {
+function show(type: Conversation['type'], reads: ReadEntry[], hold = async () => {}) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url === '/api/conversations/c1/reads') return new Response(JSON.stringify({ reads }), { status: 200 })
-      return new Response(null, { status: 404 })
+      if (url !== '/api/conversations/c1/reads') return new Response(null, { status: 404 })
+      await hold()
+      return new Response(JSON.stringify({ reads }), { status: 200 })
     }),
   )
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -335,6 +336,34 @@ describe('read receipts in the message list', () => {
       })
     })
     expect(client.getQueryData(readsKey('c1'))).toEqual([read('u2', 3)])
+  })
+
+  // 名单是他读之前算的，推送却先到了：以前推送被丢掉，「已读」要等下次再拉才出来
+  it.each(['the first time', 'again after a reconnect'])('a read.receipt that arrives while the list is loading (%s) is not lost', async (when) => {
+    load([msg(1), msg(2), msg(3)])
+    const answers: (() => void)[] = []
+    const { client } = show('dm', [read('u2', 2), read('u3', 1)], () => new Promise((resolve) => answers.push(resolve)))
+    await waitFor(() => expect(answers).toHaveLength(1))
+    if (when !== 'the first time') {
+      answers.shift()!()
+      await screen.findByText('已发送')
+      void client.invalidateQueries({ queryKey: readsKey('c1') })
+      await waitFor(() => expect(answers).toHaveLength(1))
+    }
+    act(() => {
+      handle(client, 'u1', {
+        type: 'read.receipt',
+        conversationId: 'c1',
+        seq: null,
+        occurredAt: '2026-12-07T10:00:00Z',
+        data: { userId: 'u2', lastReadSeq: 3 },
+      })
+    })
+    answers.shift()!()
+    await waitFor(() => expect(client.getQueryData(readsKey('c1'))).toEqual([read('u2', 3), read('u3', 1)]))
+    await waitFor(() => expect(client.isFetching()).toBe(0))
+    expect(client.getQueryData(readsKey('c1'))).toEqual([read('u2', 3), read('u3', 1)])
+    expect(await within(document.getElementById('msg-m3')!).findByText('已读')).toBeInTheDocument()
   })
 
   it('resync invalidates the reads queries', async () => {

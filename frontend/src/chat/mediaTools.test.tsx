@@ -10,6 +10,7 @@ import { ChatPeople } from './imageGallery'
 import { ImageViewer } from './ImageViewer'
 import { sendEditedImage, useSendPreviewRequest, type MediaSource } from './mediaSource'
 import type { MemberMap } from './names'
+import { reloadQuickEmoji, rememberReaction } from './quickEmoji'
 import { useReplyDraft } from './replyDraft'
 import { stubViewport } from '../test/media'
 
@@ -116,10 +117,28 @@ describe('viewer for a sent picture on a phone (like Messenger)', () => {
       act(() => vi.advanceTimersByTime(1))
       fireEvent.pointerUp(img, { pointerId: 1, clientX: 100, clientY: 100, pointerType: 'touch' })
       const sheet = screen.getByRole('dialog', { name: 'Picture actions' })
+      // 松手跟来的那一下点在面板外面：不能又把它关了
+      fireEvent.click(sheet)
       expect(within(sheet).getByRole('link', { name: 'Download' })).toBeInTheDocument()
       fireEvent.click(within(sheet).getByRole('button', { name: 'Copy image' }))
       expect(useCopiedImage.getState().image?.id).toBe('a1')
       expect(screen.getByText('Image copied')).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a phone that sends no click after a long press: the next tap outside still closes the sheet', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      wrap(viewer(photo))
+      const img = document.querySelector<HTMLImageElement>('.viewer-slide.is-current img')!
+      fireEvent.pointerDown(img, { pointerId: 1, clientX: 100, clientY: 100, button: 0, pointerType: 'touch' })
+      act(() => vi.advanceTimersByTime(400))
+      fireEvent.pointerUp(img, { pointerId: 1, clientX: 100, clientY: 100, pointerType: 'touch' })
+      act(() => vi.advanceTimersByTime(400))
+      fireEvent.click(screen.getByRole('dialog', { name: 'Picture actions' }))
+      expect(screen.queryByRole('button', { name: 'Copy image' })).not.toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }
@@ -138,6 +157,61 @@ describe('viewer for a sent picture on a phone (like Messenger)', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('narrow window on a computer: the mouse’s right button opens Copy image / Download at the pointer', () => {
+    wrap(viewer(photo))
+    const img = document.querySelector<HTMLImageElement>('.viewer-slide.is-current img')!
+    fireEvent.pointerDown(img, { pointerId: 1, clientX: 40, clientY: 40, button: 2, pointerType: 'mouse' })
+    expect(fireEvent.contextMenu(img, { clientX: 40, clientY: 40 })).toBe(false)
+    const menu = screen.getByRole('menu')
+    expect(menu.closest('dialog.viewer')).not.toBeNull()
+    expect(within(menu).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['Copy image', 'Download'])
+  })
+
+  it('with the bars tapped away, the menu brings them back: “Image copied” is written there', () => {
+    // performance：两下点得太近会算双击
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    try {
+      wrap(viewer(photo))
+      const dialog = document.querySelector('dialog.viewer')!
+      const img = document.querySelector<HTMLImageElement>('.viewer-slide.is-current img')!
+      const at = { pointerId: 1, clientX: 40, clientY: 40 }
+      const tapAway = () => {
+        fireEvent.pointerDown(img, { ...at, button: 0, pointerType: 'mouse' })
+        fireEvent.pointerUp(img, { ...at, pointerType: 'mouse' })
+        act(() => vi.advanceTimersByTime(400))
+        expect(dialog).toHaveClass('is-bare')
+      }
+      tapAway()
+      fireEvent.pointerDown(img, { ...at, button: 2, pointerType: 'mouse' })
+      fireEvent.contextMenu(img, at)
+      expect(dialog).not.toHaveClass('is-bare')
+      fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+      tapAway()
+      fireEvent.keyDown(dialog, { key: 'c', ctrlKey: true })
+      expect(dialog).not.toHaveClass('is-bare')
+      tapAway()
+      fireEvent.pointerDown(img, { ...at, button: 0, pointerType: 'touch' })
+      act(() => vi.advanceTimersByTime(400))
+      expect(dialog).not.toHaveClass('is-bare')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('the quick reactions beside the reply box are the ones I used last', () => {
+    localStorage.removeItem('chat:quick-emoji')
+    reloadQuickEmoji()
+    const shown = () => screen.getAllByRole('button', { name: /^React with/ }).map((b) => b.getAttribute('aria-label'))
+    const first = wrap(viewer(photo))
+    expect(shown()).toEqual(['React with 👍', 'React with ❤️', 'React with 😆'])
+    rememberReaction('🔥')
+    first.unmount()
+    wrap(viewer(photo))
+    expect(shown()).toEqual(['React with 🔥', 'React with 👍', 'React with ❤️'])
+    localStorage.removeItem('chat:quick-emoji')
+    reloadQuickEmoji()
   })
 
   it('a reply typed under the picture goes out quoting that message; quick reactions are right there', () => {
@@ -286,6 +360,50 @@ describe('viewer for a sent picture on a computer (like WhatsApp Web)', () => {
   it('a video has no Copy image', () => {
     wrap(viewer(clip))
     expect(screen.queryByRole('button', { name: 'Copy image' })).not.toBeInTheDocument()
+  })
+
+  it('right-click also works on the black beside the picture; pressing the black then only closes the menu', () => {
+    const onClose = vi.fn()
+    wrap(
+      <ChatPeople value={people}>
+        <ImageViewer images={[photo]} currentId="a1" onShow={() => {}} onClose={onClose} sourceOf={() => source} />
+      </ChatPeople>,
+    )
+    const stage = document.querySelector('.viewer-stage')!
+    expect(fireEvent.contextMenu(stage, { clientX: 5, clientY: 5 })).toBe(false)
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+    fireEvent.pointerDown(stage, { pointerId: 1, clientX: 5, clientY: 5, button: 0, pointerType: 'mouse' })
+    fireEvent.pointerUp(stage, { pointerId: 1, clientX: 5, clientY: 5, pointerType: 'mouse' })
+    fireEvent.click(stage)
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('arrow keys do not turn the page under an open menu', () => {
+    const other = { ...photo, id: 'a2', fileName: 'next.png' }
+    const onShow = vi.fn()
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduced-motion'), media: query, addEventListener() {}, removeEventListener() {} }))
+    wrap(
+      <ChatPeople value={people}>
+        <ImageViewer images={[photo, other]} currentId="a1" onShow={onShow} onClose={() => {}} sourceOf={() => source} />
+      </ChatPeople>,
+    )
+    fireEvent.contextMenu(document.querySelector('.viewer-slide.is-current img')!, { clientX: 40, clientY: 40 })
+    fireEvent.keyDown(within(screen.getByRole('menu')).getAllByRole('menuitem')[0], { key: 'ArrowRight' })
+    expect(onShow).not.toHaveBeenCalled()
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    fireEvent.keyDown(document.querySelector('.viewer-stage')!, { key: 'ArrowRight' })
+    expect(onShow).toHaveBeenCalledWith('a2')
+  })
+
+  it('the menu gives the focus back to the viewer, so the arrow keys and Ctrl+C keep working', () => {
+    wrap(viewer(photo))
+    const dialog = document.querySelector<HTMLElement>('dialog.viewer')!
+    const img = document.querySelector('.viewer-slide.is-current img')!
+    fireEvent.contextMenu(img, { clientX: 40, clientY: 40 })
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(dialog.contains(document.activeElement)).toBe(true)
   })
 
   it('the smiley opens quick reactions; my own picture can be deleted', () => {

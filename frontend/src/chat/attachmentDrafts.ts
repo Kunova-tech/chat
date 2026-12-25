@@ -9,6 +9,7 @@ import {
 } from './attachmentDraftStore'
 import { IMAGE_MARK, bodyToSend, isInlineImage } from './inlineImages'
 import { dropAllPreviews, holdPreviews } from './localPreviews'
+import { useShotSuggestion } from './shotSuggestion'
 import { send } from './sync'
 
 /**
@@ -273,6 +274,7 @@ export function addFiles(conversationId: string, picked: Iterable<File | ShellFi
   let problem: 'too_large' | 'too_many' | null = null
   const list = [...drafts(conversationId)]
   let insertAt = at === undefined ? list.length : Math.max(0, Math.min(at, list.length))
+  let gotImage = false
   for (const file of picked) {
     if (list.length >= MAX_FILES) {
       problem = 'too_many'
@@ -293,7 +295,10 @@ export function addFiles(conversationId: string, picked: Iterable<File | ShellFi
     }
     files.set(draft.key, file)
     list.splice(insertAt++, 0, draft)
+    gotImage ||= file.type.startsWith('image/')
   }
+  // 自己放了图进来（粘贴、「+」、拖进来、桌面版「发到聊天」）：多半就是刚截的那张，不再问「要发吗」
+  if (gotImage) useShotSuggestion.getState().drop()
   useAttachmentDrafts.getState().set(conversationId, list)
   persist(conversationId)
   for (const d of list) if (d.status === 'uploading' && !uploads.has(d.key)) start(conversationId, d.key)

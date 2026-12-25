@@ -14,7 +14,7 @@ import { useEditDraft } from './editDraft'
 import { reloadQuickEmoji } from './quickEmoji'
 import { useReplyDraft } from './replyDraft'
 import { hideForMe, recall, toggleReaction } from './sync'
-import { hoverMessages } from '../test/messageTools'
+import { hoverMessages, pass, rest } from '../test/messageTools'
 
 vi.mock('../lib/clipboard', () => ({ copyText: vi.fn(async () => true) }))
 // 编辑记录：不发请求，给一份固定的（现在、原文）
@@ -131,24 +131,49 @@ describe('message actions: desktop toolbar and menu', () => {
     expect(toggleReaction).toHaveBeenCalledWith(expect.objectContaining({ id: 'm1' }), '👌', 'u1')
   })
 
-  it('an emoji picked from the full panel is in the quick row of the next message', () => {
+  it('an emoji picked from the full panel comes first in the quick row of the next message', () => {
     const first = show(message({ senderId: 'u2' }))
     fireEvent.click(screen.getByRole('button', { name: '加表情' }))
     fireEvent.click(screen.getByRole('button', { name: '🎉' }))
     first.unmount()
     show(message({ id: 'm2', senderId: 'u2' }))
     const names = within(screen.getByRole('toolbar', { name: '消息操作' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
-    expect(names.slice(0, 7)).toEqual(['👍', '❤️', '😆', '😮', '😢', '🎉', '加表情'])
+    expect(names.slice(0, 7)).toEqual(['🎉', '👍', '❤️', '😆', '😮', '😢', '加表情'])
+  })
+
+  it('quick emoji: the row does not reorder under the mouse, only after the toolbar has been away', () => {
+    const quick = () => within(screen.getByRole('toolbar', { name: '消息操作' })).getAllByRole('button').slice(0, 6).map((b) => b.getAttribute('aria-label'))
+    show(message({ senderId: 'u2' }))
+    fireEvent.click(screen.getByRole('button', { name: '😡' }))
+    expect(quick()).toEqual(['👍', '❤️', '😆', '😮', '😢', '😡'])
+    vi.useFakeTimers()
+    fireEvent.pointerOut(document.querySelector('.msg-bubble-wrap')!)
+    act(() => vi.advanceTimersByTime(1000))
+    vi.useRealTimers()
+    hoverMessages()
+    expect(quick()).toEqual(['😡', '👍', '❤️', '😆', '😮', '😢'])
+  })
+
+  it('quick emoji: joining a colleague’s reaction counts as using it, taking mine back does not', async () => {
+    const first = show(message({ senderId: 'u2', reactions: [{ emoji: '🚀', userIds: ['u2'] }, { emoji: '🔥', userIds: ['u1', 'u2'] }] }))
+    fireEvent.click(screen.getByRole('button', { name: /回应了 🔥/ }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /回应了 🚀/ })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: /回应了 🚀/ }))
+    expect(toggleReaction).toHaveBeenCalledTimes(2)
+    first.unmount()
+    show(message({ id: 'm2', senderId: 'u2' }))
+    const names = within(screen.getByRole('toolbar', { name: '消息操作' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
+    expect(names.slice(0, 6)).toEqual(['🚀', '👍', '❤️', '😆', '😮', '😢'])
   })
 
   it('toolbar: only there while the mouse is on the bubble, not the empty space beside it (thousands of messages would each carry one)', () => {
     show(message({ senderId: 'u2' }), true, false)
     expect(screen.queryByRole('toolbar', { name: '消息操作' })).toBeNull()
     const row = document.getElementById('msg-m1')!
-    fireEvent.pointerOver(row)
+    rest([row])
     expect(screen.queryByRole('toolbar', { name: '消息操作' })).toBeNull()
     const bubble = row.querySelector('.msg-bubble-wrap')!
-    fireEvent.pointerOver(bubble)
+    rest([bubble])
     expect(screen.getByRole('toolbar', { name: '消息操作' })).toBeInTheDocument()
     // 离开后多留一小会儿，来得及斜着移到工具栏上；回来就不收
     vi.useFakeTimers()
@@ -168,9 +193,31 @@ describe('message actions: desktop toolbar and menu', () => {
     show(message({ id: 'm2', senderId: 'u2' }), true, false)
     fireEvent.pointerOut(document.querySelector('#msg-m1 .msg-bubble-wrap')!)
     expect(document.querySelector('#msg-m1 .msg-tools')).not.toBeNull()
-    fireEvent.pointerOver(document.querySelector('#msg-m2 .msg-bubble-wrap')!)
+    const other = document.querySelector('#msg-m2 .msg-bubble-wrap')!
+    fireEvent.pointerOver(other)
     expect(document.querySelector('#msg-m1 .msg-tools')).toBeNull()
+    rest([other])
     expect(document.querySelector('#msg-m2 .msg-tools')).not.toBeNull()
+  })
+
+  it('toolbar: does not pop up while the mouse only passes over (it would cover the link in the message above)', () => {
+    show(message({ senderId: 'u2' }), true, false)
+    const bubble = document.querySelector('.msg-bubble-wrap')!
+    vi.useFakeTimers()
+    fireEvent.pointerOver(bubble)
+    // 一路在动：每动一下都重新数
+    for (let i = 0; i < 6; i++) {
+      pass(60)
+      fireEvent.pointerMove(bubble)
+    }
+    expect(screen.queryByRole('toolbar')).toBeNull()
+    fireEvent.pointerOut(bubble)
+    pass(1000)
+    expect(screen.queryByRole('toolbar')).toBeNull()
+    fireEvent.pointerOver(bubble)
+    pass(100)
+    expect(screen.getByRole('toolbar', { name: '消息操作' })).toBeInTheDocument()
+    vi.useRealTimers()
   })
 
   it('toolbar: stays while its more menu is open, even after the mouse leaves', () => {
@@ -181,23 +228,115 @@ describe('message actions: desktop toolbar and menu', () => {
     expect(screen.getByRole('menu', { name: '消息操作' })).toBeInTheDocument()
   })
 
-  it('more menu: a nudge of the list as it opens does not close it; scrolling afterwards does', () => {
+  it('toolbar: gone after using its menu, even though the browser never says the mouse left the bubble', () => {
+    show(message({ senderId: 'u2' }))
+    const body = document.querySelector('.msg-body')!
+    fireEvent.contextMenu(body, { clientX: 300, clientY: 400 })
+    fireEvent.click(screen.getByRole('menuitem', { name: '回复' }))
+    expect(screen.getByRole('toolbar', { name: '消息操作' })).toBeInTheDocument()
+    vi.useFakeTimers()
+    // 菜单在鼠标底下没了，鼠标接着在页面别的地方动
+    fireEvent.pointerOver(document.body, { pointerType: 'mouse' })
+    act(() => vi.advanceTimersByTime(200))
+    fireEvent.pointerOver(document.body, { pointerType: 'mouse' })
+    act(() => vi.advanceTimersByTime(250))
+    vi.useRealTimers()
+    expect(screen.queryByRole('toolbar', { name: '消息操作' })).toBeNull()
+  })
+
+  it('toolbar: Esc closing a menu opened with the mouse hands the focus back without leaving the toolbar on', () => {
+    show(message({ senderId: 'u2' }))
+    const more = screen.getByRole('button', { name: '更多' })
+    fireEvent.pointerDown(more, { pointerType: 'mouse' })
+    fireEvent.click(more)
+    vi.useFakeTimers()
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.pointerOut(document.querySelector('.msg-bubble-wrap')!)
+    act(() => vi.advanceTimersByTime(1000))
+    vi.useRealTimers()
+    expect(screen.queryByRole('toolbar', { name: '消息操作' })).toBeNull()
+  })
+
+  it('keyboard: Esc closing the more menu goes back to its button, the toolbar stays', () => {
+    show(message({ senderId: 'u2' }), true, false)
+    fireEvent.keyDown(document.body, { key: 'Tab' })
+    act(() => screen.getByRole('button', { name: '消息操作' }).focus())
+    const more = screen.getByRole('button', { name: '更多' })
+    act(() => more.focus())
+    fireEvent.click(more)
+    expect(more).not.toHaveFocus()
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(more).toBeInTheDocument()
+    expect(more).toHaveFocus()
+  })
+
+  it.each(['转发', '删除'])('keyboard: leaving the %s dialog goes back to this message, the toolbar is there again', async (name) => {
+    show(message(), true, false)
+    fireEvent.keyDown(document.body, { key: 'Tab' })
+    act(() => screen.getByRole('button', { name: '消息操作' }).focus())
+    fireEvent.click(screen.getByRole('button', { name: '更多' }))
+    fireEvent.click(screen.getByRole('menuitem', { name }))
+    // 浏览器打开弹窗时焦点进到里面，工具条跟着收掉
+    const dialog = screen.getByRole('dialog')
+    act(() => within(dialog).getAllByRole('button')[0].focus())
+    expect(screen.queryByRole('toolbar', { name: '消息操作' })).toBeNull()
+    fireEvent(dialog, new Event('close'))
+    act(() => (document.activeElement as HTMLElement).blur())
+    await waitFor(() => expect(screen.getByRole('button', { name: '消息操作' })).toHaveFocus())
+    expect(screen.getByRole('toolbar', { name: '消息操作' })).toBeInTheDocument()
+  })
+
+  it('mouse: leaving a dialog does not bring the toolbar back', async () => {
+    show(message(), true, false)
+    hoverMessages()
+    fireEvent.pointerDown(screen.getByRole('button', { name: '更多' }), { pointerType: 'mouse' })
+    fireEvent.click(screen.getByRole('button', { name: '更多' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: '转发' }))
+    fireEvent.pointerOut(document.querySelector('.msg-bubble-wrap')!)
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    fireEvent(screen.getByRole('dialog'), new Event('close'))
+    await new Promise((r) => setTimeout(r, 500))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('toolbar', { name: '消息操作' })).toBeNull()
+  })
+
+  it('more menu: stays when the list moves by itself (a new message came); my own wheel closes it', () => {
     let now = 1000
     vi.spyOn(performance, 'now').mockImplementation(() => now)
     show(message({ senderId: 'u2' }))
     fireEvent.click(screen.getByRole('button', { name: '更多' }))
-    // 打开时浏览器校正滚动位置挪了两像素
-    fireEvent.scroll(window)
-    expect(screen.getByRole('menu', { name: '消息操作' })).toBeInTheDocument()
+    const menu = screen.getByRole('menu', { name: '消息操作' })
+    // 点开之前滚的那一下还有余劲
+    fireEvent.wheel(document.body)
+    expect(menu).toBeInTheDocument()
     now += 1000
+    // 别人发来消息，列表自己滚到最下面
     fireEvent.scroll(window)
+    expect(menu).toBeInTheDocument()
+    fireEvent.wheel(menu)
+    expect(menu).toBeInTheDocument()
+    fireEvent.wheel(document.body)
     expect(screen.queryByRole('menu', { name: '消息操作' })).toBeNull()
     vi.restoreAllMocks()
+  })
+
+  it('emoji panel: stays when the list moves by itself; my own wheel outside it closes it', () => {
+    show(message({ senderId: 'u2' }))
+    fireEvent.click(screen.getByRole('button', { name: '加表情' }))
+    const panel = document.querySelector('.emoji-picker')!
+    fireEvent.scroll(window)
+    fireEvent.wheel(panel)
+    expect(panel).toBeInTheDocument()
+    fireEvent.wheel(document.body)
+    expect(document.querySelector('.emoji-picker')).toBeNull()
   })
 
   it('keyboard: one hidden stop per message; focusing it brings the toolbar, Enter goes into it', () => {
     show(message({ senderId: 'u2' }), true, false)
     const entry = screen.getByRole('button', { name: '消息操作' })
+    fireEvent.keyDown(document.body, { key: 'Tab' })
     act(() => entry.focus())
     const bar = screen.getByRole('toolbar', { name: '消息操作' })
     fireEvent.click(entry)
@@ -404,6 +543,26 @@ describe('message actions: desktop toolbar and menu', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: '复制图片' }))
     expect(await screen.findByText('图片已复制')).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith('/api/files/p2', { credentials: 'same-origin' })
+  })
+
+  it('right-click on a picture gives its menu even while some text elsewhere is selected', () => {
+    show(picture({ body: '看图' }))
+    window.getSelection()!.selectAllChildren(screen.getByText('看图'))
+    const second = screen.getByRole('button', { name: '查看大图：b.png' })
+    expect(fireEvent.contextMenu(second.querySelector('img')!, { clientX: 50, clientY: 50 })).toBe(false)
+    expect(menuNames()).toContain('复制图片')
+    window.getSelection()!.removeAllRanges()
+  })
+
+  it('right-click inside the big picture does not open this message’s menu behind it', () => {
+    HTMLElement.prototype.scrollTo ??= () => {}
+    show(picture())
+    fireEvent.click(screen.getByRole('button', { name: '查看大图：b.png' }))
+    const viewer = document.querySelector<HTMLElement>('dialog.viewer')!
+    fireEvent.contextMenu(viewer.querySelector('.viewer-slide.is-current img')!, { clientX: 50, clientY: 50 })
+    const menus = screen.getAllByRole('menu')
+    expect(menus).toHaveLength(1)
+    expect(viewer.contains(menus[0])).toBe(true)
   })
 
   it('copy image: where the browser can’t write images (not https), says why', async () => {
@@ -621,9 +780,170 @@ describe('message actions: phone', () => {
 
   const body = () => document.querySelector<HTMLElement>('.msg-body')!
 
-  it('no hover toolbar on a phone', () => {
-    show(message({ senderId: 'u2' }))
+  const finger = { pointerType: 'touch' }
+  const mouse = { pointerType: 'mouse' }
+  /** 手指点一下：和手机浏览器一样，先有按下、碰到，再有 click */
+  const tap = (el: Element) => {
+    fireEvent.pointerOver(el, finger)
+    fireEvent.pointerDown(el, finger)
+    fireEvent.touchStart(el, touch(100, 100))
+    fireEvent.touchEnd(el)
+    fireEvent.pointerUp(el, finger)
+    fireEvent.click(el)
+  }
+  const layer = () => screen.queryByRole('dialog', { name: '消息操作' })
+
+  it('no hover toolbar for a finger', () => {
+    show(message({ senderId: 'u2' }), true, false)
+    rest([document.querySelector('.msg-bubble-wrap')!], finger)
     expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+  })
+
+  it('one tap on the bubble opens the emoji row and the menu, same as a long press', () => {
+    show(message({ senderId: 'u2' }), true, false)
+    tap(body())
+    expect(within(layer()!).getAllByRole('button', { name: /^(👍|❤️|😆|😮|😢|😡)$/ })).toHaveLength(6)
+    expect(within(layer()!).getAllByRole('menuitem').map((b) => b.textContent)).toContain('回复')
+  })
+
+  it('tap: a quick second tap does not pick what just appeared under the finger or close it again', () => {
+    show(message({ senderId: 'u2' }), true, false)
+    let now = 5000
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    tap(body())
+    const press = () => {
+      const button = within(layer()!).getByRole('button', { name: '👍' })
+      fireEvent.pointerDown(button, finger)
+      fireEvent.pointerUp(button, finger)
+      fireEvent.click(button, { detail: 1 })
+    }
+    now += 120
+    press()
+    expect(toggleReaction).not.toHaveBeenCalled()
+    expect(layer()).not.toBeNull()
+    now += 400
+    press()
+    expect(toggleReaction).toHaveBeenCalledTimes(1)
+    vi.mocked(performance.now).mockRestore()
+  })
+
+  it('tap while typing only puts the keyboard away; the next one opens it', () => {
+    show(message({ senderId: 'u2' }), true, false)
+    const box = document.createElement('textarea')
+    document.body.append(box)
+    box.focus()
+    tap(body())
+    expect(layer()).toBeNull()
+    box.blur()
+    tap(body())
+    expect(layer()).not.toBeNull()
+    box.remove()
+  })
+
+  it('Android: the keyboard was put away with the back gesture, the box still has the focus: one tap is enough', () => {
+    const view = { width: 390, height: 800, scale: 1 }
+    vi.stubGlobal('visualViewport', view)
+    show(message({ senderId: 'u2' }), true, false)
+    const box = document.createElement('textarea')
+    document.body.append(box)
+    // 点输入框的时候还没有键盘
+    fireEvent.pointerDown(box, finger)
+    box.focus()
+    view.height = 480
+    tap(body())
+    expect(layer()).toBeNull()
+    view.height = 800
+    expect(box).toHaveFocus()
+    tap(body())
+    expect(layer()).not.toBeNull()
+    box.remove()
+  })
+
+  it('tap while the emoji panel is open only puts the panel away, even though the messages move under the finger', () => {
+    show(message({ senderId: 'u2' }), true, false)
+    show(message({ id: 'm2', senderId: 'u2', body: '下一条' }), true, false)
+    const [first, second] = document.querySelectorAll('.msg-body')
+    const panel = document.createElement('div')
+    panel.className = 'sticker-panel composer-emoji-panel'
+    document.body.append(panel)
+    tap(first)
+    expect(layer()).toBeNull()
+    panel.remove()
+    // 按下去以后画面挪了，松手时手指下面是另一条：不能给另一条弹
+    fireEvent.pointerDown(first, finger)
+    fireEvent.pointerUp(second, finger)
+    fireEvent.click(second)
+    expect(layer()).toBeNull()
+    tap(second)
+    expect(layer()).not.toBeNull()
+  })
+
+  it('tapping, holding or swiping inside a dialog opened from the message leaves the message alone', () => {
+    act(() => useReplyDraft.getState().set('c1', undefined))
+    show(message({
+      senderId: 'u2',
+      body: '',
+      sticker: { id: 's1', url: '/s1.png', emoji: '😂', width: 100, height: 100 },
+    } as Partial<Message>), true, false)
+    fireEvent.click(document.querySelector('button.msg-sticker')!)
+    const dialog = document.querySelector('.msg-body dialog')!
+    const picture = dialog.querySelector('img')!
+    tap(picture)
+    expect(layer()).toBeNull()
+    fireEvent.touchStart(picture, touch(100, 100))
+    act(() => void vi.advanceTimersByTime(600))
+    fireEvent.touchEnd(picture)
+    expect(layer()).toBeNull()
+    fireEvent.touchStart(picture, touch(100, 100))
+    for (let x = 110; x <= 220; x += 10) fireEvent.touchMove(picture, touch(x, 100))
+    fireEvent.touchEnd(picture)
+    expect(useReplyDraft.getState().byConversation.c1).toBeUndefined()
+  })
+
+  it('tap on a picture or a link does what it always did', () => {
+    show(message({
+      senderId: 'u2',
+      body: '看 https://example.com',
+      attachments: [{ id: 'p1', fileName: 'a.png', mimeType: 'image/png', size: 3, width: 10, height: 10, image: true, thumbnail: true }],
+    }), true, false)
+    document.querySelector('.msg-body a')!.addEventListener('click', (e) => e.preventDefault())
+    tap(document.querySelector('.msg-body a')!)
+    expect(layer()).toBeNull()
+    tap(screen.getByRole('button', { name: '查看大图：a.png' }).querySelector('img')!)
+    expect(layer()).toBeNull()
+    expect(document.querySelector('dialog.viewer')).not.toBeNull()
+  })
+
+  it('narrow window on a computer: the mouse gets the toolbar and the right-click menu, a click opens nothing', () => {
+    show(message({ senderId: 'u2' }), true, false)
+    rest([document.querySelector('.msg-bubble-wrap')!], mouse)
+    expect(screen.getByRole('toolbar', { name: '消息操作' })).toBeInTheDocument()
+    fireEvent.pointerDown(body(), mouse)
+    fireEvent.click(body())
+    expect(layer()).toBeNull()
+    fireEvent.pointerDown(body(), { ...mouse, button: 2 })
+    expect(fireEvent.contextMenu(body(), { clientX: 30, clientY: 30 })).toBe(false)
+    expect(menuNames()).toContain('回复')
+  })
+
+  it('narrow window on a computer: right-click on a picture has 复制图片 and 下载', () => {
+    show(message({
+      senderId: 'u2',
+      body: '',
+      attachments: [{ id: 'p1', fileName: 'a.png', mimeType: 'image/png', size: 3, width: 10, height: 10, image: true, thumbnail: true }],
+    }), true, false)
+    const img = screen.getByRole('button', { name: '查看大图：a.png' }).querySelector('img')!
+    fireEvent.pointerDown(img, { ...mouse, button: 2 })
+    expect(fireEvent.contextMenu(img, { clientX: 30, clientY: 30 })).toBe(false)
+    expect(menuNames()).toEqual(expect.arrayContaining(['复制图片', '下载']))
+  })
+
+  it('a finger held down still keeps the browser’s own menu away and opens no second one', () => {
+    show(message({ senderId: 'u2' }), true, false)
+    fireEvent.pointerDown(body(), finger)
+    fireEvent.touchStart(body(), touch(100, 100))
+    expect(fireEvent.contextMenu(body())).toBe(false)
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 
   it('long press 400ms opens the bottom sheet with emoji row and text menu', () => {

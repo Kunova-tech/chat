@@ -12,6 +12,7 @@ import { MessageItem } from './MessageItem'
 import type { MemberMap } from './names'
 import { PinnedBanner } from './PinnedBanner'
 import { handle } from './realtime'
+import { reportRead, retryReads } from './reportRead'
 import { isUnreadHeld, releaseUnread } from './unreadHold'
 import { hoverMessages } from '../test/messageTools'
 
@@ -221,6 +222,23 @@ describe('mark unread', () => {
     expect(calls.find((c) => c.path === '/api/conversations/c1/unread')).toMatchObject({ method: 'POST', body: { messageId: 'm1' } })
     expect(isUnreadHeld('c1')).toBe(true)
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('已标为未读'))
+  })
+
+  // 断网时看过、还没报上，接着标为未读：网络回来后不能再把它报成已读
+  it('drops a read report that has not gone through yet', async () => {
+    let online = false
+    const calls = fakeServer({ 'POST /api/conversations/c1/read': () => (online ? new Response(null, { status: 204 }) : failure(503, 'unavailable')) })
+    const reads = () => calls.filter((c) => c.path === '/api/conversations/c1/read').length
+    reportRead('c1', 5)
+    await waitFor(() => expect(reads()).toBe(1))
+    setup(item(message()))
+    openMenu()
+    pick('标为未读')
+    await waitFor(() => expect(calls.some((c) => c.path === '/api/conversations/c1/unread')).toBe(true))
+    online = true
+    retryReads()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(reads()).toBe(1)
   })
 
   it('a failed request does not leave the hold behind', async () => {

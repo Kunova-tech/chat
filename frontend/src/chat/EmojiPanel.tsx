@@ -46,7 +46,9 @@ interface Props {
 export function EmojiPanel({ onPick, isPressed, focusSearch = false, phone }: Props) {
   const { t, i18n } = useTranslation()
   const set = useEmojiSet()
-  const recent = useRecentEmoji((s) => s.list)
+  // 打开时是什么顺序就一直是什么顺序：刚点的马上挪到最前面的话，手指底下就换成了别的，连点几下点出来的都不一样。
+  // 用过的照样记着，下次打开排在最前
+  const [recent] = useState(() => useRecentEmoji.getState().list)
   const [query, setQuery] = useState('')
   const [active, setActive] = useState<Section>('recent')
   const search = useRef<HTMLInputElement>(null)
@@ -113,6 +115,7 @@ export function EmojiPanel({ onPick, isPressed, focusSearch = false, phone }: Pr
         aria-label={t('emoji.search')}
         onChange={(e) => {
           setQuery(e.target.value)
+          setActive('recent')
           if (body.current) body.current.scrollTop = 0
         }}
         onKeyDown={(e) => {

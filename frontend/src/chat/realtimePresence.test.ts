@@ -1,6 +1,6 @@
-import { QueryClient } from '@tanstack/react-query'
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { lastSeenKey, myPresenceKey, presenceKey, type PresenceMap } from '../api/conversations'
+import { chatsKey, lastSeenKey, myPresenceKey, presenceKey, readsKey, type PresenceMap } from '../api/conversations'
 
 // 假的 STOMP 客户端：记下配置和发出去的帧，测试里手动触发连上 / 断开
 const fake = vi.hoisted(() => {
@@ -31,7 +31,9 @@ const fake = vi.hoisted(() => {
 })
 vi.mock('@stomp/stompjs', () => ({ Client: fake.Client, TickerStrategy: { Interval: 'interval', Worker: 'worker' } }))
 
-const { handle, reportAway, showConversation, startRealtime, stopRealtime } = await import('./realtime')
+const { handle, reportAway, showConversation, SLOW_START_MS, startRealtime, stopRealtime } = await import('./realtime')
+const { useMessageStore } = await import('./messageStore')
+const { reportRead } = await import('./reportRead')
 
 const connect = () => {
   fake.state.connected = true
@@ -222,5 +224,118 @@ describe('presence.changed', () => {
     const qc = new QueryClient()
     handle(qc, 'u1', event({ userId: 'u2', online: true, status: 'away' }))
     expect(qc.getQueryData(presenceKey)).toBeUndefined()
+  })
+})
+
+describe('what was missed before the connection was up', () => {
+  let client: QueryClient
+  const outdated = (key: readonly unknown[]) => client.getQueryState(key)?.isInvalidated
+
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(url === '/api/calls/ringing' ? '[]' : '{}', { status: 200 })))
+    client = new QueryClient()
+    client.setQueryData(chatsKey, [])
+    client.setQueryData(readsKey('c1'), [])
+    startRealtime(client, 'u1')
+  })
+  afterEach(() => {
+    stopRealtime()
+    fake.state.published = []
+    vi.unstubAllGlobals()
+  })
+
+  const caughtUp = () => vi.mocked(fetch).mock.calls.filter(([url]) => String(url).startsWith('/api/conversations/c1/messages?after=7')).length
+
+  it('connected right away: the open conversation catches up and who has read what is fetched again, not the lists', async () => {
+    useMessageStore.getState().merge('c1', [], { loaded: true, hasOlder: false, syncSeq: 7 })
+    connect()
+    expect(outdated(readsKey('c1'))).toBe(true)
+    expect(outdated(chatsKey)).toBe(false)
+    await vi.waitFor(() => expect(caughtUp()).toBe(1))
+  })
+
+  it('took a while to connect: the lists are out of date too', () => {
+    const now = Date.now()
+    vi.spyOn(Date, 'now').mockReturnValue(now + SLOW_START_MS + 100)
+    connect()
+    vi.mocked(Date.now).mockRestore()
+    expect(outdated(chatsKey)).toBe(true)
+  })
+
+  it('the first try failed: everything the page loaded is out of date by the time it connects', () => {
+    disconnect()
+    connect()
+    expect(outdated(readsKey('c1'))).toBe(true)
+    expect(outdated(chatsKey)).toBe(true)
+  })
+})
+
+describe('read reports that did not go through', () => {
+  let up = false
+  let client: QueryClient
+  const reads = () => vi.mocked(fetch).mock.calls.filter(([url]) => url === '/api/conversations/c1/read').length
+
+  beforeEach(() => {
+    up = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/conversations/c1/read') return new Response(null, { status: up ? 204 : 503 })
+        return new Response(url === '/api/calls/ringing' ? '[]' : '{}', { status: 200 })
+      }),
+    )
+    client = new QueryClient()
+    startRealtime(client, 'u1')
+  })
+  afterEach(() => {
+    stopRealtime()
+    fake.state.published = []
+    vi.unstubAllGlobals()
+  })
+
+  it('go out again as soon as the connection is back', async () => {
+    connect()
+    reportRead('c1', 5)
+    await vi.waitFor(() => expect(reads()).toBe(1))
+    disconnect()
+    up = true
+    connect()
+    await vi.waitFor(() => expect(reads()).toBe(2))
+    disconnect()
+    connect()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(reads()).toBe(2)
+  })
+
+  // 重新连上时一边拉会话列表一边补报：列表先回来的话还写着「1 条未读」，人其实早看过了
+  it('the chat list ends up without the unread badge even when it was fetched before the late report arrived', async () => {
+    let seen = false
+    const list = vi.fn(async () => [{ id: 'c1', unreadCount: seen ? 0 : 1 }])
+    const stop = new QueryObserver(client, { queryKey: chatsKey, queryFn: list }).subscribe(() => {})
+    connect()
+    reportRead('c1', 5)
+    await vi.waitFor(() => expect(reads()).toBe(1))
+    disconnect()
+    vi.mocked(fetch).mockImplementation(async (url) => {
+      if (url !== '/api/conversations/c1/read') return new Response(url === '/api/calls/ringing' ? '[]' : '{}', { status: 200 })
+      await new Promise((r) => setTimeout(r, 30))
+      seen = true
+      return new Response(null, { status: 204 })
+    })
+    connect()
+    await vi.waitFor(() => expect(client.getQueryData(chatsKey)).toEqual([{ id: 'c1', unreadCount: 0 }]))
+    stop()
+  })
+
+  // 换了人登录，不能把上一个人看过的记到他头上
+  it('are dropped when signing out', async () => {
+    connect()
+    reportRead('c1', 5)
+    await vi.waitFor(() => expect(reads()).toBe(1))
+    stopRealtime()
+    startRealtime(new QueryClient(), 'u2')
+    connect()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(reads()).toBe(1)
   })
 })

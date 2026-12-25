@@ -172,6 +172,19 @@ describe('image viewer', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
+  it('clicking Next until the last picture takes the button away: the arrow keys still work', async () => {
+    renderConversation()
+    fireEvent.click(screen.getByRole('button', { name: 'View b.jpg' }))
+    const next = screen.getByRole('button', { name: 'Next' })
+    act(() => next.focus())
+    fireEvent.click(next)
+    await waitFor(() => expect(counter()).toHaveTextContent('3 / 3'))
+    expect(next).not.toBeInTheDocument()
+    expect(screen.getByRole('dialog')).toHaveFocus()
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' })
+    await waitFor(() => expect(counter()).toHaveTextContent('2 / 3'))
+  })
+
   it('a single picture has no counter and does not move', async () => {
     render(<AttachmentList attachments={[a]} />)
     fireEvent.click(screen.getByRole('button', { name: 'View a.jpg' }))

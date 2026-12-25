@@ -1,4 +1,5 @@
 // 截好的图复制到剪贴板，复制不了就存成文件。
+import { ownImageWriting, ownImageWritten } from './ownImage'
 
 /** 能不能往剪贴板放图片：要 https 或 localhost，还要浏览器有 ClipboardItem（旧版 Firefox 没有） */
 export function canCopyImage(): boolean {
@@ -9,10 +10,18 @@ export function canCopyImage(): boolean {
 /** 复制 PNG 图片，返回是否成功（没给权限、页面没焦点都会失败） */
 export async function copyImage(png: Blob): Promise<boolean> {
   if (!canCopyImage()) return false
+  ownImageWriting()
+  return write(png)
+}
+
+/** 自己放进去的图不算刚截的（ownImage.ts） */
+async function write(png: Blob | Promise<Blob>): Promise<boolean> {
   try {
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })])
+    ownImageWritten(true)
     return true
   } catch {
+    ownImageWritten(false)
     return false
   }
 }
@@ -23,25 +32,42 @@ export async function copyImage(png: Blob): Promise<boolean> {
  */
 export async function copyImageFrom(url: string): Promise<boolean> {
   if (!canCopyImage()) return false
-  try {
-    await navigator.clipboard.write([new ClipboardItem({ 'image/png': loadAsPng(url) })])
-    return true
-  } catch {
-    return false
-  }
+  let over = false
+  const png = loadAsPng(url).then((blob) => {
+    // 浏览器可能没等图下载好就拒绝了：没在写，别挡
+    if (!over) ownImageWriting()
+    return blob
+  })
+  const ok = await write(png)
+  over = true
+  return ok
 }
 
 async function loadAsPng(url: string): Promise<Blob> {
+  if (url.startsWith('blob:')) {
+    // 还没发的图是本机的预览：线上的安全规则（CSP 的 connect-src）不让 fetch 读 blob:，当图片加载可以
+    const img = new Image()
+    img.src = url
+    await img.decode()
+    return toPng(img, img.naturalWidth, img.naturalHeight)
+  }
   const res = await fetch(url, { credentials: 'same-origin' })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const blob = await res.blob()
   if (blob.type === 'image/png') return blob
   const bitmap = await createImageBitmap(blob)
+  try {
+    return await toPng(bitmap, bitmap.width, bitmap.height)
+  } finally {
+    bitmap.close()
+  }
+}
+
+function toPng(picture: CanvasImageSource, width: number, height: number): Promise<Blob> {
   const canvas = document.createElement('canvas')
-  canvas.width = bitmap.width
-  canvas.height = bitmap.height
-  canvas.getContext('2d')!.drawImage(bitmap, 0, 0)
-  bitmap.close()
+  canvas.width = width
+  canvas.height = height
+  canvas.getContext('2d')!.drawImage(picture, 0, 0)
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob'))), 'image/png'))
 }
 

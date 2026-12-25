@@ -47,6 +47,7 @@ import {
 import { desktop } from '../desktop/bridge'
 import { captureScreen, captureSupport, screenshotName } from '../snip/captureWeb'
 import { isMac } from '../lib/mac'
+import { mainlyMouse } from '../lib/pointer'
 import { usePendingShot } from '../snip/pendingShot'
 import { isEditableImage, type Tool } from '../snip/shapes'
 import { useMobileShell } from '../app/mobile/useMobileShell'
@@ -117,6 +118,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const mobile = useMobileShell()
   // 手机（手机外框或安卓 App）上键盘的回车只换行，点发送按钮才发：手机键盘没有 Shift，回车发送就没法分行
   const enterIsNewLine = mobile || isNativeApp
+  // 窗口拉窄了的电脑：外框是手机的，但有真键盘，光标放进输入框不会弹出一个来
+  const narrowPc = mobile && !isNativeApp && mainlyMouse()
   const me = useMe().data!
   const draftKey = c.id
   const [typed, setText] = useState(() => {
@@ -332,8 +335,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     setViewingPhoto(null)
     setSendPreview(false)
     // 手机上不把焦点放回输入框：键盘会弹出来
-    refocusAfterPhoto.current = !mobile
-  }, [mobile])
+    refocusAfterPhoto.current = !mobile || narrowPc
+  }, [mobile, narrowPc])
   // 等预览真的关掉再放：关之前它是打开的模态弹窗，外面的输入框拿不到焦点，弹窗一拿掉焦点又掉到页面上
   useEffect(() => {
     if (viewingPhoto || !refocusAfterPhoto.current) return
@@ -509,8 +512,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   /** 选文件、粘贴：先放进输入框，里面有照片、视频就打开发图预览（像 WhatsApp），在那里写说明、发 */
   const attachAndPreview = (list: Iterable<File | ShellFile>, pos = caret) => {
     const before = draftKeys()
-    attach(list, pos)
+    const all = attach(list, pos)
     previewAdded(before, false)
+    return all
   }
 
   /** 手机浏览器「+」里的「粘贴图片」：读剪贴板里的图片，像粘贴一样放进来 */
@@ -1156,8 +1160,15 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           input()?.focus()
         }} />
       )}
-      {mobile && !editingMsg && !recording && (
-        <PasteCopiedImage onPaste={(file) => attachAndPreview([file])} />
+      {!editingMsg && !recording && (
+        <PasteCopiedImage
+          mobile={mobile}
+          onPaste={(file) => attachAndPreview([file])}
+          // 电脑上点了 × 接着打字（和引用条一样）；手机上不弹键盘
+          onDismiss={() => {
+            if (!mobile) input()?.focus()
+          }}
+        />
       )}
       {photoTiles.length > 0 && !editingMsg && (
         <ul className="composer-photos" aria-label={t('chat.photosCount', { count: photoTiles.length })}>
@@ -1192,6 +1203,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
               update(withoutMarks(text) + emoji)
             },
             enterSends: !enterIsNewLine,
+            focusCaption: !enterIsNewLine || narrowPc,
             onRemove: (key) => {
               const left = previewable.filter((f) => f.key !== key)
               removeDraft(c.id, key)

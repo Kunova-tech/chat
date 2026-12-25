@@ -105,6 +105,24 @@ test('message actions: react, forward, pin and mark unread', async ({ browser, r
   await hoverMessage(a, mineText)
   await shot(a, '2-toolbar-mine')
 
+  // 放过的表情排到最左边（像 WhatsApp）：点乙那条的最右边一格，再看甲自己那条的工具栏，它在第一格
+  const { toolbar: again } = await hoverMessage(a, bText)
+  const last = again.locator('.msg-tool-emoji').last()
+  const used = (await last.getAttribute('aria-label'))!
+  await last.click()
+  await a.mouse.move(700, 120)
+  const { toolbar: next } = await hoverMessage(a, mineText)
+  await expect(next.locator('.msg-tool-emoji').first()).toHaveAttribute('aria-label', used)
+
+  // 窗口拉窄、版式和手机一样时，鼠标还是移上去出工具栏、右键出菜单
+  await a.setViewportSize({ width: 700, height: 800 })
+  await hoverMessage(a, bText)
+  await a.locator('.msg', { hasText: bText }).locator('.msg-body').click({ button: 'right' })
+  await expect(a.getByRole('menu', { name: '消息操作' }).getByRole('menuitem', { name: '回复' })).toBeVisible()
+  await shot(a, '6-narrow-right-click')
+  await a.keyboard.press('Escape')
+  await a.setViewportSize({ width: 1280, height: 800 })
+
   // 很长的消息：气泡撑满最大宽度，工具栏也不能伸出聊天列
   const longText = `长消息${stamp} ${'这是一条很长的消息用来撑满气泡的最大宽度，'.repeat(12)}`
   await send(b, nameA, longText)

@@ -1734,7 +1734,7 @@
   cursor: default;
 }
 
-/* 消息操作：鼠标移上去（手机上点一下气泡）出现在气泡旁边 */
+/* 消息操作：鼠标移上去（平板上点一下气泡）出现在气泡旁边 */
 .msg-bubble-wrap {
   position: relative;
   /* 只和气泡一样宽：工具栏、提示都对着气泡的边摆 */
@@ -1759,10 +1759,13 @@
   }
 }
 
-/* 手机上消息不能长按选字（像 Telegram、WhatsApp）：长按是操作菜单，复制在菜单里 */
-.app-mobile .msg-scroll {
-  user-select: none;
-  -webkit-user-select: none;
+/* 手机上消息不能长按选字（像 Telegram、WhatsApp）：长按是操作菜单，复制在菜单里。
+   用鼠标的电脑窗口拉窄了也是手机外框，照样能拖着选字 */
+@media (pointer: coarse), (pointer: none) {
+  .app-mobile .msg-scroll {
+    user-select: none;
+    -webkit-user-select: none;
+  }
 }
 
 /* 工具栏贴在气泡右上角（像 Teams）：外面一层 .msg-tools-anchor 和气泡一样宽，工具栏在里面靠右，右边和气泡右边对齐。
@@ -1805,25 +1808,14 @@
   transition: opacity 0.12s;
 }
 
-/* 只在鼠标碰到气泡（is-hovered，MessageItem 管：同一行旁边的空白不算，离开后多留一小会儿）、键盘聚焦（focus-visible）或它的菜单、表情面板开着时显示；点过一下留下的焦点不算 */
+/* 只在鼠标停在气泡上（is-hovered，MessageItem 管：路过的、同一行旁边的空白不算，离开后多留一小会儿）、手指点过（is-active，平板、触摸屏电脑；
+   鼠标点的不算）、键盘聚焦（focus-visible）或它的菜单、表情面板开着时显示；点过一下留下的焦点不算 */
 .msg.is-hovered .msg-tools,
+.msg.is-active .msg-tools,
 .msg:has(:focus-visible) .msg-tools,
 .msg:has(.msg-tool[aria-expanded='true']) .msg-tools {
   opacity: 1;
   pointer-events: auto;
-}
-
-/* 点一下消息让工具条留着（is-active）只给触屏用：有鼠标时点消息（比如选字）会让它一直挂着，再移到别的消息就出来两条 */
-@media (hover: none) {
-  .msg.is-active .msg-tools {
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  .msg.is-hovered:not(.is-active, :has(:focus-visible)) .msg-tools {
-    opacity: 0;
-    pointer-events: none;
-  }
 }
 
 .msg-tool {
@@ -2124,6 +2116,12 @@
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+
+/* 焦点放在整层上时不画圈 */
+.msg-focus:focus,
+.viewer:focus {
+  outline: none;
 }
 
 .msg-focus::backdrop {
@@ -2787,6 +2785,71 @@
   border-left: 3px solid var(--violet);
   border-radius: 4px 10px 10px 4px;
   background: var(--deep);
+}
+
+/* 输入框上方的一条图片：刚截的图「要发吗？」、粘贴刚复制的图片（chat/PasteCopiedImage.tsx）。整条是一个按钮，右边 ×；样子和链接预览一家 */
+.paste-image-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  padding: 4px 6px 4px 4px;
+  border-radius: 12px;
+  background: var(--deep);
+}
+
+.paste-image-button {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 2px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .paste-image-button:not(:disabled):hover {
+    background: var(--violet-soft);
+  }
+}
+
+.paste-image-button:disabled {
+  opacity: 0.6;
+}
+
+.paste-image-button img {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: rgb(0 0 0 / 0.06);
+}
+
+/* 还没读出来的（浏览器还没允许读剪贴板、安卓里别的 App 复制的）没有缩略图，放一个图片图标 */
+.paste-image-button .paste-image-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  background: var(--violet-soft);
+  color: var(--violet);
+}
+
+/* 出了问题的说明、英文、调大了字号时比较长：窄的地方换行，不截断 */
+.paste-image-button span:not(.paste-image-icon) {
+  color: var(--violet);
+  font-weight: 600;
 }
 
 /* 输入框上方的链接预览：小图、标题、域名，右边 ×。还在问服务器时是灰色占位 */
@@ -3568,6 +3631,22 @@
   backdrop-filter: blur(12px);
 }
 
+/* 右键复制列表里的小图、网盘预览的图：屏幕下面中间说一句「正在复制」「图片已复制」，几秒后消失 */
+.image-note {
+  position: fixed;
+  bottom: 32px;
+  left: 50%;
+  z-index: 60;
+  translate: -50% 0;
+  max-width: calc(100% - 24px);
+  padding: 6px 14px;
+  border-radius: 999px;
+  color: #fff;
+  background: rgb(0 0 0 / 0.75);
+  font-size: var(--text-sm);
+  pointer-events: none;
+}
+
 /* 表情面板：浮在下面一块的上面 */
 .viewer-emoji {
   position: absolute;
@@ -3830,6 +3909,11 @@
   border-radius: 999px;
   background: var(--deep);
   box-shadow: 0 12px 40px rgb(0 0 0 / 0.45);
+}
+
+/* 看图里的按钮固定用近白色（底是黑的），这一排的底跟着主题走，浅色主题下「＋」会看不见 */
+.viewer-react-pop > .viewer-react {
+  color: var(--mist);
 }
 
 .viewer-react-pop.is-panel {

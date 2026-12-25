@@ -29,7 +29,7 @@ describe('drive preview image', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('shows the list thumbnail at full size until the original is in, then swaps it in', () => {
-    render(<PreviewImage src="/api/drive/items/p1/content" alt="现场.jpg" placeholder={photo} />)
+    render(<PreviewImage src="/api/drive/items/p1/content" download="/api/drive/items/p1/content?download=true" alt="现场.jpg" placeholder={photo} />)
     const img = screen.getByRole('img', { name: '现场.jpg' })
     expect(img).toHaveAttribute('src', '/api/drive/items/p1/thumbnail')
     expect(img).toHaveClass('is-placeholder')
@@ -41,7 +41,7 @@ describe('drive preview image', () => {
   })
 
   it('an old version or a picture without a thumbnail loads straight away', () => {
-    render(<PreviewImage src="/api/drive/items/p1/versions/v1/content" alt="旧版" placeholder={null} />)
+    render(<PreviewImage src="/api/drive/items/p1/versions/v1/content" download="/api/drive/items/p1/versions/v1/content?download=true" alt="旧版" placeholder={null} />)
     expect(screen.getByRole('img', { name: '旧版' })).toHaveAttribute('src', '/api/drive/items/p1/versions/v1/content')
   })
 })

@@ -100,7 +100,8 @@ final class ConversationDtos {
     record NotifyRequest(@NotNull @Pattern(regexp = "all|mentions|none") String level) {
     }
 
-    record ReadRequest(@NotNull @PositiveOrZero Long seq) {
+    /** 读到第几条。late：当时没报上、后来补报的（断网、服务器在更新） */
+    record ReadRequest(@NotNull @PositiveOrZero Long seq, Boolean late) {
     }
 
     /** 标为未读：从这条消息开始算未读 */

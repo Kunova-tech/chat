@@ -3,6 +3,7 @@ import { fireEvent, render, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { meKey } from '../api/account'
+import { ApiError } from '../api/client'
 import { chatsKey, markRead } from '../api/conversations'
 import type { Conversation, Message } from '../api/types'
 import i18n from '../i18n'
@@ -107,7 +108,22 @@ describe('mark unread hold in MessageList', () => {
 
   it('normally reads the conversation after a moment', async () => {
     show()
-    await waitFor(() => expect(markRead).toHaveBeenCalledWith('c1', 3))
+    await waitFor(() => expect(markRead).toHaveBeenCalledWith('c1', 3, false))
+  })
+
+  // 以前没报上就算了：对方一直看不到「已读」，直到我再打开一次
+  it('reports again when the first try fails', async () => {
+    vi.mocked(markRead).mockRejectedValueOnce(new ApiError(0, 'network'))
+    const view = show()
+    await waitFor(() => expect(markRead).toHaveBeenCalledTimes(1))
+    // 看过就离开了也一样
+    view.unmount()
+    await waitFor(() => expect(markRead).toHaveBeenCalledTimes(2), { timeout: 4_000 })
+    // 第二次带着「晚报」的记号：这中间在别处标成未读了，服务器就不往前推
+    expect(vi.mocked(markRead).mock.calls).toEqual([
+      ['c1', 3, false],
+      ['c1', 3, true],
+    ])
   })
 
   // 2026-12-18 起：打开会话就算读了，往上翻着看旧消息也一样（以前要滚到底）
@@ -118,7 +134,7 @@ describe('mark unread hold in MessageList', () => {
     Object.defineProperty(list, 'clientHeight', { configurable: true, value: 500 })
     Object.defineProperty(list, 'scrollTop', { configurable: true, get: () => 0, set: () => {} })
     fireEvent.scroll(list)
-    await waitFor(() => expect(markRead).toHaveBeenCalledWith('c1', 3))
+    await waitFor(() => expect(markRead).toHaveBeenCalledWith('c1', 3, false))
   })
 
   it('stays unread while mounted after mark unread, and reads normally after leaving and coming back', async () => {
@@ -129,6 +145,6 @@ describe('mark unread hold in MessageList', () => {
     // 离开会话（卸载）会放开；再进来照常算已读
     first.unmount()
     show()
-    await waitFor(() => expect(markRead).toHaveBeenCalledWith('c1', 3))
+    await waitFor(() => expect(markRead).toHaveBeenCalledWith('c1', 3, false))
   })
 })

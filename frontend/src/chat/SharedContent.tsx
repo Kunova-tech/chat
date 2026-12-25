@@ -3,14 +3,16 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useMe } from '../api/account'
 import { conversationPath } from '../api/conversations'
-import { fileUrl, formatSize, playUrl } from '../api/files'
+import { fileUrl, formatSize, playUrl, thumbnailUrl } from '../api/files'
 import type { Attachment, Conversation } from '../api/types'
 import { FileIcon, LinkIcon, PlayIcon } from '../ui/icons'
 import { SaveToDrive } from '../files/drive/SaveToDrive'
 import { EmojiText } from './EmojiImg'
 import { ImageViewer } from './ImageViewer'
 import { ChatPeople, isVideoAttachment } from './imageGallery'
+import { filePicture } from './imageMenu'
 import { messageWithAttachment, type MediaSource } from './mediaSource'
+import { MenuImage } from './MenuImage'
 import { useSharedFiles, useSharedLinks, type SharedFile, type SharedKind } from './detailsPanelState'
 import { displayName, type MemberMap } from './names'
 import { fixInfiniteDuration } from './videoDuration'
@@ -105,7 +107,7 @@ export function MediaGrid({ conversation: c }: { conversation: Conversation }) {
                 aria-label={t(video ? 'chat.openVideo' : 'chat.openImage', { name: f.fileName })}
                 onClick={() => setViewing({ id: f.id, opened: f.id })}
               >
-                {video ? <VideoThumb file={f} /> : <img src={f.thumbnail ? `/api/files/${f.id}/thumbnail` : fileUrl(f.id)} alt="" loading="lazy" />}
+                {video ? <VideoThumb file={f} /> : <MenuImage picture={filePicture(f.id)} src={f.thumbnail ? thumbnailUrl(f.id) : fileUrl(f.id)} loading="lazy" />}
               </button>
             </li>
           )
@@ -191,7 +193,7 @@ export function FileRows({ conversation: c, members, kind }: { conversation: Con
             {c.type === 'channel' && !c.parentId && <SaveToDrive attachmentId={f.id} name={f.fileName} channelId={c.id} />}
             <button type="button" className="convo-tab-row" onClick={() => jump(f.messageId, f.seq)}>
               {f.thumbnail ? (
-                <img className="convo-tab-thumb" src={`/api/files/${f.id}/thumbnail`} alt="" loading="lazy" />
+                <MenuImage picture={f.image ? filePicture(f.id) : null} className="convo-tab-thumb" src={thumbnailUrl(f.id)} loading="lazy" />
               ) : (
                 <span className="convo-tab-icon">
                   <FileIcon />

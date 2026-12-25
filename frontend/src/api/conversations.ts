@@ -330,13 +330,46 @@ export interface ReadEntry {
 
 export const readsKey = (conversationId: string) => ['reads', conversationId] as const
 
-/** 别人读到哪（私聊、小群、频道、话题）：只有在职、开着回执的其他成员；我自己关了回执就是空的 */
+/** 正在拉「读到哪」的会话：拉的这会儿推来的（人 → 位置）先记在这里 */
+const readsArriving = new Map<string, Map<string, number>>()
+
+/** 别人读到哪（私聊、小群、频道、话题）：在职的其他成员都有 */
 export function useReads(conversationId: string) {
   return useQuery({
     queryKey: readsKey(conversationId),
-    queryFn: async () => (await api<{ reads: ReadEntry[] }>(`/api/conversations/${conversationId}/reads`)).reads,
+    queryFn: async () => {
+      const arrived = new Map<string, number>()
+      readsArriving.set(conversationId, arrived)
+      try {
+        const { reads } = await api<{ reads: ReadEntry[] }>(`/api/conversations/${conversationId}/reads`)
+        // 拉的这会儿正好有人读了：推送先到，这份名单却是他读之前算的。不合起来「已读」就没了，要等下次再拉才出来
+        return [...arrived].reduce((list, [userId, seq]) => withRead(list, userId, seq), reads)
+      } finally {
+        if (readsArriving.get(conversationId) === arrived) readsArriving.delete(conversationId)
+      }
+    },
     staleTime: 60_000,
   })
+}
+
+/** 这个人读到了 lastReadSeq：只取大的（晚到的旧事件不会往回退） */
+function withRead(list: ReadEntry[], userId: string, lastReadSeq: number): ReadEntry[] {
+  const known = list.find((r) => r.userId === userId)
+  if (!known) return [...list, { userId, lastReadSeq }]
+  if (known.lastReadSeq >= lastReadSeq) return list
+  return list.map((r) => (r.userId === userId ? { userId, lastReadSeq } : r))
+}
+
+/** 收到 read.receipt：把这个人读到的位置合进缓存。没拉过的会话不写，打开时会去拉；正在拉的，拉完再合（见 useReads） */
+export function mergeRead(client: QueryClient, conversationId: string, userId: string, lastReadSeq: number) {
+  const queryKey = readsKey(conversationId)
+  const arrived = readsArriving.get(conversationId)
+  arrived?.set(userId, Math.max(arrived.get(userId) ?? 0, lastReadSeq))
+  const outdated = client.getQueryState(queryKey)?.isInvalidated
+  client.setQueryData<ReadEntry[]>(queryKey, (list) => list && withRead(list, userId, lastReadSeq))
+  // 断过线、说好了下次打开要重新拉的：写进去一个人的位置，整份名单就被当成新的了。再标一次，
+  // 不然断线那会儿别人读了的一直不出来
+  if (outdated) void client.invalidateQueries({ queryKey, exact: true, refetchType: 'none' })
 }
 
 export const fetchMessages = (conversationId: string, params: { before?: number; after?: number; limit?: number }) => {
@@ -464,8 +497,9 @@ export function uploadConversationIcon(conversationId: string, blob: Blob) {
 /** 删掉频道或话题的图片图标（有表情就显示表情，没有就是 #） */
 export const deleteConversationIcon = (conversationId: string) => del<void>(`/api/conversations/${conversationId}/icon`)
 
-export const markRead = (conversationId: string, seq: number) =>
-  post<void>(`/api/conversations/${conversationId}/read`, { seq })
+/** 我读到第几条。late 是当时没报上、后来补报的：这期间在别的设备上点过「标为未读」的话，服务器不会因为它又变成已读 */
+export const markRead = (conversationId: string, seq: number, late = false) =>
+  post<void>(`/api/conversations/${conversationId}/read`, late ? { seq, late } : { seq })
 
 /** 标为未读：我读到的位置退回这条消息之前（只影响自己，服务器给我的设备推 read.updated） */
 export const markUnread = (conversationId: string, messageId: string) =>

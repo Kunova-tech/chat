@@ -9,6 +9,7 @@ import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ArrowRightIcon } from '../ui/icons'
+import { useActiveMessage } from './activeMessage'
 import { EmojiText } from './EmojiImg'
 import { MessageItem } from './MessageItem'
 import { DayDivider } from './MessageList'
@@ -54,7 +55,7 @@ export function PinsTab({ conversation: c, members, canPin = true }: { conversat
       staleTime: 30_000,
     })),
   })
-  const [activeId, setActiveId] = useState<string | null>(null)
+  const [activeId, setActiveId] = useActiveMessage()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmAll, setConfirmAll] = useState(false)

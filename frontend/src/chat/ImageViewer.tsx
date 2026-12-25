@@ -2,7 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { useTranslation } from 'react-i18next'
 import { fileUrl, formatSize, playUrl, thumbnailUrl } from '../api/files'
 import type { Attachment } from '../api/types'
-import { ArrowLeftIcon, CloseIcon, DownloadIcon } from '../ui/icons'
+import { ArrowLeftIcon, CloseIcon, CopyIcon, DownloadIcon } from '../ui/icons'
+import { filePicture, useImageMenu, type MenuPicture } from './imageMenu'
 import { MAX_ZOOM, MIN_ZOOM, clampPan, dragOffset, isVideoAttachment, shouldDismiss, swipeTarget } from './imageGallery'
 import type { MediaSource } from './mediaSource'
 import { DesktopMediaBar, DesktopMediaFooter, MessageMediaBar, MessageMediaFooter, MessageVideoBar, VideoRail } from './MediaTools'
@@ -10,6 +11,7 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { ViewerVideo, type ViewerVideoHandle } from './VideoPlayer'
 import { ViewerVideoControls, type VideoControls } from './viewerVideoControls'
 import { paneStyle, type PaneBounds } from './chatPane'
+import { fromMouse } from '../lib/pointer'
 import { useImageLoaded } from '../lib/useImageLoaded'
 import { haptic } from '../native/haptic'
 import { LONG_PRESS_MS } from './useLongPress'
@@ -123,6 +125,7 @@ function zoomAroundIn(view: HTMLElement | null, z0: Zoom, s: number, m0: Point, 
  * 左右键、两边的按钮、手指左右滑动切换（到头了回弹，不循环）；上下拖动关闭；双指缩放、双击放大、滚轮缩放，放大后拖动看细节。
  * 视频：点画面播放 / 暂停，下面自己的进度条，不能缩放；翻走就停。点开的那个是视频时直接开始播，翻到的视频要点一下才播。
  * 当前这张的左右两张也画出来（看不见），滑过去时已经加载好了。
+ * 图片上（和旁边黑的地方）点右键：复制图片、下载；Ctrl+C 也是复制。用它看图的地方（消息、「文件」页、会话文件、还没发的图）都有。
  * 默认看服务器上的文件；srcOf、tools 给了时也能看别的地址（比如输入框里还没发的照片，用本地预览），顶栏的按钮换成自己的。
  * chrome：整条顶栏和最下面一块换成自己的（发图预览、消息里的图）。给了 sourceOf（消息里的图）时是像 Messenger 的样子：
  * 顶栏是返回、谁什么时候发的、编辑，下面是回复框、缩略图、下载 / 转发 / 删除（见 MediaTools）
@@ -153,12 +156,14 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   const hasPrev = index > 0
   const hasNext = index < images.length - 1
   const isVideo = !!image && isVideoAttachment(image)
+  const { open: openMenu, copy: copyPicture, menu, note: copyNote } = useImageMenu()
   const mobile = useMobileShell()
   const video = useRef<ViewerVideoHandle>(null)
   // 手机上看消息里的图（像 WhatsApp）：舞台铺满整屏，图片、视频都铺满，顶栏和下面一块浮在上面。
   // 图片点一下藏起顶栏和下面一块（只剩图），再点一下出来；视频播着 3 秒没碰，顶栏、控制条、下面一块一起藏起来
   const immersive = mobile && !!sourceOf && !chrome
   const [videoCtl, setVideoCtl] = useState<VideoControls | null>(null)
+  // （「图片已复制」写在它们旁边，长按、右键、Ctrl+C 时也叫出来，不然看不见）
   const [plain, setPlain] = useState(false)
   const bare = immersive && (isVideo ? !!videoCtl && !videoCtl.shown : plain)
   const [edges, setEdges] = useState({ top: 0, bottom: 0 })
@@ -180,6 +185,8 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   const tapTimer = useRef<number | undefined>(undefined)
   // 手机上按住图片不动：到时间就发「viewer-hold」，下面一块（MessageMediaFooter）弹出复制、下载
   const holdTimer = useRef<number | undefined>(undefined)
+  // 松手跟来的那一下 click 正好落在刚弹出的面板外面，会把它又关掉：要吞掉
+  const held = useRef(false)
 
   const setZoom = (z: Zoom) => {
     zoomRef.current = z
@@ -202,7 +209,13 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   // 组件卸载时 <dialog> 从页面移除，自然就退出了
   useEffect(() => {
     const dialog = ref.current
-    if (dialog && !dialog.open) dialog.showModal()
+    if (!dialog || dialog.open) return
+    dialog.showModal()
+    // showModal 把焦点放在第一个按钮上，React 的 autoFocus 又在它之前（弹窗还没打开，不起作用）：要先聚焦的自己标出来
+    const first = dialog.querySelector<HTMLElement>('[data-autofocus]')
+    first?.focus()
+    // 说明框里已经有字（贴图之前打的）：光标在最后，接着往下写
+    if (first instanceof HTMLTextAreaElement) first.setSelectionRange(first.value.length, first.value.length)
   }, [])
   useEffect(() => () => {
     window.clearTimeout(timer.current)
@@ -230,6 +243,11 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   useEffect(() => {
     if (found < 0) onClose()
   }, [found, onClose])
+
+  // 点「下一张」点到最后一张，那个按钮没了，焦点也跟着没了，左右键、Ctrl+C 就不灵：接到看图自己身上
+  useEffect(() => {
+    if (document.activeElement === document.body) ref.current?.focus()
+  }, [index])
 
   // 再往外一张也先下载，连着翻时不用等
   useEffect(() => {
@@ -304,7 +322,9 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   const imageCenter = () => centerIn(stage.current, zoomRef.current)
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return
+    // 右键菜单开着时点画面只是收起菜单，不算点黑色区域关闭
+    if (menu) moved.current = true
+    if (menu || (e.pointerType === 'mouse' && e.button !== 0)) return
     if (turning.current) return
     // 点在左右按钮、视频的播放键和进度条上：交给它们
     if ((e.target as HTMLElement).closest('button, input, .viewer-scrub, .viewer-reel-progress')) return
@@ -328,7 +348,9 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
         holdTimer.current = window.setTimeout(() => {
           if (moved.current || pointers.current.size !== 1) return
           moved.current = true
+          held.current = true
           gesture.current = { mode: 'none' }
+          setPlain(false)
           haptic('press')
           dialog?.dispatchEvent(new CustomEvent('viewer-hold', { bubbles: true, detail: image.id }))
         }, LONG_PRESS_MS)
@@ -387,6 +409,8 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
     if (!pointers.current.has(e.pointerId)) return
     pointers.current.delete(e.pointerId)
     window.clearTimeout(holdTimer.current)
+    // 有的手机长按松手不跟 click：过一会儿就放开，不能吞掉后面点的
+    if (held.current) window.setTimeout(() => (held.current = false), LONG_PRESS_MS)
     const g = gesture.current
     if (g.mode === 'pinch') {
       const left = [...pointers.current.values()][0]
@@ -456,6 +480,9 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   const slides = [-1, 0, 1].flatMap((k) => (images[index + k] ? [{ a: images[index + k], k }] : []))
   const info: ViewerInfo = { index, images, show: onShow, close: onClose }
   const source = sourceOf?.(image)
+  // 复制、下载的是原图，不是屏幕上那份缩小过的；还没发的图只有本机的预览，没有「下载」
+  const picture: MenuPicture | null = isVideo || !image.image ? null
+    : srcOf === serverSrc ? filePicture(image.id) : { src: srcOf(image) }
   // 消息里的图：手机像 Messenger，电脑（含桌面版）像 WhatsApp 网页版
   const custom = chrome ? chrome(image, info) : sourceOf ? (mobile ? isVideo ? {
     // 手机看视频像 FB Reels：顶栏 返回 / 谁 / ⋯，右下角一列按钮，最下面一条细进度条（在 ViewerVideo 里）
@@ -465,7 +492,8 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
     bar: <MessageMediaBar attachment={image} info={info} source={source} />,
     footer: <MessageMediaFooter attachment={image} info={info} source={source} />,
   } : {
-    bar: <DesktopMediaBar attachment={image} info={info} source={source} zoom={{ scale: zoom.s, max: MAX_ZOOM, by: zoomBy }} />,
+    bar: <DesktopMediaBar attachment={image} info={info} source={source} zoom={{ scale: zoom.s, max: MAX_ZOOM, by: zoomBy }}
+      onCopy={picture ? () => copyPicture(picture.src) : undefined} />,
     footer: <DesktopMediaFooter info={info} />,
   }) : null
   const zoomed = zoom.s !== 1 || zoom.x !== 0 || zoom.y !== 0
@@ -478,6 +506,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
         '--viewer-fade': fade, '--viewer-top': `${edges.top}px`, '--viewer-bottom': `${edges.bottom}px`, ...(pane && paneStyle(pane)),
       } as CSSProperties}
       aria-label={t('chat.imageViewer')}
+      tabIndex={-1}
       // 看图里打开的编辑器（MediaTools 挂在别处的弹窗）在 React 里还算看图的子组件：它的 Esc（cancel）、关闭、按键会顺着组件树
       // 传到这里。只认看图自己的，不然在编辑器里按 Esc 会连看图一起关掉，按左右键会在底下翻图
       onClose={(e) => {
@@ -489,10 +518,13 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
         onClose()
       }}
       onKeyDown={(e) => {
-        if (!e.currentTarget.contains(e.target as Node)) return
+        // 右键菜单开着：按键归菜单，不在它底下翻图
+        if (menu || !e.currentTarget.contains(e.target as Node)) return
         // 进度条上的左右键是快进快退
-        // 说明框里的左右键是挪光标
-        if (['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)) return
+        // 说明框里的左右键是挪光标；还空着时没得挪，照样翻图（打开时焦点就在那里）
+        const { tagName, value } = e.target as HTMLTextAreaElement
+        const page = e.key === 'ArrowRight' || e.key === 'ArrowLeft'
+        if (tagName === 'INPUT' || (tagName === 'TEXTAREA' && !(page && value === '' && !e.nativeEvent.isComposing))) return
         // 空格：视频播放 / 暂停（焦点在按钮上时空格是按那个按钮）
         if (e.key === ' ' && isVideo && videoCtl && (e.target as HTMLElement).tagName !== 'BUTTON') {
           e.preventDefault()
@@ -500,10 +532,22 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
         }
         if (e.key === 'ArrowRight') go(1)
         if (e.key === 'ArrowLeft') go(-1)
+        // 选着字时照旧复制字
+        if (picture && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'c' && !window.getSelection()?.toString()) {
+          e.preventDefault()
+          setPlain(false)
+          copyPicture(picture.src)
+        }
       }}
       // 手机看视频：按到顶栏、右边一列（按钮、回复框）时控制条别藏，重新数 3 秒
       onPointerDownCapture={(e) => {
         if (isVideo && (e.target as HTMLElement).closest('.viewer-bar, .viewer-reel')) videoCtl?.keep()
+      }}
+      onClickCapture={(e) => {
+        if (!held.current) return
+        held.current = false
+        e.preventDefault()
+        e.stopPropagation()
       }}
       onClick={(e) => {
         if (moved.current) {
@@ -516,7 +560,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
         if (target === e.currentTarget || target.classList.contains('viewer-stage') || target.classList.contains('viewer-slide')) onClose()
       }}
     >
-      {custom ? <div className="viewer-bar is-custom"><ViewerVideoControls.Provider value={isVideo ? videoCtl : null}>{custom.bar}</ViewerVideoControls.Provider></div> : <div className="viewer-bar">
+      {custom ? <div className="viewer-bar is-custom"><ViewerVideoControls.Provider value={isVideo ? videoCtl : null}>{custom.bar}</ViewerVideoControls.Provider>{copyNote && <span className="viewer-note" role="status">{copyNote}</span>}</div> : <div className="viewer-bar">
         <span className="viewer-name">
           {image.fileName}
           <span className="viewer-size">{formatSize(image.size, i18n.language)}</span>
@@ -525,6 +569,11 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
           <span className="viewer-count" role="status" aria-label={t('chat.imageCount', { n: index + 1, total: images.length })}>
             {index + 1} / {images.length}
           </span>
+        )}
+        {picture && !mobile && (
+          <button type="button" className="icon-button" onClick={() => copyPicture(picture.src)} aria-label={t('chat.copyImage')} title={t('chat.copyImage')}>
+            <CopyIcon />
+          </button>
         )}
         {tools ? tools(image) : (
           // 视频看的是服务器转的播放版，下载的是原片：按钮上写明「下载原视频」和原片多大
@@ -537,6 +586,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
         <button type="button" className="icon-button" onClick={onClose} aria-label={t('common.close')} title={t('common.close')} autoFocus>
           <CloseIcon />
         </button>
+        {copyNote && <span className="viewer-note" role="status">{copyNote}</span>}
       </div>}
       <div
         ref={stage}
@@ -546,8 +596,18 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        // 手机上长按图片由上面自己弹复制、下载：不要浏览器自己的长按菜单（安卓 Chrome 会弹它的，两个叠在一起）
-        onContextMenu={immersive ? (e) => e.preventDefault() : undefined}
+        onContextMenu={(e) => {
+          // 手机上长按图片由上面自己弹复制、下载：不要浏览器自己的长按菜单（安卓 Chrome 会弹它的，两个叠在一起）。
+          // 窗口拉窄的电脑也是手机外框，鼠标右键照样给菜单
+          if (mobile && !fromMouse(e)) {
+            if (immersive) e.preventDefault()
+            return
+          }
+          // 视频留给浏览器自己的菜单（倍速、画中画）
+          if (!picture) return
+          setPlain(false)
+          openMenu(e, picture)
+        }}
       >
         <div className="viewer-track" style={{ transform: offset ? `translate3d(${offset}px, 0, 0)` : undefined }}>
           {slides.map(({ a, k }) => (
@@ -589,6 +649,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
         )}
       </div>
       <ViewerVideoControls.Provider value={isVideo ? videoCtl : null}>{custom?.footer}</ViewerVideoControls.Provider>
+      {menu}
     </dialog>
   )
 }

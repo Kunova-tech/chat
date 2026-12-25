@@ -54,7 +54,9 @@ export function FileBrowser({
   const { opener, viewer } = useFileOpener(files)
   const Heading = heading
   const album = fixedType === 'images' || fixedType === 'videos'
-  const art = (f: CenterFile, cover = false) => <FileArt file={f} content={fileUrl(f.id)} thumb={thumbnailUrl(f.id)} cover={cover} />
+  const art = (f: CenterFile, cover = false) => (
+    <FileArt file={f} content={fileUrl(f.id)} download={fileUrl(f.id, true)} thumb={thumbnailUrl(f.id)} cover={cover} />
+  )
 
   const toggleStar = (f: CenterFile) => star.mutate({ id: f.id, starred: !f.starred })
   const empty = q || type ? t('files.noMatch') : t(`files.empty.${base.scope}`)

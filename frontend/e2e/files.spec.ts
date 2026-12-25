@@ -72,6 +72,53 @@ test('send a picture and a file, then find them with search', async ({ browser, 
   await expect(row).toBeInViewport()
 })
 
+test('right-click a picture: copy it, paste it, type and press Enter once', async ({ browser, request }) => {
+  const stamp = Date.now()
+  const nameA = `周敏 ${stamp}`
+  const nameB = `吴涛 ${stamp}`
+  const userA = await newEmployee(request, nameA)
+  const userB = await newEmployee(request, nameB)
+  const { context, page } = await newDevice(browser)
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await signInThroughUi(page, userA.email, userA.password)
+  await startChatThroughUi(page, [userB.email])
+  await expect(page.getByRole('heading', { name: nameB, level: 1 })).toBeVisible()
+
+  // 选一张图：预览一打开光标就在说明框里，直接打字、回车一次就发出去
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: '添加文件' }).click()
+  await (await chooser).setFiles({ name: 'pixel.png', mimeType: 'image/png', buffer: PIXEL })
+  await expect(page.getByRole('textbox', { name: '添加说明…' })).toBeFocused()
+  await page.keyboard.type('第一张')
+  await page.keyboard.press('Enter')
+  const first = page.locator('.msg-scroll .msg:not(.is-pending)', { hasText: '第一张' })
+  await expect(first).toBeVisible()
+
+  // 看大图时右键：复制、下载。窗口拉窄了也一样
+  const menu = page.getByRole('menu', { name: '图片操作' })
+  const viewer = page.getByRole('dialog', { name: '图片' })
+  for (const width of [1280, 700]) {
+    await page.setViewportSize({ width, height: 800 })
+    await first.getByRole('button', { name: '查看大图：pixel.png' }).click()
+    await viewer.locator('.viewer-stage').click({ button: 'right' })
+    await expect(menu.getByRole('menuitem')).toHaveText(['复制图片', '下载'])
+    await menu.getByRole('menuitem', { name: '复制图片' }).click()
+    await expect(viewer.getByRole('status').filter({ hasText: '图片已复制' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(viewer).toHaveCount(0)
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  // 贴回输入框，打字、回车一次：又发出一张
+  await page.getByPlaceholder(`发消息给 ${nameB}`).click()
+  await page.keyboard.press('Control+v')
+  await expect(page.getByRole('textbox', { name: '添加说明…' })).toBeFocused()
+  await page.keyboard.type('第二张')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.msg-scroll .msg:not(.is-pending)', { hasText: '第二张' }).locator('.attachment-image img')).toBeVisible()
+  await context.close()
+})
+
 test('a big video goes up in parts and the other person gets all of it', async ({ browser, request }) => {
   const stamp = Date.now()
   const nameA = `钱明 ${stamp}`

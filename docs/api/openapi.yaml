@@ -3733,6 +3733,12 @@ paths:
               required: [seq]
               properties:
                 seq: { type: integer, format: int64 }
+                late:
+                  type: boolean
+                  default: false
+                  description: |
+                    当时没报上（断网、服务器在更新）、后来补报的。这期间在别的设备上读过、又「标为未读」的，
+                    标之前就读到过的位置不算（204，什么都不变），不然刚标的未读又没了；更新的消息照常算
       responses:
         "204": { description: 已记录 }
       description: |
@@ -3768,7 +3774,8 @@ paths:
       summary: 已读回执：私聊、小群、频道、话题里其他人读到第几条
       description: |
         列出除我以外、现在的成员里账号在职的每个人（「已读 n/m」的 m 就是条数）。
-        已读回执人人都有，没有开关（2026-12-18 去掉了「发送已读回执」）。不是成员 404。
+        已读回执人人都有，没有开关（2026-12-18 去掉了「发送已读回执」），显示为离线的人也有。
+        lastReadSeq 只会往前：别人标为未读，他读到过哪不变。不是成员 404。
       responses:
         "200":
           description: 其他人读到哪
@@ -3796,6 +3803,7 @@ paths:
       description: |
         lastReadSeq 设成这条消息的 seq − 1，只往回退；已经比这更早（或一样）就什么都不变。
         变了就给我的所有设备推 read.updated（和读消息同格式）。下一次打开这个会话照常算已读。
+        别人看到的「已读」（/reads）不收回。
       requestBody:
         required: true
         content:
