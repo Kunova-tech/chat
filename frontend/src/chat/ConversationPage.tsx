@@ -11,9 +11,7 @@ import {
   upsertConversation,
   useConversationList,
   useLeaveConversation,
-  usePresence,
   usePresenceOf,
-  statusOf,
   usePinnedMessages,
 } from '../api/conversations'
 import type { Conversation, NotifyLevel } from '../api/types'
@@ -61,7 +59,7 @@ import { SelectionBar } from './SelectionBar'
 import { useMessageSelection } from './messageSelection'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
 import { conversationTitle, othersIn, partnerInactive, usePeopleMap } from './names'
-import { presenceLabel } from './presence'
+import { presenceLabel, useStatusOf } from './presence'
 import { DissolveGroupDialog } from './GroupInfoPage'
 import { GroupPeopleButton } from './GroupPeopleButton'
 import {
@@ -188,8 +186,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       return copy
     }, { state: location.state })
   // 「5 人 · 3 人在线」：群和频道里此刻在线的人（自己也算；忙碌、请勿打扰的人也在用，算在线）
-  const presence = usePresence().data
-  const onlineCount = c.memberIds.filter((id) => ['online', 'busy', 'dnd'].includes(statusOf(presence, id))).length
+  const statusOf = useStatusOf()
+  const onlineCount = c.memberIds.filter((id) => ['online', 'busy', 'dnd'].includes(statusOf(id))).length
   // 话题的成员就是频道的成员：详情面板里的「添加」「全部成员」去所属频道的管理页
   const infoPath = c.parentId
     ? `/t/${c.teamId}/c/${c.parentId}/info`

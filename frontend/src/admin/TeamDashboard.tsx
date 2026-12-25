@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useMe } from '../api/account'
-import { statusOf, usePresence } from '../api/conversations'
 import { useAdminTeamFiles, type TeamFile } from '../api/drive'
 import { formatSize } from '../api/files'
 import { useAddMembers, useAdminTeamStats, useMembers, type AdminTeam, type TeamChannelStat } from '../api/teams'
+import { useStatusOf } from '../chat/presence'
 import { formatListTime } from '../lib/format'
 import { TeamIconPicker } from '../teams/TeamIconPicker'
 import { TeamManageBody } from '../teams/ManageTeamPage'
@@ -80,7 +80,7 @@ function TeamOverview({ team, onRemoving, onDeleted }: { team: AdminTeam; onRemo
   const stats = useAdminTeamStats(team.id)
   const files = useAdminTeamFiles(team.id)
   const members = useMembers(team.id)
-  const presence = usePresence().data
+  const statusOf = useStatusOf()
   const add = useAddMembers(team.id)
   const [settings, setSettings] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -88,7 +88,7 @@ function TeamOverview({ team, onRemoving, onDeleted }: { team: AdminTeam; onRemo
   const size = (n: number) => formatSize(n, i18n.language)
   const list = members.data ?? []
   const names = new Map(list.map((m) => [m.userId, m.displayName]))
-  const online = list.filter((m) => statusOf(presence, m.userId) !== 'offline').length
+  const online = list.filter((m) => statusOf(m.userId) !== 'offline').length
   const leaders = team.leaders.map((l) => l.displayName).join(t('chat.nameSeparator'))
   const s = stats.data
   const f = files.data
@@ -228,7 +228,7 @@ function TeamOverview({ team, onRemoving, onDeleted }: { team: AdminTeam; onRemo
             </div>
             <ul className="td-wall">
               {list.slice(0, WALL).map((m) => {
-                const status = statusOf(presence, m.userId)
+                const status = statusOf(m.userId)
                 return (
                   <li key={m.userId} className={m.role === 'admin' ? 'is-leader' : undefined}>
                     <span className="td-face">
