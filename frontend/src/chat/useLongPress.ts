@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, type CSSProperties, type MouseEvent, type TouchEvent } from 'react'
+import { fromMouse, within } from '../lib/pointer'
 import { haptic } from '../native/haptic'
 
 /** 按住不动多久算长按（毫秒） */
@@ -54,7 +55,8 @@ export function useLongPress(onLongPress: (target: HTMLElement) => void, enabled
     mode.current = 'idle'
     armed.current = false
     start.current = null
-    if (!enabled || e.touches.length !== 1) return
+    // 按在从它打开的弹窗上（看大图、贴纸大图）：那是弹窗自己的事，不然翻一张图底下就成了「回复这条」
+    if (!enabled || e.touches.length !== 1 || !within(e.currentTarget, e.target)) return
     start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, target: e.currentTarget }
     timer.current = window.setTimeout(() => {
       if (mode.current !== 'idle' || !start.current) return
@@ -111,9 +113,10 @@ export function useLongPress(onLongPress: (target: HTMLElement) => void, enabled
     e.preventDefault()
     e.stopPropagation()
   }
-  // 安卓长按会弹系统的「选择文字」菜单，盖在我们的面板上：长按已经有自己的面板，不要系统的
+  // 安卓长按会弹系统的「选择文字」菜单，盖在我们的面板上：长按已经有自己的面板，不要系统的。
+  // 只拦手指按出来的：窗口拉窄的电脑也走这里，鼠标右键要留给消息自己的菜单
   const onContextMenu = (e: MouseEvent) => {
-    if (enabled) e.preventDefault()
+    if (enabled && !fromMouse(e)) e.preventDefault()
   }
   // 能滑回复的气泡：横着的手指移动交给我们，上下照常滚动聊天
   const style: CSSProperties | undefined = enabled && onSwipeReply ? { touchAction: 'pan-y' } : undefined

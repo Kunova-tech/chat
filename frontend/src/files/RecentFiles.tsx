@@ -31,7 +31,7 @@ export function RecentFiles({ count }: { count: number }) {
               f,
               'files-card-preview',
               t('files.open', { name: f.fileName }),
-              <FileArt file={f} content={fileUrl(f.id)} thumb={thumbnailUrl(f.id)} cover />,
+              <FileArt file={f} content={fileUrl(f.id)} download={fileUrl(f.id, true)} thumb={thumbnailUrl(f.id)} cover />,
             )}
             <span className="files-card-body">
               <span className="files-card-name name-clip" title={f.fileName}>{f.fileName}</span>

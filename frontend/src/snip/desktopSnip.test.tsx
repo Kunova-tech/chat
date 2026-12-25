@@ -58,6 +58,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  Reflect.deleteProperty(navigator, 'clipboard')
 })
 
 // 桌面版的桥在模块加载时读取（desktop/bridge.ts）：先放好假的桥，再重新加载
@@ -109,6 +110,64 @@ describe('desktop app screenshot', () => {
     act(() => shoot(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { annotated: true }))
     expect(await screen.findByRole('img', { name: /^截图.*.png$/ })).toBeInTheDocument()
     expect(screen.queryByRole('dialog', { name: '截图' })).toBeNull()
+  })
+
+  // 新外壳有 readClipboardImage：框选后「完成」只放进剪贴板，网页问「刚截的图，要发吗？」；「发到聊天」的已经在输入框里了，不再问
+  describe('with the clipboard notice (new shell)', () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47])
+    const settle = () => act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 15))
+    })
+
+    async function openChat() {
+      const { bridge, shoot } = fakeShell()
+      const readClipboardImage = vi.fn(async () => png)
+      const clipboard = Object.assign(new EventTarget(), { onclipboardchange: null })
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboard })
+      await loadWith({ ...bridge, platform: 'windows', readClipboardImage })
+      const { renderAt } = await import('../test/render')
+      renderAt('/chat/c/c2', (url) => {
+        if (url === '/api/me') return { status: 200, body: { id: 'u1', email: 'a@x', displayName: 'Ana', policyAccepted: true, theme: 'dark' } }
+        if (url === '/api/teams') return { status: 200, body: [] }
+        if (url === '/api/chats') return { status: 200, body: [dm] }
+        if (url.startsWith('/api/users')) return { status: 200, body: [] }
+        if (url.includes('/messages')) return { status: 200, body: { messages: [], hasMore: false, syncSeq: 1 } }
+        return { status: 404, body: { code: 'unknown' } }
+      })
+      await screen.findByRole('button', { name: '截图' })
+      const changed = (changeId: bigint) => clipboard.dispatchEvent(Object.assign(new Event('clipboardchange'), { types: ['image/png'], changeId }))
+      return { shoot, changed, readClipboardImage }
+    }
+    const ask = () => screen.queryByRole('button', { name: '刚截的图，要发吗？' })
+
+    it('asks about a shot that only went to the clipboard', async () => {
+      const { changed } = await openChat()
+      act(() => void changed(1n))
+      await waitFor(() => expect(ask()).toBeInTheDocument())
+    })
+
+    it('does not ask again about a shot sent to the chat, whichever arrives first', async () => {
+      const { shoot, changed, readClipboardImage } = await openChat()
+      // 图先到，通知后到
+      act(() => shoot(png, { annotated: true }))
+      await screen.findByRole('img', { name: /^截图.*.png$/ })
+      act(() => void changed(1n))
+      await settle()
+      expect(ask()).toBeNull()
+      expect(readClipboardImage).not.toHaveBeenCalled()
+
+      // 过了一会儿真的又截了一张：照样问
+      const now = Date.now()
+      vi.spyOn(Date, 'now').mockReturnValue(now + 3001)
+      act(() => void changed(2n))
+      await waitFor(() => expect(ask()).toBeInTheDocument())
+
+      // 通知先到，图后到：已经冒出来的收掉
+      act(() => shoot(png, { annotated: true }))
+      expect(ask()).toBeNull()
+      await settle()
+      expect(ask()).toBeNull()
+    })
   })
 
   it('settings: pick the global shortcut, turn it off, see when another app has it', async () => {

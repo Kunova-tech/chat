@@ -12,6 +12,7 @@ import {
   findConversation,
   lastSeenKey,
   listKeyOf,
+  mergeRead,
   patchConversation,
   myPresenceKey,
   presenceKey,
@@ -44,9 +45,9 @@ import { playMessageSound } from '../notifications/messageSound'
 import { applyAccountPreferences } from '../lib/accountPreferences'
 import { useMessageStore } from './messageStore'
 import { withChangedMessage, withNewMessage } from './lastMessage'
-import { mergeRead } from './readReceipts'
+import { forgetReads, retryReads } from './reportRead'
 import { applyTyping, clearTyping } from './typing'
-import { bindQueryClient, catchUpStale, chatRemoved, receive, resyncAll } from './sync'
+import { bindQueryClient, chatRemoved, receive, resyncAll } from './sync'
 
 export type ConnectionStatus = 'connecting' | 'online' | 'offline'
 
@@ -99,6 +100,8 @@ const HEARTBEAT_MS = 10_000
  * 页面永远停在「连接断开」，只能刷新
  */
 export const CONNECT_TIMEOUT_MS = 10_000
+/** 打开页面后过了这么久才第一次连上：当时拉的列表也要重新拉 */
+export const SLOW_START_MS = 2_000
 /** 切到后台超过这么久再回来才检查连接（短暂切走不折腾） */
 export const RESUME_CHECK_AFTER_MS = 15_000
 /** 回到前台后等这么一会儿：连接还活着的话，后台期间攒下的心跳这时候会到 */
@@ -157,6 +160,8 @@ export function startRealtime(queryClient: QueryClient, meId: string) {
   bindQueryClient(queryClient)
   away = false
   let everConnected = false
+  const startedAt = Date.now()
+  let failedFirst = false
   let checkedSinceConnect = false
   const scheme = location.protocol === 'https:' ? 'wss' : 'ws'
   const stomp = new Client({
@@ -188,10 +193,19 @@ export function startRealtime(queryClient: QueryClient, meId: string) {
       // 服务器把新连接当作在用、没在看哪个会话：不是这样就马上再报一次
       reported = { away: false, viewing: null }
       sendPresence()
-      // 第一次连上时页面刚加载过数据；之后每次重连都可能漏了东西，重新拉。
-      // 断网时从本机缓存打开的会话（chat/localCache.ts）第一次连上就要补
-      if (everConnected) resync(queryClient)
-      else catchUpStale()
+      // 每次重连都可能漏了东西，重新拉；第一次就没连上、连了好一会儿才连上的（服务器正在更新、网慢）也一样，页面打开时拉的已经旧了。
+      // 很快就连上的，列表刚拉过，不再拉；只补打开着的会话：从拉完到连上这一小会儿里来的消息、别人读了，推送都收不到，
+      // 消息要等下一条来才出现，「已读」一直不出来。断网时从本机缓存打开的会话（chat/localCache.ts）也是这时补
+      if (everConnected || failedFirst || Date.now() - startedAt > SLOW_START_MS) resync(queryClient)
+      else {
+        void queryClient.invalidateQueries({ queryKey: ['reads'] })
+        void resyncAll()
+      }
+      // 断网时看过的，这时才报得上。上面拉会话列表和这个同时发出去，拉到的可能还是没报上的样子（又冒出「1 条未读」）：
+      // 有报上的就再拉一次
+      void retryReads().then((some) => {
+        if (some && client === stomp) refreshLists(queryClient)
+      })
       // 每次连上都问一下有没有电话在打给我：点了来电通知才打开的页面、断线期间打来的电话，都收不到那次 call.ringing
       void useCallStore.getState().catchUpRinging()
       // 桌面版：断线（节能模式、睡眠）期间的通知补弹；第一次连上只记起点
@@ -199,6 +213,7 @@ export function startRealtime(queryClient: QueryClient, meId: string) {
       everConnected = true
     },
     onWebSocketClose: () => {
+      if (!everConnected) failedFirst = true
       if (quietClose) {
         // 我们自己断的，马上就重连：不报「连接断开」。连不上的话下一次断开就照常显示了
         quietClose = false
@@ -235,6 +250,7 @@ export function stopRealtime() {
   void client?.deactivate()
   client = null
   bindQueryClient(null)
+  forgetReads()
 }
 
 /**
@@ -303,6 +319,10 @@ function onOffline() {
 function onOnline() {
   if (client) void reconnectNow(client)
 }
+
+/** 会话列表（聊天、各个团队的频道）重新拉 */
+const refreshLists = (queryClient: QueryClient) =>
+  void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'chats' || q.queryKey[2] === 'conversations' })
 
 /** 重连后补上断线期间可能漏掉的东西。导出给测试用 */
 export function resync(queryClient: QueryClient) {

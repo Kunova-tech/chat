@@ -6,7 +6,9 @@ import { useLocation, useNavigate } from 'react-router'
 import { api } from '../api/client'
 import { chatsKey, conversationsKey } from '../api/conversations'
 import type { Conversation, Team } from '../api/types'
+import { useShotSuggestion } from '../chat/shotSuggestion'
 import { screenshotName } from '../snip/captureWeb'
+import { ownImageFromShell } from '../snip/ownImage'
 import { usePendingShot } from '../snip/pendingShot'
 import { desktop } from './bridge'
 import { totalUnread } from './unread'
@@ -50,6 +52,9 @@ export function useDesktopIntegration(teams: Team[]) {
   useEffect(() => {
     if (!desktop?.onSnipShot) return
     return desktop.onSnipShot((png, info) => {
+      // 外壳同时把它放进了剪贴板：已经交到输入框了，不再问一次「要发吗」（「剪贴板变了」的通知可能先到，也可能后到）
+      ownImageFromShell()
+      useShotSuggestion.getState().drop()
       const file = new File([png.slice()], screenshotName(t('snip.filePrefix')), { type: 'image/png' })
       usePendingShot.getState().put(file, info?.annotated === true)
       if (!/\/c\/[^/]+$/.test(path.current)) navigate('/chat')

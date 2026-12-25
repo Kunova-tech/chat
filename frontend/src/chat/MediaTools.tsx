@@ -15,7 +15,6 @@ import {
 } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 import { useCopiedImage } from './copiedImage'
-import { ConvoMenu } from './ConvoMenu'
 import { DeleteMessageDialog } from './DeleteMessageDialog'
 import { Emoji } from './EmojiImg'
 import { EmojiPanel } from './EmojiPanel'
@@ -24,8 +23,7 @@ import type { ViewerInfo, ViewerZoom } from './ImageViewer'
 import { ChatPeople, isVideoAttachment } from './imageGallery'
 import { downloadForEdit, replyToMedia, sendEditedImage, useLiveMessage, type MediaSource } from './mediaSource'
 import { displayName } from './names'
-import { quickEmojiFor, rememberReaction } from './quickEmoji'
-import { useRecentEmoji } from './recentEmoji'
+import { quickEmojiFor, rememberReaction, useQuickRow } from './quickEmoji'
 import { MutedGlyph, PipGlyph } from './VideoPlayer'
 import { ViewerVideoControls } from './viewerVideoControls'
 import { send, toggleReaction } from './sync'
@@ -37,8 +35,8 @@ const dialogRoot = () => document.querySelector('.app') ?? document.body
 // 图片标注编辑器用到时才下载
 const ImageEditor = lazyPanel(() => import('../snip/ImageEditor').then((m) => m.ImageEditor))
 
-/** 手机上看图下面一排点一下就回应的表情（像 Messenger 的 ❤️ 🙏），再多的点「＋」 */
-const QUICK = ['👍', '❤️']
+/** 手机上看图，回复框旁边放几个点一下就回应的表情：那一排最左边的几个（刚放过的），再多的点「＋」 */
+const QUICK_COUNT = 3
 
 /**
  * 看消息里的图，手机和电脑分开（ImageViewer 按 useMobileShell 选）：
@@ -221,6 +219,8 @@ export function MessageMediaFooter({ attachment: a, info, source }: { attachment
   const people = useContext(ChatPeople)
   const meId = people?.meId
   const message = useLiveMessage(source)
+  // 看着同一张图时不重排，换一张才是新的顺序
+  const quick = useQuickRow(a.id, message, meId, QUICK_COUNT)
   const [reply, setReply] = useState('')
   const [emojiOpen, setEmojiOpen] = useState(false)
   const [forwarding, setForwarding] = useState(false)
@@ -246,7 +246,6 @@ export function MessageMediaFooter({ attachment: a, info, source }: { attachment
   const pressed = (emoji: string) => !!meId && !!message?.reactions.some((r) => r.emoji === emoji && r.userIds.includes(meId))
   const react = (emoji: string) => {
     if (!message || !meId) return
-    useRecentEmoji.getState().use(emoji)
     if (!pressed(emoji)) rememberReaction(emoji)
     void toggleReaction(message, emoji, meId).catch(() => setNote(t('chat.reactFailed')))
   }
@@ -291,7 +290,7 @@ export function MessageMediaFooter({ attachment: a, info, source }: { attachment
             </button>
           ) : message && meId && (
             <>
-              {QUICK.map((emoji) => (
+              {quick.map((emoji) => (
                 <button key={emoji} type="button" className="viewer-react" aria-pressed={pressed(emoji)}
                   aria-label={t('chat.reactWith', { emoji })} title={t('chat.reactWith', { emoji })} onClick={() => react(emoji)}>
                   <Emoji emoji={emoji} />
@@ -456,7 +455,6 @@ export function VideoRail({ attachment: a, info, source }: { attachment: Attachm
   const mine = meId ? message?.reactions.find((r) => r.userIds.includes(meId))?.emoji : undefined
   const react = (emoji: string) => {
     if (!message || !meId) return
-    useRecentEmoji.getState().use(emoji)
     if (mine !== emoji) rememberReaction(emoji)
     void toggleReaction(message, emoji, meId).catch(() => setNote(t('chat.reactFailed')))
   }
@@ -569,11 +567,13 @@ function BarButton({ label, onClick, disabled, pressed, expanded, children }: {
  * 电脑顶栏：左边头像、谁、什么时候（第几张），右边一排图标。
  * 回复：关掉看图，输入框上面引用这条（像 WhatsApp 网页版），不在看图里打字
  */
-export function DesktopMediaBar({ attachment: a, info, source, zoom }: {
+export function DesktopMediaBar({ attachment: a, info, source, zoom, onCopy }: {
   attachment: Attachment
   info: ViewerInfo
   source?: MediaSource
   zoom?: ViewerZoom
+  /** 复制这张图（看图自己管，右键菜单、Ctrl+C 用的是同一个）；视频没有 */
+  onCopy?: () => void
 }) {
   const { t, i18n } = useTranslation()
   const { who, count, when, avatar, people } = useWho(a, info, source)
@@ -600,50 +600,10 @@ export function DesktopMediaBar({ attachment: a, info, source, zoom }: {
     return () => document.removeEventListener('pointerdown', away)
   }, [reacting])
 
-  // 复制图片：顶栏的按钮、Ctrl+C、右键图片的菜单。剪贴板只认 PNG，下载原图转好再放进去
-  const copyable = !video && a.image
-  const copy = () => {
-    if (!canCopyImage()) return setNote(t('chat.copyImageInsecure'))
-    void copyImageFrom(fileUrl(a.id)).then((ok) => setNote(ok ? t('chat.copiedImage') : t('chat.copyImageFailed')))
-  }
-  const copyRef = useRef(copy)
-  useEffect(() => {
-    copyRef.current = copy
-  })
-  // 右键菜单（自己画，桌面版的外壳旧版本右键图片什么都不出）：挂在看图的弹窗里
-  const [imageMenu, setImageMenu] = useState<{ x: number; y: number; host: Element } | null>(null)
-  useEffect(() => {
-    if (!copyable) return
-    const onMenu = (e: MouseEvent) => {
-      const img = (e.target as Element).closest?.('.viewer-slide.is-current img')
-      const host = img?.closest('dialog.viewer')
-      if (!img || !host) return
-      e.preventDefault()
-      setImageMenu({ x: e.clientX, y: e.clientY, host })
-    }
-    document.addEventListener('contextmenu', onMenu)
-    return () => document.removeEventListener('contextmenu', onMenu)
-  }, [copyable])
-  useEffect(() => {
-    if (!copyable) return
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'c' || e.shiftKey || e.altKey) return
-      const target = e.target as HTMLElement
-      // 只管看图自己：回复框里、选中了文字、看图里打开的编辑器，都按原来的复制
-      if (!target.closest?.('dialog.viewer') || ['INPUT', 'TEXTAREA'].includes(target.tagName) || target.isContentEditable) return
-      if (window.getSelection()?.toString()) return
-      e.preventDefault()
-      copyRef.current()
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [copyable])
-
   const pressed = (emoji: string) => !!meId && !!message?.reactions.some((r) => r.emoji === emoji && r.userIds.includes(meId))
   const react = (emoji: string) => {
     setReacting(null)
     if (!message || !meId) return
-    useRecentEmoji.getState().use(emoji)
     if (!pressed(emoji)) rememberReaction(emoji)
     void toggleReaction(message, emoji, meId).catch(() => setNote(t('chat.reactFailed')))
   }
@@ -714,8 +674,8 @@ export function DesktopMediaBar({ attachment: a, info, source, zoom }: {
           </BarButton>
         )}
         {source && people && <SaveToDriveButton className="viewer-icon" attachmentId={a.id} onNote={setNote} />}
-        {copyable && (
-          <BarButton label={t('chat.copyImage')} onClick={copy}>
+        {onCopy && (
+          <BarButton label={t('chat.copyImage')} onClick={onCopy}>
             <CopyIcon />
           </BarButton>
         )}
@@ -733,19 +693,6 @@ export function DesktopMediaBar({ attachment: a, info, source, zoom }: {
         </button>
       </span>
       {note && <span className="viewer-note" role="status">{note}</span>}
-      {imageMenu && copyable && (
-        <ConvoMenu x={imageMenu.x} y={imageMenu.y} container={imageMenu.host} label={t('chat.viewerTools')}
-          onClose={() => setImageMenu(null)}
-          items={[
-            { key: 'copy', label: t('chat.copyImage'), icon: <CopyIcon />, onSelect: copy },
-            { key: 'download', label, icon: <DownloadIcon />, onSelect: () => {
-              const link = document.createElement('a')
-              link.href = fileUrl(a.id, true)
-              link.download = a.fileName
-              link.click()
-            } },
-          ]} />
-      )}
       {edit.editor}
       <MediaDialogs a={a} info={info} source={source} message={message} meId={meId} forwarding={forwarding} deleting={deleting}
         onForwarded={(count) => setNote(t('chat.forwarded', { count }))}

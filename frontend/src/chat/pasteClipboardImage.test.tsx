@@ -116,13 +116,13 @@ describe('in the Android app', () => {
     app({ image: true, stamp: 333 }, { found: false })
     const view = setup()
     fireEvent.click(await screen.findByRole('button', { name: 'Paste the image on your clipboard' }))
-    expect(await screen.findByText('Can’t read this image anymore. Try copying it again.')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Can’t read this image anymore. Try copying it again.' })).toBeInTheDocument()
     view.unmount()
 
     app({ image: true, stamp: 334 }, { found: false, tooLarge: true })
     setup()
     fireEvent.click(await screen.findByRole('button', { name: 'Paste the image on your clipboard' }))
-    expect(await screen.findByText('The image is too big to paste (over 25 MB).')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'The image is too big to paste (over 25 MB).' })).toBeInTheDocument()
     expect(drafts()).toHaveLength(0)
   })
 

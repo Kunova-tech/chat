@@ -40,6 +40,9 @@ function mediaList(query: string) {
   return list
 }
 
+/** 这一刻条件成不成立（不跟着变，画的时候、点的时候问一下用） */
+export const mediaMatches = (query: string) => mediaList(query).matches
+
 function read(query: string) {
   const now = mediaList(query).matches
   if (frozen() && before.has(query)) return before.get(query)!

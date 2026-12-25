@@ -108,6 +108,8 @@ contextBridge.exposeInMainWorld('chatDesktop', {
   getInfo: (): Promise<{ version: string; packaged: boolean } | null> => ipcRenderer.invoke('app:info'),
   /** 整台电脑没动键盘鼠标的秒数，以及是否锁屏 / 睡眠中 */
   getIdle: (): Promise<{ idleSeconds: number; locked: boolean } | null> => ipcRenderer.invoke('idle:get'),
+  /** 剪贴板里现在那张图（PNG），只有图片、没有文字时才给；没有、太大、窗口不在前台是 null */
+  readClipboardImage: (): Promise<Uint8Array | null> => ipcRenderer.invoke('clipboard:image'),
   /** 0.1.17 起：这个会话看过了，收掉它在通知中心里的通知（key 和 notify 时给的一样，是会话 id） */
   clearNotices: (key: string) => ipcRenderer.send('notify:clear', String(key)),
   /** 0.2.0 起：打开 Windows 的「设置 → 系统 → 通知」（横幅、勿扰都在那里）；Mac 上是「系统设置 → 通知」 */

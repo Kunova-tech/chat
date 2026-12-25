@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, type HTMLAttributes, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { usePresenceOf } from '../api/conversations'
@@ -25,6 +25,7 @@ import { stampPlace, type StampPlace } from './stampPlace'
 import { StickerMessage } from './StickerMessage'
 import { stickerLabel } from './stickerText'
 import { attachmentLabel, quoteThumbUrl } from './quoteMedia'
+import { rememberReaction } from './quickEmoji'
 import type { Receipt } from './readReceipts'
 import { mentionsMe } from './realtime'
 import { presenceDotClass } from './presence'
@@ -35,7 +36,8 @@ import { toggleReaction } from './sync'
 import { DeleteMessageDialog } from './DeleteMessageDialog'
 import { useLongPress } from './useLongPress'
 import { startSelecting, useMessageSelection } from './messageSelection'
-import { MOBILE, useMediaQuery } from './useMediaQuery'
+import { mediaMatches, MOBILE, useMediaQuery } from './useMediaQuery'
+import { fromMouse, onlyPutsAway, pressedElsewhere, usingPointer, within } from '../lib/pointer'
 import { departmentLabel } from '../profile/details'
 import { FileNoticeCard } from './FileNoticeCard'
 import { MeetingCard } from './MeetingCard'
@@ -72,9 +74,10 @@ interface BubbleProps {
   /** 正在底部输入框里编辑这条 */
   editing?: boolean
   active?: boolean
-  /** 电脑上鼠标在气泡上（刚离开的一小会儿也算）：工具栏亮着 */
+  /** 鼠标在气泡上（刚离开的一小会儿也算）：工具栏亮着 */
   hovered?: boolean
-  onTap?: () => void
+  /** 点一下气泡 */
+  onTap?: (e: MouseEvent<HTMLElement>) => void
   /** 点别人的头像和名字（自己的不传） */
   onProfile?: () => void
   /** 发消息的人的部门（已经换成界面语言的名字），名字旁边一个小标签；没填不显示 */
@@ -84,7 +87,7 @@ interface BubbleProps {
   highlighted?: boolean
   /** 挂在整行上的事件（手机上长按空白处进入多选、多选时点一行选上） */
   rowProps?: HTMLAttributes<HTMLDivElement>
-  /** 挂在气泡（连同它的工具栏）上的事件：电脑上鼠标碰到气泡才出工具栏 */
+  /** 挂在气泡（连同它的工具栏）上的事件：鼠标碰到气泡才出工具栏 */
   wrapProps?: HTMLAttributes<HTMLDivElement>
   /** 多选时：左边画一个圆圈，选上了打勾；不在多选是 undefined */
   selected?: boolean
@@ -160,7 +163,6 @@ export function Bubble(props: BubbleProps) {
           </div>
         )}
         <div className="msg-bubble-wrap" {...wrapProps}>
-          {/* 手机上没有鼠标悬停：点一下气泡显示操作 */}
           {/* 手机上往右滑回复：气泡左边慢慢出现的回复箭头（进度在 .msg 的 --swipe-p 上） */}
           {bodyProps && (
             <span className="msg-swipe-hint" aria-hidden="true">
@@ -183,10 +185,13 @@ export function Bubble(props: BubbleProps) {
 }
 
 /**
- * 电脑上右键时留给浏览器（桌面版是外壳）自己的菜单：选着字（复制）、链接（复制链接）、视频和音频、输入框
+ * 右键时留给浏览器（桌面版是外壳）自己的菜单：链接（复制链接）、视频和音频、输入框，还有选着字（复制）。
+ * 点在图片上的不管哪里选着字，要的都是这张图的「复制图片」「下载」
  */
 function nativeContextMenu(e: MouseEvent) {
-  if ((e.target as Element).closest('a[href], input, textarea, video, audio, [contenteditable="true"]')) return true
+  const target = e.target as Element
+  if (target.closest('a[href], input, textarea, video, audio, [contenteditable="true"]')) return true
+  if (target.closest('[data-attachment-id]')) return false
   return (window.getSelection()?.toString().trim() ?? '') !== ''
 }
 
@@ -405,36 +410,79 @@ function sameReceipt(a: Receipt | undefined, b: Receipt | undefined) {
 /** 鼠标离开气泡后工具栏还留多久（毫秒）：短气泡的工具栏比气泡宽，斜着移过去会先滑出气泡，马上收掉就点不到 */
 const HOVER_LINGER = 400
 
+/**
+ * 鼠标在气泡上停住多久工具栏才出来（毫秒）。只是路过的不出：工具栏压着上面那条的下边，
+ * 从下往上去点上面那条的链接时，一路过就冒出来的话，点中的是它（把表情放到了下面这条上）
+ */
+const HOVER_REST = 90
+
 /** 正亮着工具栏的那条怎么收掉：鼠标碰到另一条时先收它，不会同时亮两条 */
 let hideCurrent: (() => void) | null = null
 
-/** 鼠标在不在气泡上。离开后等一小会儿才算真的离开，其间回来（比如移到了工具栏上）就接着算在 */
+/** 手指、触控笔在手机和平板上不算「移上来」：点了才弹操作层、亮工具栏。平板接了鼠标、触控板，电脑上的触控笔都算 */
+const cannotHover = (e: { pointerType: string }) =>
+  e.pointerType === 'touch' || (e.pointerType === 'pen' && mediaMatches('(hover: none)'))
+
+/**
+ * 鼠标在不在气泡上。停住一下才算在；离开后等一小会儿才算真的离开，其间回来（比如移到了工具栏上）就接着算在。
+ * over 挂在气泡的 pointerover 和 pointermove 上，leave 挂在 pointerleave 上
+ */
 function useLingeringHover() {
   const [hovered, setHovered] = useState(false)
+  const shown = useRef(false)
+  const resting = useRef<number | undefined>(undefined)
   const timer = useRef<number | undefined>(undefined)
-  const hide = useCallback(function hideSelf() {
+  const wrap = useRef<Element | null>(null)
+  const stay = useCallback(() => {
     window.clearTimeout(timer.current)
-    if (hideCurrent === hideSelf) hideCurrent = null
-    setHovered(false)
+    timer.current = undefined
   }, [])
-  const enter = useCallback(() => {
-    window.clearTimeout(timer.current)
-    if (hideCurrent !== hide) hideCurrent?.()
-    hideCurrent = hide
-    setHovered(true)
-  }, [hide])
+  const hide = useCallback(function hideSelf() {
+    stay()
+    window.clearTimeout(resting.current)
+    if (hideCurrent === hideSelf) hideCurrent = null
+    shown.current = false
+    setHovered(false)
+  }, [stay])
+  const over = useCallback((e: PointerEvent<HTMLElement>) => {
+    if (cannotHover(e) || !within(e.currentTarget, e.target)) return
+    wrap.current = e.currentTarget
+    stay()
+    if (shown.current) return
+    hideCurrent?.()
+    window.clearTimeout(resting.current)
+    resting.current = window.setTimeout(() => {
+      hideCurrent?.()
+      hideCurrent = hide
+      shown.current = true
+      setHovered(true)
+    }, HOVER_REST)
+  }, [hide, stay])
   const leave = useCallback(() => {
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(hide, HOVER_LINGER)
+    window.clearTimeout(resting.current)
+    // 已经在倒数就不重新数：鼠标在外面一路移过去，每碰到一样东西都会来一次
+    if (shown.current) timer.current ??= window.setTimeout(hide, HOVER_LINGER)
   }, [hide])
+  // 亮着的时候自己留意鼠标指着什么：菜单、弹窗在鼠标底下关掉时浏览器不会说「离开了气泡」，只等 pointerleave 会一直亮着
+  useEffect(() => {
+    if (!hovered) return
+    const onOver = (e: globalThis.PointerEvent) => {
+      if (cannotHover(e) || !wrap.current) return
+      if (within(wrap.current, e.target)) stay()
+      else leave()
+    }
+    document.addEventListener('pointerover', onOver)
+    return () => document.removeEventListener('pointerover', onOver)
+  }, [hovered, stay, leave])
   useEffect(
     () => () => {
       window.clearTimeout(timer.current)
+      window.clearTimeout(resting.current)
       if (hideCurrent === hide) hideCurrent = null
     },
     [hide],
   )
-  return { hovered, enter, leave }
+  return { hovered, over, leave }
 }
 
 /**
@@ -472,8 +520,8 @@ function MessageItemView({
   // 正在底部输入框里编辑这条：气泡加个框，下面写「正在编辑」
   const editing = useEditDraft((s) => s.byConversation[m.conversationId]?.id === m.id)
   const [history, setHistory] = useState<'never' | 'open' | 'closed'>('never')
-  // 长按的那块气泡（手机）：操作层照着它的位置摆，并在上面亮出一份一样的气泡；没长按是 null
-  const [sheet, setSheet] = useState<HTMLElement | null>(null)
+  // 点了、长按的那块气泡（手机）：操作层照着它的位置摆，并在上面亮出一份一样的气泡；没打开是 null
+  const [sheet, setSheet] = useState<{ anchor: HTMLElement; tapped: boolean } | null>(null)
   // 删除确认：第一次点「删除」才挂上（和编辑记录一样），不然每条消息都带一个藏着的 <dialog>
   const [confirmDelete, setConfirmDelete] = useState<'never' | 'open' | 'closed'>('never')
   // 电脑上右键这一行（气泡或旁边的空白）：在鼠标的位置弹出操作菜单；没弹是 null
@@ -485,19 +533,21 @@ function MessageItemView({
     setPressedImage(id ?? null)
   }
   // 电脑上的悬停工具栏只给鼠标在上面、键盘聚焦在这一条里的那条挂上（见 MessageActions 的 toolbar）
-  const { hovered, enter: hoverEnter, leave: hoverLeave } = useLingeringHover()
+  const { hovered, over: hoverOver, leave: hoverLeave } = useLingeringHover()
   const [focused, setFocused] = useState(false)
   const [busy, setBusy] = useState(false)
   // 资料卡：第一次点开才挂上，之后一直留着（关闭时焦点要回到这个名字上）
   const [card, setCard] = useState<'never' | 'open' | 'closed'>('never')
   const [error, setError] = useState<unknown>(null)
   const author = displayName(members, m.senderId, t)
-  // 手机宽度：没有鼠标悬停，长按消息弹底部面板
+  // 手机宽度：手指点一下、长按气泡弹操作层。不一定是手机：窗口拉窄、网页放大的电脑也是，
+  // 所以鼠标的那一套（移上来出工具栏、右键出菜单）不看宽窄，看这次用的是不是鼠标
   const phone = useMediaQuery(MOBILE)
   // 多选（手机）：这个会话正在多选时，点一行就是选上 / 取消，长按气泡不再弹菜单、不能滑回复
   const selecting = useMessageSelection((s) => s.conversationId === m.conversationId)
   const selected = useMessageSelection((s) => s.conversationId === m.conversationId && s.ids.includes(m.id))
-  const press = useLongPress(setSheet, phone && !deleted && !selecting, canReply && !selecting ? () => startReply(m) : undefined)
+  const press = useLongPress((anchor) => setSheet({ anchor, tapped: false }), phone && !deleted && !selecting,
+    canReply && !selecting ? () => startReply(m) : undefined)
   // 长按气泡旁边的空白处：进入多选，选上这一条（长按气泡本身还是操作菜单）
   const rowPress = useLongPress(() => startSelecting(m), phone && !deleted && !selecting)
   // 多选时手指按下过才算点：进入多选那次长按松手跟来的 click 不能马上又把这条取消掉
@@ -521,6 +571,8 @@ function MessageItemView({
   }
 
   const react = (emoji: string) => {
+    // 放上去的才算用过，点已经放过的是去掉
+    if (!m.reactions.some((r) => r.emoji === emoji && r.userIds.includes(me.id))) rememberReaction(emoji)
     void run(() => toggleReaction(m, emoji, me.id))
   }
 
@@ -585,7 +637,7 @@ function MessageItemView({
       mine={mine}
       canReply={canReply}
       phone={phone}
-      sheetAnchor={sheet}
+      sheet={sheet}
       onSheetClose={() => setSheet(null)}
       onReact={react}
       onEdit={() => startEdit(m)}
@@ -597,6 +649,7 @@ function MessageItemView({
       conversationType={conversationType}
       members={members}
       toolbar={hovered || focused || active}
+      dialogOpen={confirmDelete === 'open' || history === 'open'}
     />
   )
   const tokens = mentionTokens(m, members, me.id, t)
@@ -606,9 +659,33 @@ function MessageItemView({
   const bare = m.body === '' && ((!m.replyToId && !m.forwardedFrom && attachments.length > 0) || !!m.sticker)
   // 链接卡片下面只有文字时，时间跟在文字最后一行；还有附件的话在附件下面
   const stampInCard = phone && showCard && attachments.length === 0
+  // 鼠标右键一行（气泡或旁边的空白）：在鼠标的位置弹出操作菜单（像 Telegram），里面有「多选」
+  const openMenu = (e: MouseEvent) => {
+    if (!within(e.currentTarget, e.target) || nativeContextMenu(e)) return
+    e.preventDefault()
+    notePressedImage(e.target)
+    setMenuAt({ x: e.clientX, y: e.clientY })
+  }
+  // 手指点一下气泡：手机上和长按一样弹操作层（像安卓的 Telegram），平板上在气泡旁边亮出工具栏。
+  // 图片、链接、引用这些自己有用处的，点了做它们自己的事，传不到这里。鼠标点的不算：移上来就有工具栏
+  const onTap = (e: MouseEvent<HTMLElement>) => {
+    if (fromMouse(e) || !within(e.currentTarget, e.target) || pressedElsewhere(e.currentTarget)) return
+    if ((e.target as Element).closest('button, a, input, audio, video')) return
+    if (!phone) return onActivate(active ? null : m.id)
+    // 正在打字、开着表情面板：这一下是要收掉它们，不弹
+    if (!onlyPutsAway()) setSheet({ anchor: e.currentTarget, tapped: true })
+  }
+  // 只算键盘过来的焦点（和以前的 :focus-visible 一样）：鼠标点过 👍 焦点留在按钮上，移开后工具栏照样收掉
+  const keyboardProps: HTMLAttributes<HTMLDivElement> = {
+    onFocus: (e) => {
+      if (within(e.currentTarget, e.target) && keyboardFocus(e.target)) setFocused(true)
+    },
+    onBlur: (e) => {
+      if (!within(e.currentTarget, e.relatedTarget)) setFocused(false)
+    },
+  }
   // 整行的事件：多选时点哪里都是选上 / 取消，气泡里的图片、链接、引用都不响应；
-  // 没在多选时，手机上长按空白处进入多选（按在气泡上的交给气泡自己），
-  // 电脑上右键一行（气泡或旁边的空白）在鼠标的位置弹出操作菜单（像 Telegram），里面有「多选」
+  // 没在多选时，手机上长按空白处进入多选（按在气泡上的交给气泡自己）
   const rowProps: HTMLAttributes<HTMLDivElement> | undefined = selecting
       ? {
           onPointerDown: () => {
@@ -622,23 +699,11 @@ function MessageItemView({
           onContextMenu: (e) => e.preventDefault(),
         }
       : !phone
-        ? {
-            onContextMenu: (e) => {
-              if (deleted || nativeContextMenu(e)) return
-              e.preventDefault()
-              notePressedImage(e.target)
-              setMenuAt({ x: e.clientX, y: e.clientY })
-            },
-            // 只算键盘过来的焦点（和以前的 :focus-visible 一样）：鼠标点过 👍 焦点留在按钮上，移开后工具栏照样收掉
-            onFocus: (e) => {
-              if (keyboardFocus(e.target)) setFocused(true)
-            },
-            onBlur: (e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false)
-            },
-          }
+        ? { onContextMenu: openMenu, ...keyboardProps }
       : {
           ...rowPress,
+          ...keyboardProps,
+          onContextMenu: (e) => (fromMouse(e) ? openMenu(e) : rowPress.onContextMenu(e)),
           onTouchStart: (e) => {
             if ((e.target as Element).closest('.msg-body, button, a, .msg-foot')) return
             rowPress.onTouchStart(e)
@@ -648,15 +713,7 @@ function MessageItemView({
 
   // 鼠标碰到气泡才算，同一行旁边的空白、名字、下面的小字都不算。
   // 工具栏是它的子元素（压在上一条上面也算），鼠标移到工具栏上不算离开
-  const wrapProps: HTMLAttributes<HTMLDivElement> | undefined = phone
-    ? undefined
-    : {
-        onPointerEnter: (e) => {
-          // 触屏点一下不算（点了会变成 active，另算）
-          if (e.pointerType !== 'touch') hoverEnter()
-        },
-        onPointerLeave: hoverLeave,
-      }
+  const wrapProps: HTMLAttributes<HTMLDivElement> = { onPointerOver: hoverOver, onPointerMove: hoverOver, onPointerLeave: hoverLeave }
 
   const below = (
     <>
@@ -725,7 +782,7 @@ function MessageItemView({
         card={showCard}
         active={active}
         hovered={hovered}
-        onTap={phone ? undefined : () => onActivate(active ? null : m.id)}
+        onTap={onTap}
         bodyProps={phone ? { ...press, onTouchStartCapture: (e) => notePressedImage(e.target) } : undefined}
         onProfile={mine ? undefined : () => setCard('open')}
         rowProps={rowProps}
@@ -756,8 +813,12 @@ function MessageItemView({
   )
 }
 
-/** 这个焦点是不是键盘带过来的。不认识 :focus-visible 的环境（老浏览器、测试）当成是 */
+/**
+ * 这个焦点是不是键盘带过来的。不认识 :focus-visible 的环境（老浏览器、测试）当成是。
+ * 鼠标点开的菜单、弹窗关掉后还回来的焦点不算，不然工具栏会一直亮着
+ */
 function keyboardFocus(el: Element) {
+  if (usingPointer()) return false
   try {
     return el.matches(':focus-visible')
   } catch {

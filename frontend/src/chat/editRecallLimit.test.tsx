@@ -71,7 +71,7 @@ describe('edit and recall time limit', () => {
     await i18n.changeLanguage('zh')
     stubViewport(false)
     vi.clearAllMocks()
-    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
     vi.setSystemTime(NOW)
     resetServerClock()
   })

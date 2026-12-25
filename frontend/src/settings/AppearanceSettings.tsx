@@ -2,8 +2,10 @@ import { useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useUpdateMe } from '../api/account'
 import type { Theme } from '../api/types'
+import { useShotSource } from '../chat/useShotSuggestions'
 import { setLanguage, toLocale, type Lang } from '../i18n'
 import { FONT_DEFAULT, FONT_MAX, FONT_MIN, setAppearance, useAppearance } from '../lib/appearance'
+import { setAskShot, useAskShot } from '../lib/askShot'
 import { applyTheme, useChosenTheme } from '../lib/theme'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { CheckIcon, MonitorIcon, MoonIcon, SunIcon } from '../ui/icons'
@@ -17,7 +19,7 @@ const THEMES: { value: Theme; icon: typeof MoonIcon }[] = [
 
 /**
  * 设置 →「外观」（2026-12 改版草图）：上面三张主题卡片（夜间 / 浅色 / 跟随系统，带小预览），
- * 下面「显示」：语言、字号（拖动条，号码 13–21）、紧凑列表、毛玻璃、减少动画。
+ * 下面「显示」：语言、字号（拖动条，号码 13–21）、紧凑列表、毛玻璃、减少动画、截图后问要不要发（这台设备做得到才有）。
  * 主题和语言存在账号里（换设备也一样）；其他只影响这台设备
  */
 export function AppearanceSettings() {
@@ -25,6 +27,8 @@ export function AppearanceSettings() {
   const look = useAppearance()
   const theme = useChosenTheme()
   const prefs = useUpdateMe()
+  const askShot = useAskShot()
+  const shotSource = useShotSource()
   const lang: Lang = i18n.language === 'en' ? 'en' : 'zh'
 
   const chooseTheme = (next: Theme) => {
@@ -108,6 +112,10 @@ export function AppearanceSettings() {
           label={t('appearance.reduceMotion')}
           hint={t('appearance.reduceMotionHint')}
         />
+        {shotSource && (
+          <Switch checked={askShot} onChange={setAskShot} label={t('appearance.askShot')}
+            hint={t(shotSource === 'gallery' ? 'appearance.askShotHintPhotos' : 'appearance.askShotHint')} />
+        )}
       </div>
       {/* 放在最后：说的是哪些跟着账号、哪些只在这台设备 */}
       <p className="settings-foot">{t('appearance.lead')}</p>

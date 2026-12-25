@@ -21,6 +21,12 @@ export function nativeInfo(): Promise<NativeInfo | null> {
   return answer
 }
 
+/** 已经问到的（不等）：点菜单、画菜单的时候看一眼用。还没问到时是 undefined，顺便去问 */
+export function knownNativeInfo(): NativeInfo | null | undefined {
+  void nativeInfo()
+  return native ? known : null
+}
+
 /** 同上的 hook：还没问到时是 undefined */
 export function useNativeInfo(): NativeInfo | null | undefined {
   const [info, setInfo] = useState<NativeInfo | null | undefined>(() => (native ? (askedOf === native ? known : undefined) : null))

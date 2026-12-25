@@ -213,7 +213,12 @@ describe('files page', () => {
     fireEvent.click(within(all).getByRole('button', { name: '图片' }))
     await waitFor(() => expect(within(all).getAllByRole('row')).toHaveLength(2))
     expect(within(all).getByRole('button', { name: '视频' })).toBeInTheDocument()
-    expect(document.querySelector('.files-table .file-art img')).toHaveAttribute('src', '/api/files/p1/thumbnail')
+    const small = document.querySelector('.files-table .file-art img')!
+    expect(small).toHaveAttribute('src', '/api/files/p1/thumbnail')
+    // 小图上鼠标右键：复制、下载这张图，不用先点开
+    fireEvent.pointerDown(small, { pointerType: 'mouse', button: 2 })
+    expect(fireEvent.contextMenu(small, { clientX: 20, clientY: 20 })).toBe(false)
+    expect(screen.getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['复制图片', '下载'])
   })
 
   it('starsAFileAndJumpsToItsMessage', async () => {

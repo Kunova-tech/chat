@@ -161,9 +161,9 @@ describe('local cache', () => {
     vi.mocked(fetchMessages).mockRejectedValueOnce(new ApiError(0, 'network')).mockRejectedValueOnce(new ApiError(0, 'network'))
     await expect(after.openConversation('c1')).resolves.toBeUndefined()
     expect(bodies(after)).toEqual(['第 1 条', '第 2 条'])
-    // 连上了（realtime 第一次连上时叫 catchUpStale）
+    // 连上了（realtime 连上时叫 resyncAll）
     server.catchUp = { messages: [message(3, { body: '断网时来的' })], syncSeq: 3 }
-    after.catchUpStale()
+    void after.resyncAll()
     await vi.waitFor(() => expect(bodies(after)).toEqual(['第 1 条', '第 2 条', '断网时来的']))
   })
 
@@ -220,7 +220,7 @@ describe('local cache', () => {
     vi.mocked(fetchMessages).mockRejectedValueOnce(new ApiError(0, 'network'))
     await expect(page.openConversation('c1')).resolves.toBeUndefined()
     server.catchUp = { messages: [message(2)], syncSeq: 2 }
-    page.catchUpStale()
+    void page.resyncAll()
     await vi.waitFor(() => expect(bodies(page)).toEqual(['第 1 条', '第 2 条']))
     // 服务器明确拒绝（不再是成员）照样报出来
     vi.mocked(fetchMessages).mockRejectedValueOnce(new ApiError(404, 'not_found'))

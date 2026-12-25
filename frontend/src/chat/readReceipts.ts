@@ -1,6 +1,5 @@
-// 已读回执：别人读到哪里（GET /api/conversations/{id}/reads），和算出「已读 / 已发送」画在哪条消息下面
-import type { QueryClient } from '@tanstack/react-query'
-import { readsKey, type ReadEntry } from '../api/conversations'
+// 已读回执：按别人读到哪里（api/conversations.ts 的 useReads）算出「已读 / 已发送」画在哪条消息下面
+import type { ReadEntry } from '../api/conversations'
 import type { ConversationType, Message } from '../api/types'
 
 export interface Receipt {
@@ -10,7 +9,7 @@ export interface Receipt {
   /** 小群：读到这条的人和还没读到的人（点开名单用） */
   readers: string[]
   unreaders: string[]
-  /** 小群：m，其他在职成员数（关了回执的也算） */
+  /** 小群：m，其他在职成员数 */
   total: number
 }
 
@@ -48,15 +47,4 @@ export function readReceiptsFor(messages: Message[], myId: string, reads: ReadEn
   if (lastRead) out.push({ messageId: lastRead.id, kind: 'read', readers: [], unreaders: [], total: 1 })
   if (last && last !== lastRead) out.push({ messageId: last.id, kind: 'sent', readers: [], unreaders: [], total: 1 })
   return out
-}
-
-/** 收到 read.receipt：把这个人读到的位置合进缓存，只取大的（晚到的旧事件不会往回退）。没拉过的会话不写，打开时会去拉 */
-export function mergeRead(client: QueryClient, conversationId: string, userId: string, lastReadSeq: number) {
-  client.setQueryData<ReadEntry[]>(readsKey(conversationId), (list) => {
-    if (!list) return list
-    const known = list.find((r) => r.userId === userId)
-    if (!known) return [...list, { userId, lastReadSeq }]
-    if (known.lastReadSeq >= lastReadSeq) return list
-    return list.map((r) => (r.userId === userId ? { userId, lastReadSeq } : r))
-  })
 }

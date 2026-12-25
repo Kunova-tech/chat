@@ -353,6 +353,6 @@ class ConversationController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void read(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
               @Valid @RequestBody ReadRequest body) {
-        conversations.markRead(conversationId, user.id(), body.seq());
+        conversations.markRead(conversationId, user.id(), body.seq(), Boolean.TRUE.equals(body.late()));
     }
 }

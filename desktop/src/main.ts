@@ -23,6 +23,7 @@ import {
 } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { autostartArgs, HIDDEN_FLAG, wantsAutostart, wantsBackground } from './autostart'
+import { clipboardShot } from './clipboardImage'
 import { createLockTracker } from './idle'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
@@ -784,6 +785,17 @@ function registerIpc() {
       ? { idleSeconds: powerMonitor.getSystemIdleTime(), locked: lockTracker.isLocked() }
       : null,
   )
+  // 剪贴板里刚截的图：网页收到「剪贴板变了」时来问一次，画「刚截的图，要发吗？」。只给图片，带文字的不给（clipboardImage.ts）；
+  // 窗口不在前台不给：人没在用聊天室时，剪贴板里有什么和它没关系
+  ipcMain.handle('clipboard:image', async (event) => {
+    if (!isFromApp(event.senderFrame?.url) || !win?.isFocused()) return null
+    try {
+      return await clipboardShot(await clipboard.read(), MAX_SHOT_BYTES)
+    } catch {
+      debug('clipboard: read failed')
+      return null
+    }
+  })
   // 网页换了深浅色：右上角系统按钮跟着换颜色（只收 dark / light，颜色表在外壳里）
   ipcMain.on('titlebar:theme', (event, theme: unknown) => {
     // Mac 用系统的标题栏，没有这些按钮（网页在 Mac 上也不会调，preload.ts）

@@ -66,6 +66,11 @@ export interface ChatDesktopBridge {
   /** 新版外壳才有：截图的全局快捷键（off 是不用），registered=false 是被别的程序占了 */
   getSnipShortcut?(): Promise<SnipShortcutState | null>
   setSnipShortcut?(shortcut: string): Promise<SnipShortcutState | null>
+  /**
+   * 新版外壳才有（Windows、Mac 都有）：剪贴板里现在那张图（PNG），给「刚截的图，要发吗？」用（chat/useShotSuggestions.ts）。
+   * 只有图片、没有文字和网页格式时才给，窗口不在前台、太大、读不了都是 null。旧外壳没有，网页就不问
+   */
+  readClipboardImage?(): Promise<Uint8Array | null>
 }
 
 export interface SnipShortcutState {

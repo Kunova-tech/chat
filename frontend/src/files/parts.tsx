@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { driveContentUrl, driveThumbnailUrl, type DriveItem } from '../api/drive'
 import type { CenterFile } from '../api/fileCenter'
 import { NotesAvatar } from '../chat/ConversationAvatar'
+import { MenuImage } from '../chat/MenuImage'
 import { Avatar } from '../ui/Avatar'
 import { HashIcon, PlayIcon } from '../ui/icons'
 import { BADGE_TEXT, fileBadge } from './fileKind'
@@ -20,12 +21,15 @@ export function FileBadgeIcon({ file, size }: { file: Pick<CenterFile, 'mimeType
 
 /**
  * 文件前面的图：图片是缩略图，视频是第一帧加播放标记，别的文件是彩色小方块。
- * 图片、视频打不开（格式浏览器不认、文件坏了）也退回小方块
+ * 图片、视频打不开（格式浏览器不认、文件坏了）也退回小方块。
+ * 图片上点鼠标右键能直接复制、下载原图
  */
-export function FileArt({ file, content, thumb, size, cover = false }: {
+export function FileArt({ file, content, download, thumb, size, cover = false }: {
   file: { fileName: string; mimeType: string; image: boolean; thumbnail: boolean }
   /** 原文件地址 */
   content: string
+  /** 下载原文件的地址 */
+  download: string
   /** 缩略图地址（file.thumbnail 为 true 时才用） */
   thumb: string
   size?: 'lg'
@@ -50,7 +54,13 @@ export function FileArt({ file, content, thumb, size, cover = false }: {
       {video && !file.thumbnail ? (
         <LazyVideo src={content} onError={() => setBroken(true)} />
       ) : (
-        <img src={file.thumbnail ? thumb : content} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} />
+        <MenuImage
+          picture={file.image ? { src: content, download } : null}
+          src={file.thumbnail ? thumb : content}
+          loading="lazy"
+          decoding="async"
+          onError={() => setBroken(true)}
+        />
       )}
       {video && (
         <span className="file-art-play">
@@ -67,6 +77,7 @@ export function DriveArt({ item, size, cover }: { item: DriveItem; size?: 'lg'; 
     <FileArt
       file={{ fileName: item.name, mimeType: item.mimeType ?? '', image: item.image, thumbnail: item.thumbnail }}
       content={driveContentUrl(item.id)}
+      download={driveContentUrl(item.id, true)}
       thumb={driveThumbnailUrl(item.id)}
       size={size}
       cover={cover}
