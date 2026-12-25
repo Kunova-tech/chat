@@ -35,6 +35,7 @@ import { splitLinks } from './links'
 import { toggleReaction } from './sync'
 import { DeleteMessageDialog } from './DeleteMessageDialog'
 import { useLongPress } from './useLongPress'
+import { useBubbleTap } from './useBubbleTap'
 import { startSelecting, useMessageSelection } from './messageSelection'
 import { mediaMatches, MOBILE, useMediaQuery } from './useMediaQuery'
 import { fromMouse, onlyPutsAway, pressedElsewhere, usingPointer, within } from '../lib/pointer'
@@ -521,7 +522,11 @@ function MessageItemView({
   const editing = useEditDraft((s) => s.byConversation[m.conversationId]?.id === m.id)
   const [history, setHistory] = useState<'never' | 'open' | 'closed'>('never')
   // 点了、长按的那块气泡（手机）：操作层照着它的位置摆，并在上面亮出一份一样的气泡；没打开是 null
-  const [sheet, setSheet] = useState<{ anchor: HTMLElement; tapped: boolean } | null>(null)
+  const [sheet, setSheet] = useState<{ anchor: HTMLElement; tapped: boolean; all?: boolean } | null>(null)
+  // 双击的那块气泡（手机）：上面弹一条表情，没有菜单；没弹是 null
+  const [bar, setBar] = useState<{ anchor: HTMLElement; tapY: number } | null>(null)
+  const closeBar = useCallback(() => setBar(null), [])
+  const { tap: tapBubble, forget: forgetTap } = useBubbleTap()
   // 删除确认：第一次点「删除」才挂上（和编辑记录一样），不然每条消息都带一个藏着的 <dialog>
   const [confirmDelete, setConfirmDelete] = useState<'never' | 'open' | 'closed'>('never')
   // 电脑上右键这一行（气泡或旁边的空白）：在鼠标的位置弹出操作菜单；没弹是 null
@@ -639,6 +644,12 @@ function MessageItemView({
       phone={phone}
       sheet={sheet}
       onSheetClose={() => setSheet(null)}
+      bar={bar}
+      onBarClose={closeBar}
+      onBarMore={() => {
+        if (bar) setSheet({ anchor: bar.anchor, tapped: false, all: true })
+        setBar(null)
+      }}
       onReact={react}
       onEdit={() => startEdit(m)}
       onDelete={() => setConfirmDelete('open')}
@@ -666,14 +677,16 @@ function MessageItemView({
     notePressedImage(e.target)
     setMenuAt({ x: e.clientX, y: e.clientY })
   }
-  // 手指点一下气泡：手机上和长按一样弹操作层（像安卓的 Telegram），平板上在气泡旁边亮出工具栏。
+  // 手指点一下气泡：手机上和长按一样弹操作层（像安卓的 Telegram），双击只弹一条表情（像 WhatsApp）；平板上在气泡旁边亮出工具栏。
   // 图片、链接、引用这些自己有用处的，点了做它们自己的事，传不到这里。鼠标点的不算：移上来就有工具栏
   const onTap = (e: MouseEvent<HTMLElement>) => {
     if (fromMouse(e) || !within(e.currentTarget, e.target) || pressedElsewhere(e.currentTarget)) return
-    if ((e.target as Element).closest('button, a, input, audio, video')) return
+    if ((e.target as Element).closest('button, a, input, audio, video')) return forgetTap()
     if (!phone) return onActivate(active ? null : m.id)
-    // 正在打字、开着表情面板：这一下是要收掉它们，不弹
-    if (!onlyPutsAway()) setSheet({ anchor: e.currentTarget, tapped: true })
+    const anchor = e.currentTarget
+    const tapY = e.clientY - anchor.getBoundingClientRect().top
+    // 正在打字、开着表情面板：这一下是要收掉它们，不弹操作层（连点两下照样出表情）
+    tapBubble(onlyPutsAway() ? null : () => setSheet({ anchor, tapped: true }), () => setBar({ anchor, tapY }))
   }
   // 只算键盘过来的焦点（和以前的 :focus-visible 一样）：鼠标点过 👍 焦点留在按钮上，移开后工具栏照样收掉
   const keyboardProps: HTMLAttributes<HTMLDivElement> = {

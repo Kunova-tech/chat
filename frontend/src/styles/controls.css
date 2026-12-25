@@ -964,6 +964,29 @@ select.select {
   user-select: text;
 }
 
+/* iPhone、iPad：系统自带的表情（chat/nativeEmoji.ts）。框和图片一样大，字按框的高度来；苹果的表情比字号宽四分之一，所以是八成 */
+.emoji.is-native {
+  position: relative;
+  container-type: size;
+  line-height: 1;
+}
+
+.emoji.is-native > span {
+  /* 不占位：外面这层就和图片一样，底边坐在那一行上，不跟着里面的字挪 */
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Apple Color Emoji', sans-serif;
+  font-size: 0.8em;
+  font-size: 80cqh;
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
 /* 只闪三下：图片是 loading="lazy"，在屏幕外（聊天列表、很早的消息里）的根本不会开始下载，
    一直闪的话整页每一帧都要重画，消息多时滚动、打字都卡（docs/perf）。三下以后停成一个灰点，正常的表情早就出来了 */
 .emoji.is-loading {

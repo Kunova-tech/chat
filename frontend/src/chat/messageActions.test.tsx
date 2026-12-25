@@ -8,6 +8,8 @@ import type { Message } from '../api/types'
 import i18n from '../i18n'
 import { copyText } from '../lib/clipboard'
 import { stubViewport } from '../test/media'
+import { closeTopmost } from '../native/backStack'
+import { DOUBLE_TAP_WAIT_MS } from './useBubbleTap'
 import { MessageItem } from './MessageItem'
 import type { MemberMap } from './names'
 import { useEditDraft } from './editDraft'
@@ -791,7 +793,14 @@ describe('message actions: phone', () => {
     fireEvent.pointerUp(el, finger)
     fireEvent.click(el)
   }
+  /** 点一下，再等到确定不是双击 */
+  const single = (el: Element) => {
+    tap(el)
+    act(() => void vi.advanceTimersByTime(DOUBLE_TAP_WAIT_MS))
+  }
   const layer = () => screen.queryByRole('dialog', { name: '消息操作' })
+  /** 双击弹出的那条表情 */
+  const bar = () => document.querySelector<HTMLElement>('.msg-react-bar')
 
   it('no hover toolbar for a finger', () => {
     show(message({ senderId: 'u2' }), true, false)
@@ -801,30 +810,27 @@ describe('message actions: phone', () => {
 
   it('one tap on the bubble opens the emoji row and the menu, same as a long press', () => {
     show(message({ senderId: 'u2' }), true, false)
-    tap(body())
+    single(body())
     expect(within(layer()!).getAllByRole('button', { name: /^(👍|❤️|😆|😮|😢|😡)$/ })).toHaveLength(6)
     expect(within(layer()!).getAllByRole('menuitem').map((b) => b.textContent)).toContain('回复')
   })
 
   it('tap: a quick second tap does not pick what just appeared under the finger or close it again', () => {
     show(message({ senderId: 'u2' }), true, false)
-    let now = 5000
-    vi.spyOn(performance, 'now').mockImplementation(() => now)
-    tap(body())
+    single(body())
     const press = () => {
       const button = within(layer()!).getByRole('button', { name: '👍' })
       fireEvent.pointerDown(button, finger)
       fireEvent.pointerUp(button, finger)
       fireEvent.click(button, { detail: 1 })
     }
-    now += 120
+    act(() => void vi.advanceTimersByTime(120))
     press()
     expect(toggleReaction).not.toHaveBeenCalled()
     expect(layer()).not.toBeNull()
-    now += 400
+    act(() => void vi.advanceTimersByTime(400))
     press()
     expect(toggleReaction).toHaveBeenCalledTimes(1)
-    vi.mocked(performance.now).mockRestore()
   })
 
   it('tap while typing only puts the keyboard away; the next one opens it', () => {
@@ -832,10 +838,10 @@ describe('message actions: phone', () => {
     const box = document.createElement('textarea')
     document.body.append(box)
     box.focus()
-    tap(body())
+    single(body())
     expect(layer()).toBeNull()
     box.blur()
-    tap(body())
+    single(body())
     expect(layer()).not.toBeNull()
     box.remove()
   })
@@ -850,11 +856,11 @@ describe('message actions: phone', () => {
     fireEvent.pointerDown(box, finger)
     box.focus()
     view.height = 480
-    tap(body())
+    single(body())
     expect(layer()).toBeNull()
     view.height = 800
     expect(box).toHaveFocus()
-    tap(body())
+    single(body())
     expect(layer()).not.toBeNull()
     box.remove()
   })
@@ -866,7 +872,7 @@ describe('message actions: phone', () => {
     const panel = document.createElement('div')
     panel.className = 'sticker-panel composer-emoji-panel'
     document.body.append(panel)
-    tap(first)
+    single(first)
     expect(layer()).toBeNull()
     panel.remove()
     // 按下去以后画面挪了，松手时手指下面是另一条：不能给另一条弹
@@ -874,8 +880,64 @@ describe('message actions: phone', () => {
     fireEvent.pointerUp(second, finger)
     fireEvent.click(second)
     expect(layer()).toBeNull()
-    tap(second)
+    single(second)
     expect(layer()).not.toBeNull()
+  })
+
+  it('double tap opens only a row of emoji, no menu; picking one reacts and closes it', () => {
+    show(message({ senderId: 'u2' }), true, false)
+    tap(body())
+    act(() => void vi.advanceTimersByTime(120))
+    tap(body())
+    act(() => void vi.advanceTimersByTime(100))
+    // 手快点了第三下：刚冒出来的表情不算点中，条也不收
+    const thumb = within(bar()!).getByRole('button', { name: '👍' })
+    fireEvent.pointerDown(thumb, finger)
+    fireEvent.click(thumb, { detail: 1 })
+    fireEvent.pointerDown(document.body, finger)
+    expect(toggleReaction).not.toHaveBeenCalled()
+    act(() => void vi.advanceTimersByTime(400))
+    expect(layer()).toBeNull()
+    expect(within(bar()!).getAllByRole('button')).toHaveLength(7)
+    fireEvent.click(thumb, { detail: 1 })
+    expect(toggleReaction).toHaveBeenCalledTimes(1)
+    expect(bar()).toBeNull()
+  })
+
+  it('double tap: a tap elsewhere or the back key only puts the row away; ＋ opens all emoji', () => {
+    show(message({ senderId: 'u2' }), true, false)
+    const open = () => {
+      tap(body())
+      tap(body())
+      act(() => void vi.advanceTimersByTime(400))
+      expect(bar()).not.toBeNull()
+    }
+    open()
+    single(body())
+    expect(bar()).toBeNull()
+    expect(layer()).toBeNull()
+    open()
+    act(() => void closeTopmost(null))
+    expect(bar()).toBeNull()
+    open()
+    fireEvent.click(within(bar()!).getByRole('button', { name: '更多表情' }))
+    expect(bar()).toBeNull()
+    expect(layer()!.querySelector('.msg-focus-picker')).not.toBeNull()
+    expect(within(layer()!).queryAllByRole('menuitem')).toHaveLength(0)
+  })
+
+  it('a tap followed by a scroll or two slow taps are not a double tap', () => {
+    show(message({ senderId: 'u2' }), true, false)
+    tap(body())
+    // 紧接着按下去开始滚动：什么都不弹
+    act(() => void vi.advanceTimersByTime(100))
+    fireEvent.pointerDown(body(), finger)
+    act(() => void vi.advanceTimersByTime(1000))
+    expect(layer()).toBeNull()
+    expect(bar()).toBeNull()
+    single(body())
+    expect(layer()).not.toBeNull()
+    expect(bar()).toBeNull()
   })
 
   it('tapping, holding or swiping inside a dialog opened from the message leaves the message alone', () => {

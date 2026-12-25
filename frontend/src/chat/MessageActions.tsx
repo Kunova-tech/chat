@@ -19,6 +19,7 @@ import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { Emoji, EmojiText } from './EmojiImg'
 import { EmojiPanel } from './EmojiPanel'
 import { ForwardDialog } from './ForwardDialog'
+import { ReactionBar } from './ReactionBar'
 import { editedTime } from './messageFormat'
 import { plainText } from './inlineImages'
 import { startReply } from './replyDraft'
@@ -43,9 +44,14 @@ interface Props {
   canReply: boolean
   /** 手机宽度：点一下、长按气泡弹出操作层（sheet） */
   phone: boolean
-  /** 操作层对着哪块气泡；tapped 是点一下打开的（不是长按） */
-  sheet: { anchor: HTMLElement; tapped: boolean } | null
+  /** 操作层对着哪块气泡；tapped 是点一下打开的（不是长按）；all 是一打开就摊开全部表情 */
+  sheet: { anchor: HTMLElement; tapped: boolean; all?: boolean } | null
   onSheetClose: () => void
+  /** 手机上双击弹出的一条表情（没有菜单）：双击的是哪块气泡、点在它顶边往下多少 */
+  bar?: { anchor: HTMLElement; tapY: number } | null
+  onBarClose?: () => void
+  /** 点了那条表情最右的「＋」 */
+  onBarMore?: () => void
   onReact: (emoji: string) => void
   onEdit: () => void
   /** 「删除」：弹窗里选为所有人撤回（还能撤回时）或只对我删除 */
@@ -114,7 +120,7 @@ export function MessageActions(props: Props) {
   const items = useActionItems(props, setNote, () => setForwarding(true), setReadBy)
   const toolbar = (props.toolbar ?? !phone) || picker || menuAt !== null
   // 那一排表情开着的时候不重排，收起来再打开才是新的顺序
-  const quick = useQuickRow(toolbar || !!contextAt || !!sheet, m, meId)
+  const quick = useQuickRow(toolbar || !!contextAt || !!sheet || !!props.bar, m, meId)
   const mineReacted = (emoji: string) => m.reactions.some((r) => r.emoji === emoji && r.userIds.includes(meId))
 
   const closePicker = useCallback((restoreFocus: boolean) => {
@@ -276,10 +282,23 @@ export function MessageActions(props: Props) {
           onClose={() => setPickerAt(null)}
         />
       )}
+      {phone && props.bar && props.onBarClose && props.onBarMore && (
+        <ReactionBar
+          anchor={props.bar.anchor}
+          tapY={props.bar.tapY}
+          mine={props.mine}
+          quick={quick}
+          isPressed={mineReacted}
+          onReact={props.onReact}
+          onMore={props.onBarMore}
+          onClose={props.onBarClose}
+        />
+      )}
       {phone && sheet && (
         <ActionSheet
           anchor={sheet.anchor}
           tapped={sheet.tapped}
+          startAll={sheet.all ?? false}
           mine={props.mine}
           title={t('chat.messageActions')}
           preview={m.sticker ? stickerLabel(m.sticker, t) : m.body || m.attachments.map((a) => a.fileName).join('、')}
@@ -474,11 +493,13 @@ function useActionItems(
  * 编辑过的消息最上面一行「编辑于 … · 查看编辑记录」（手机没有悬停，点它打开编辑记录）。
  * 用原生 <dialog>，自带焦点限制和 Esc；点暗处关掉
  */
-function ActionSheet({ anchor, tapped, mine, title, preview, edited, onHistory, items, quick, isPressed, onReact, onClose }: {
+function ActionSheet({ anchor, tapped, startAll, mine, title, preview, edited, onHistory, items, quick, isPressed, onReact, onClose }: {
   /** 按住的那块气泡：照它的位置摆，并在上面放一份一样的 */
   anchor: HTMLElement
   /** 点一下打开的：手快连点两下时，第二下不算 */
   tapped: boolean
+  /** 从双击的表情条点「＋」来的：直接摊开全部表情，点暗处一次就关 */
+  startAll: boolean
   mine: boolean
   title: string
   /** 读屏念的：长按的是哪条（贴纸写「贴纸 😂」，只有附件写文件名）；看得见的是上面那份气泡 */
@@ -500,7 +521,7 @@ function ActionSheet({ anchor, tapped, mine, title, preview, edited, onHistory, 
   const downOnBackdrop = useRef(false)
   const touched = useRef(false)
   const [opened] = useState(() => performance.now())
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useState(startAll)
 
   // 要在下面量高度、摆位置之前打开：没打开的 <dialog> 不显示，量出来高度是 0，「放不下往上挪」就不起作用，
   // 按住靠下的消息时菜单会一路排到屏幕外面
@@ -572,7 +593,7 @@ function ActionSheet({ anchor, tapped, mine, title, preview, edited, onHistory, 
 
   // 点暗处、按 Esc：开着全部表情时先收起来，回到常用表情和菜单；再来一次才整层关掉
   const back = () => {
-    if (all) setAll(false)
+    if (all && !startAll) setAll(false)
     else done(() => {})
   }
 
@@ -598,7 +619,7 @@ function ActionSheet({ anchor, tapped, mine, title, preview, edited, onHistory, 
         if (onBackdrop(e.target) && downOnBackdrop.current) {
           // 这一下要整层关掉时：手指松开后浏览器还会补一个 click，层已经没了，它会落到下面的东西上
           // （比如顶上的聊天标题，点了就弹出对方的资料卡）。手指点的才有这个 click，吞掉它
-          if (!all && (e.pointerType === 'touch' || e.pointerType === 'pen')) swallowNextClick()
+          if ((!all || startAll) && (e.pointerType === 'touch' || e.pointerType === 'pen')) swallowNextClick()
           back()
         }
         downOnBackdrop.current = false
