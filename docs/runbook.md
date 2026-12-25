@@ -495,6 +495,8 @@ backup/local-restore.sh 2026-12-21
    **每装一个新版本，这两个权限多半要重新给**：没签名的 App 系统按版本认，在列表里选中旧的 Chat 点「−」删掉，再点「+」加「应用程序」里的 Chat。
 7. 每次打新版先在一台 Mac 上过一遍：能打开、能登录、收得到通知、Dock 上有未读数、菜单栏图标在、⌘C ⌘V 能用、关掉窗口点 Dock 图标能回来、
    ⌘Q 能退出、通话有声音和画面。Intel 的 Mac 有的话也试一下。截图另外查（只能在真 Mac 上查，GitHub 上只查得到小程序编得过、认得出字）：
+   - 麦克风（不算截图，也只能在真 Mac 上查）：先运行 `tccutil reset Microphone app.chat.desktop`，打电话时系统弹框点「不允许」，通话里马上出现去哪里打开的提示；
+     到系统设置里打开、退出 Chat 再打开后，对方听得到。摄像头（`tccutil reset Camera app.chat.desktop`）同样过一遍。
    - 第一次按 ⌥A：出现权限提示；打开权限、Chat 重新打开后能截。
    - 按键到出画面快、不闪、没有过渡，和微信并排比一次（`CHAT_DESKTOP_DEBUG=1` 从终端打开 `/Applications/Chat.app/Contents/MacOS/Chat` 能看到 `snip time` 每一步的毫秒数）。
    - 鼠标停在窗口上框住整个窗口；开了「辅助功能」后停在 Safari、Chrome 上只框网页。

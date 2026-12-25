@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { usePresenceOf } from '../api/conversations'
-import { fileUrl, formatSize } from '../api/files'
+import { fileUrl, formatSize, thumbnailUrl } from '../api/files'
 import type { PinnedMessage } from '../api/types'
 import { usePeople } from '../api/users'
 import { useStartCall } from '../calls/useStartCall'
@@ -11,6 +11,8 @@ import { Avatar } from '../ui/Avatar'
 import { BuildingIcon, DownloadIcon, FileIcon, MailIcon, PhoneIcon, PinIcon, VideoIcon } from '../ui/icons'
 import type { SharedFile } from './detailsPanelState'
 import { EmojiText } from './EmojiImg'
+import { filePicture } from './imageMenu'
+import { MenuImage } from './MenuImage'
 import { displayName, type MemberMap } from './names'
 import { presenceDotClass, presenceLabel } from './presence'
 import { stickerLabel } from './stickerText'
@@ -103,7 +105,7 @@ export function SharedFileRow({ file: f, when, onOpen }: { file: SharedFile; whe
     <li className="details-file-item">
       <button type="button" className="details-row details-file" onClick={onOpen}>
         {f.thumbnail ? (
-          <img className="details-thumb" src={`/api/files/${f.id}/thumbnail`} alt="" loading="lazy" />
+          <MenuImage picture={f.image ? filePicture(f.id) : null} className="details-thumb" src={thumbnailUrl(f.id)} loading="lazy" />
         ) : (
           <span className="details-file-icon">
             <FileIcon />

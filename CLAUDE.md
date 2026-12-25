@@ -40,6 +40,10 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
   PWA 的 PNG 图标、安卓 App 的启动图标（`mipmap-*`）和启动画面（`drawable*/splash.png`）都由 `frontend/scripts/make-icons.mjs` 从 `favicon.svg` 生成。
   表情显示成自己的图片（所有设备一样）：`public/emoji/noto/<码位>.webp` 和清单 `chat/emojiImages.ts` 由 `scripts/make-noto-emoji.mjs` 从谷歌 Noto 3D 生成（用法在脚本开头；换图案要连文件夹名一起换，不然浏览器里存着旧的）；
   界面里显示表情用 `chat/EmojiImg.tsx` 的 `Emoji` / `EmojiText`，不要直接写表情字符。测试里看表情文字用 `test/emojiText.ts` 的 `seenText`。
+  鼠标还是手指，看这一次点的是什么（`lib/pointer.ts` 的 `fromMouse`），不看宽窄：电脑上窗口拉窄、网页放大也会换成手机外框，悬停、右键照样要有
+  （消息 `chat/MessageItem.tsx`，图片的右键菜单 `chat/imageMenu.tsx`）。报「已读」只走 `chat/reportRead.ts`，没报上去会自己补。
+  截图后输入框上方的「刚截的图，要发吗？」：怎么知道截了图在 `chat/useShotSuggestions.ts`（浏览器、桌面版听剪贴板变化，安卓 App 看相册），画在 `chat/PasteCopiedImage.tsx`；
+  自己往剪贴板放图片只走 `snip/imageClipboard.ts`，不然会被当成刚截的图来问。
   样式在 `styles/`（`app.css` 外框和团队页，`chat.css` 聊天，`controls.css` 通用控件）。
 - 桌面版外壳：`desktop/src/main.ts`（托盘、通知、角标、自动更新），网页能调的接口在 `preload.ts`。
   Mac 版（ADR-0033）同一套代码按 `IS_MAC` 分：ad-hoc 签名不公证、在 GitHub Actions「Desktop (Mac)」上打 universal dmg，

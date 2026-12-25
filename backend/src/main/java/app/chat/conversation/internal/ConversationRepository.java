@@ -290,10 +290,13 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
             .param("c", conversationId).query(UUID.class).list();
     }
 
-    /** 成员读到哪（user_id → last_read_seq），按加入时间排。 */
+    /** 别人看到的「读到哪」（user_id → 位置），按加入时间排。标为未读往回退的不算，见 moveReadBack。 */
     Map<UUID, Long> memberReads(UUID conversationId) {
         var result = new java.util.LinkedHashMap<UUID, Long>();
-        jdbc.sql("SELECT user_id, last_read_seq FROM conversation_members WHERE conversation_id = :c ORDER BY joined_at")
+        jdbc.sql("""
+                SELECT user_id, greatest(last_read_seq, shown_read_seq) FROM conversation_members
+                WHERE conversation_id = :c ORDER BY joined_at
+                """)
             .param("c", conversationId)
             .query(rs -> {
                 result.put(rs.getObject(1, UUID.class), rs.getLong(2));
@@ -680,17 +683,22 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
             .param("c", conversationId).param("user", userId).param("level", level).update() == 1;
     }
 
-    /** 读到的位置只往前走，也不会超过最新一条。返回新的位置；没有变化时返回空。 */
-    Optional<Long> markRead(UUID conversationId, UUID userId, long seq) {
+    /**
+     * 读到的位置只往前走，也不会超过最新一条。返回新的位置；没有变化时返回空。
+     * late：当时没报上、后来补报的。这期间在别的设备上读过、又点了「标为未读」的话，以前就读到过的（shown_read_seq）不再算，
+     * 不然刚标的未读过一会儿自己没了；比那还新的消息照常算读了。
+     */
+    Optional<Long> markRead(UUID conversationId, UUID userId, long seq, boolean late) {
         return jdbc.sql("""
                 UPDATE conversation_members m
                 SET last_read_seq = least(:seq, c.last_seq)
                 FROM conversations c
                 WHERE c.id = m.conversation_id AND m.conversation_id = :c AND m.user_id = :user
                   AND least(:seq, c.last_seq) > m.last_read_seq
+                  AND (NOT :late OR least(:seq, c.last_seq) > m.shown_read_seq)
                 RETURNING m.last_read_seq
                 """)
-            .param("c", conversationId).param("user", userId).param("seq", seq)
+            .param("c", conversationId).param("user", userId).param("seq", seq).param("late", late)
             .query(Long.class).optional();
     }
 
@@ -708,10 +716,14 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
             .param("c", conversationId).param("user", userId).param("seq", seq).update();
     }
 
-    /** 读到的位置往回退到 seq；已经比 seq 更早（或一样）就不动，返回空。 */
+    /**
+     * 读到的位置往回退到 seq；已经比 seq 更早（或一样）就不动，返回空。
+     * 只退自己的未读：退之前读到哪记在 shown_read_seq，对方那边已经显示的「已读」不收回。
+     */
     Optional<Long> moveReadBack(UUID conversationId, UUID userId, long seq) {
         return jdbc.sql("""
-                UPDATE conversation_members SET last_read_seq = :seq
+                UPDATE conversation_members
+                SET last_read_seq = :seq, shown_read_seq = greatest(shown_read_seq, last_read_seq)
                 WHERE conversation_id = :c AND user_id = :user AND last_read_seq > :seq
                 RETURNING last_read_seq
                 """)

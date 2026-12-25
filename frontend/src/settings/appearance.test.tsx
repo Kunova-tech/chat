@@ -1,13 +1,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import i18n from '../i18n'
 import { setAppearance } from '../lib/appearance'
+import { setAskShot } from '../lib/askShot'
 import { AppearanceSettings } from './AppearanceSettings'
 
 describe('外观设置', () => {
   beforeEach(() => i18n.changeLanguage('zh'))
-  afterEach(() => setAppearance({ font: 15, compact: false, glass: true, reduceMotion: false }))
+  afterEach(() => {
+    setAppearance({ font: 15, compact: false, glass: true, reduceMotion: false })
+    setAskShot(true)
+    Reflect.deleteProperty(navigator, 'clipboard')
+  })
 
   it('拖字号、开关紧凑列表和毛玻璃：写在 <html> 上，存在这台设备上', () => {
     render(
@@ -46,5 +51,41 @@ describe('外观设置', () => {
       glass: false,
       reduceMotion: true,
     })
+  })
+
+  const show = () => render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AppearanceSettings />
+    </QueryClientProvider>,
+  )
+
+  it('截图后问我要不要发：默认开，关掉只存在这台设备上', () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true, value: Object.assign(new EventTarget(), { onclipboardchange: null, read: async () => [] }),
+    })
+    show()
+    const ask = screen.getByRole('switch', { name: /截图后问我要不要发/ })
+    expect(ask).toBeChecked()
+    expect(ask).toHaveAccessibleDescription('图只在这台设备上看，点了才放进输入框，不会自动发')
+    // 在「显示」那张卡片的最后
+    expect(screen.getAllByRole('switch').at(-1)).toBe(ask)
+    fireEvent.click(ask)
+    expect(ask).not.toBeChecked()
+    expect(localStorage.getItem('chat:ask-shot')).toBe('off')
+
+    // 在另一个标签页里打开、关掉：这一页马上跟着
+    const elsewhere = (value: string) => act(() => {
+      localStorage.setItem('chat:ask-shot', value)
+      window.dispatchEvent(new StorageEvent('storage', { key: 'chat:ask-shot', newValue: value }))
+    })
+    elsewhere('on')
+    expect(ask).toBeChecked()
+    elsewhere('off')
+    expect(ask).not.toBeChecked()
+  })
+
+  it('这台设备做不到（浏览器不通知剪贴板变了）：没有这一项', () => {
+    show()
+    expect(screen.queryByRole('switch', { name: /截图后问我要不要发/ })).toBeNull()
   })
 })

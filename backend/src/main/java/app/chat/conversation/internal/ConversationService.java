@@ -95,13 +95,14 @@ class ConversationService implements ChannelPosting {
     }
 
     /**
-     * 读到的位置只往前走；变了就通知自己的其他设备（安卓 App 经通知模块清掉那个会话的通知）。
-     * 读的人开着已读回执的话，再把新位置推给其他开着回执的成员（read.receipt）。私聊、小群、频道、话题都一样。
+     * 读到的位置只往前走；变了就通知自己的其他设备（安卓 App 经通知模块清掉那个会话的通知），
+     * 再把新位置推给其他在职的成员（read.receipt）。私聊、小群、频道、话题都一样；显示为离线的人读了也推。
+     * late 是补报的（见 ConversationRepository.markRead）。
      */
     @Transactional
-    void markRead(UUID conversationId, UUID userId, long seq) {
+    void markRead(UUID conversationId, UUID userId, long seq, boolean late) {
         requireMember(conversationId, userId);
-        conversations.markRead(conversationId, userId, seq).ifPresent(lastRead -> {
+        conversations.markRead(conversationId, userId, seq, late).ifPresent(lastRead -> {
             pusher.push(List.of(userId), RealtimeEvent.of("read.updated", conversationId, null,
                 new ConversationDtos.ReadUpdated(lastRead)));
             events.publishEvent(new MessageEvents.ConversationRead(conversationId, userId, lastRead));
@@ -153,7 +154,7 @@ class ConversationService implements ChannelPosting {
 
     /**
      * 其他人读到哪（私聊、小群、频道、话题）：列出现在的成员里账号在职的每个人，「已读 n/m」的 m 算上所有人。
-     * 已读回执人人都有，没有开关（2026-12-18 去掉了「发送已读回执」）。
+     * 已读回执人人都有，没有开关（2026-12-18 去掉了「发送已读回执」）。标为未读的人还算读到过原来的地方。
      */
     ConversationDtos.ReadsResponse reads(UUID conversationId, UUID userId) {
         requireMember(conversationId, userId);

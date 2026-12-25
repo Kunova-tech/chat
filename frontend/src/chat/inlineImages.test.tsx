@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { meKey } from '../api/account'
 import type { Attachment, Conversation } from '../api/types'
@@ -143,6 +143,9 @@ describe('images inside the composer (like Teams)', () => {
     const preview = screen.getByRole('dialog')
     const caption = within(preview).getByRole('textbox', { name: '添加说明…' })
     expect(caption).toHaveValue('看这里')
+    // 光标在打过的字后面，接着写
+    expect(caption).toHaveFocus()
+    expect((caption as HTMLTextAreaElement).selectionStart).toBe(3)
     // 顶栏直接排开编辑工具
     expect(within(preview).getByRole('button', { name: '画笔' })).toBeInTheDocument()
     fireEvent.change(caption, { target: { value: '看这里，第三行' } })
@@ -153,6 +156,61 @@ describe('images inside the composer (like Teams)', () => {
       attachments: [expect.objectContaining({ id: 'id-a.png' })],
     }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('the click or key that opened the preview never sends: a held Enter and the second click of a double click are ignored', async () => {
+    setup()
+    pasteOnly(boxes()[0], png('a.png'))
+    const preview = screen.getByRole('dialog')
+    const caption = within(preview).getByRole('textbox', { name: '添加说明…' })
+    const sendButton = within(preview).getByRole('button', { name: '发送' })
+    await waitFor(() => expect(sendButton).toBeEnabled())
+    // 按着回车打开的：没松开之前一直来的都不算，也不会在说明里换行
+    expect(fireEvent.keyDown(caption, { key: 'Enter', repeat: true })).toBe(false)
+    const clickAfter = (ms: number) => {
+      const click = createEvent.click(sendButton, { detail: 1 })
+      Object.defineProperty(click, 'timeStamp', { value: performance.now() + ms })
+      fireEvent(sendButton, click)
+    }
+    clickAfter(0)
+    expect(send).not.toHaveBeenCalled()
+    clickAfter(501)
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+
+  // 以前焦点落在顶栏的按钮上：接着打的字全丢了，回车按到的是那个按钮
+  it('the cursor is in the caption as soon as the preview opens; arrows page the pictures while it is empty', async () => {
+    setup()
+    pasteOnly(boxes()[0], png('a.png'))
+    const caption = within(screen.getByRole('dialog')).getByRole('textbox', { name: '添加说明…' })
+    expect(caption).toHaveFocus()
+    fireEvent.paste(caption, { clipboardData: { files: [png('b.png')], types: ['Files'] } })
+    const shown = (name: string) => within(screen.getByRole('dialog')).queryByRole('img', { name })
+    expect(shown('b.png')).toBeInTheDocument()
+    fireEvent.keyDown(caption, { key: 'ArrowLeft' })
+    await waitFor(() => expect(shown('a.png')).toBeInTheDocument())
+    expect(shown('b.png')).not.toBeInTheDocument()
+    // 写了字以后，左右键是移光标
+    fireEvent.change(caption, { target: { value: '说明' } })
+    fireEvent.keyDown(caption, { key: 'ArrowRight' })
+    expect(shown('a.png')).toBeInTheDocument()
+  })
+
+  it('on a phone the preview does not grab the caption: the keyboard would cover the picture', () => {
+    stubViewport(true)
+    setup()
+    pasteOnly(boxes()[0], png('a.png'))
+    expect(within(screen.getByRole('dialog')).getByRole('textbox', { name: '添加说明…' })).not.toHaveFocus()
+  })
+
+  it('a narrow window on a computer has a real keyboard: the cursor is in the caption, and back in the box afterwards', async () => {
+    stubViewport(true, { mouse: true })
+    setup()
+    pasteOnly(boxes()[0], png('a.png'))
+    const preview = screen.getByRole('dialog')
+    expect(within(preview).getByRole('textbox', { name: '添加说明…' })).toHaveFocus()
+    fireEvent.click(within(preview).getByRole('button', { name: '关闭' }))
+    await waitFor(() => expect(boxes()).toContain(document.activeElement))
   })
 
   it('Ctrl+V with the send preview open adds the next picture there (wherever the focus is); pasted words still go in the caption', async () => {

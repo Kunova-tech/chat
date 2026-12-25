@@ -76,7 +76,9 @@ npm run dist:mac -- -c.extraMetadata.chatAppUrl=https://你的域名   # release
   有新版弹通知、菜单栏菜单里多「下载新版本」，点了用浏览器下载 dmg。electron-updater 在 Mac 上要正式签名，装不上。
 - 从 dmg 里直接打开时问一次要不要移到「应用程序」；不在「应用程序」里不写登录项。
 - `chatapp://` 链接在 Mac 上走 `open-url` 事件（协议写在 Info.plist 里，来自 `build.protocols`）。
-- 麦克风、摄像头的用途说明在 `build.mac.extendInfo`，第一次通话时系统问一次。
+- 要 macOS 13 及以上（Electron 44 起不支持 macOS 12）。
+- 麦克风、摄像头的用途说明在 `build.mac.extendInfo`，第一次用时系统问一次。网页要用时外壳先问系统（`src/mediaAccess.ts`），
+  系统不给就让网页也收到拒绝，网页才会提示去哪里打开；在系统设置里改了以后要退出 Chat 再打开才生效。
 - 图标：`assets/icon.icns`（深色圆角方块上放标志）和菜单栏的模板图由 `npm run icons:mac` 生成，不动 Windows 的 `icon.ico`、`icon.png`。
 - 开发：在 Mac 上 `npm run dev` 和 Windows 一样；开发版数据在 `~/Library/Application Support/chat-desktop-dev`。
 

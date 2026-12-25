@@ -4,7 +4,7 @@ import { Dialog } from '../ui/Dialog'
 import { CameraIcon, CloseIcon, FlashIcon, GalleryIcon, PlayIcon, RepeatIcon, ArrowUpIcon, SwitchCameraIcon } from '../ui/icons'
 import { fixInfiniteDuration } from './videoDuration'
 import { formatClock } from './voice'
-import { isIOS } from '../lib/ios'
+import { currentPlatform } from '../calls/mediaErrors'
 import { ClipRecorder, stampedName, type Clip } from './clipRecorder'
 import { autoFocus, canFocusAt, focusAt, focusPoint } from './cameraFocus'
 import {
@@ -683,7 +683,7 @@ export function CameraDialog({
         ) : shownProblem ? (
           <div className="camera-problem" role="alert">
             <CameraIcon aria-hidden="true" />
-            <p>{t(`chat.cameraProblem.${shownProblem === 'denied' && isIOS() ? 'deniedIos' : shownProblem}`)}</p>
+            <p>{shownProblem === 'denied' ? t(`chat.cameraProblem.denied.${currentPlatform()}`) : t(`chat.cameraProblem.${shownProblem}`)}</p>
             {(shownProblem === 'empty' || shownProblem === 'failed') && (
               <button type="button" className="camera-glass camera-pill" onClick={retry}>{t('chat.cameraRetry')}</button>
             )}

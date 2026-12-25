@@ -74,15 +74,8 @@ function loadFirstPage(conversationId: string): Promise<void> {
   return run
 }
 
-/** 从本机缓存显示、断网还没补齐的会话：连上以后补（catchUpStale） */
-const stale = new Set<string>()
 /** 网络问题（不是服务器明确拒绝） */
 const offline = (e: unknown) => !(e instanceof ApiError) || e.status === 0
-
-/** 第一次连上服务器时（realtime）：断网时从本机缓存打开的会话补到最新 */
-export function catchUpStale() {
-  for (const id of [...stale]) void catchUp(id).catch(() => undefined)
-}
 
 /**
  * 本机缓存（localCache）里有这个会话：放进来马上显示，再从它的 syncSeq 补拉一页。补拉一页还没补完（存着的太旧，中间差太多）：
@@ -112,8 +105,7 @@ async function fromCache(conversationId: string): Promise<boolean> {
       store().forget(conversationId)
       throw e
     }
-    // 断网、服务器出错：先看着存着的，连上以后补
-    stale.add(conversationId)
+    // 断网、服务器出错：先看着存着的，连上以后补（resyncAll）
     return true
   }
   if (outdated()) return false
@@ -128,7 +120,7 @@ async function fromCache(conversationId: string): Promise<boolean> {
 
 /**
  * 会话页打开、或者点「重新加载」时：没拉过就拉（loadLatest），拉过就补齐（catchUp）。
- * 连不上（断网、服务器停了）而消息已经在屏幕上（之前拉过，或者本机缓存的）：不报错，记下来连上后补（catchUpStale）；
+ * 连不上（断网、服务器停了）而消息已经在屏幕上（之前拉过，或者本机缓存的）：不报错，连上后会补（resyncAll）；
  * 顶上的连接状态已经说了断网，消息上面再盖一条「连不上服务器」是多余的
  */
 export async function openConversation(conversationId: string) {
@@ -137,11 +129,7 @@ export async function openConversation(conversationId: string) {
   try {
     await (loaded() ? catchUp(conversationId) : loadLatest(conversationId))
   } catch (e) {
-    if (outdated()) return
-    if (offline(e) && loaded()) {
-      stale.add(conversationId)
-      return
-    }
+    if (outdated() || (offline(e) && loaded())) return
     throw e
   }
 }
@@ -237,7 +225,6 @@ useMessageStore.subscribe((state, before) => {
   firstPages.clear()
   running.clear()
   again.clear()
-  stale.clear()
 })
 
 /**
@@ -273,7 +260,6 @@ async function catchUpOnce(conversationId: string) {
     const page = await fetchMessages(conversationId, { after: entry.syncSeq, limit: CATCH_UP_PAGE })
     if (outdated()) return
     applyCatchUp(conversationId, page)
-    stale.delete(conversationId)
     if (!page.hasMore) return
   }
 }
@@ -308,7 +294,7 @@ function accept(message: Message) {
   else store().confirm(message.conversationId, [message.clientMsgId])
 }
 
-/** 重新连上之后：所有打开过的会话都补到最新，没发出去的消息重发 */
+/** 连上之后（第一次、重新连上都是）：所有打开过的会话都补到最新，没发出去的消息重发 */
 export async function resyncAll() {
   const ids = Object.entries(store().byConversation)
     .filter(([, entry]) => entry.loaded)

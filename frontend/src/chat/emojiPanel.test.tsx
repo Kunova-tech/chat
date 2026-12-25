@@ -94,6 +94,22 @@ describe('EmojiPanel', () => {
     expect(onPick).not.toHaveBeenCalled()
   })
 
+  it('keeps its order while open: tapping the same place three times picks the same emoji three times', () => {
+    const picked: string[] = []
+    const pick = (emoji: string) => {
+      useRecentEmoji.getState().use(emoji)
+      picked.push(emoji)
+    }
+    const first = render(<EmojiPanel onPick={pick} />)
+    const second = () => within(screen.getByRole('region', { name: '最近用过' })).getAllByRole('button')[1]
+    for (let i = 0; i < 3; i++) fireEvent.click(second())
+    expect(picked).toEqual(['👍', '👍', '👍'])
+    // 再打开时刚用过的排第一个
+    first.unmount()
+    render(<EmojiPanel onPick={pick} />)
+    expect(within(screen.getByRole('region', { name: '最近用过' })).getAllByRole('button').map(seenText)).toEqual(['👍', '🎉'])
+  })
+
   it('remembers what I used, newest first, at most 24', () => {
     useRecentEmoji.setState({ list: [] })
     for (let i = 0; i < 30; i++) useRecentEmoji.getState().use(String.fromCodePoint(0x1f600 + i))
@@ -103,6 +119,17 @@ describe('EmojiPanel', () => {
     expect(list[0]).toBe('😃')
     expect(list.filter((e) => e === '😃')).toHaveLength(1)
     expect(JSON.parse(localStorage.getItem('chat:recent-emoji')!)[0]).toBe('😃')
+  })
+
+  it('two tabs: what the other tab just used is kept', () => {
+    useRecentEmoji.getState().use('🍌')
+    // 另一个标签页里用了 🍎（storage 事件还没到）
+    localStorage.setItem('chat:recent-emoji', JSON.stringify(['🍎', '🍌', '👍']))
+    useRecentEmoji.getState().use('🎂')
+    expect(useRecentEmoji.getState().list).toEqual(['🎂', '🍎', '🍌', '👍'])
+    localStorage.setItem('chat:recent-emoji', JSON.stringify(['🦄', '🎂']))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'chat:recent-emoji' }))
+    expect(useRecentEmoji.getState().list).toEqual(['🦄', '🎂'])
   })
 })
 

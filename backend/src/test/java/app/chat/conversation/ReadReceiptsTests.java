@@ -165,6 +165,72 @@ class ReadReceiptsTests extends IntegrationTest {
         }
     }
 
+    /** 标为未读只动自己的未读数：对方那边已经显示的「已读」不收回 */
+    @Test
+    void markUnreadDoesNotTakeTheReceiptBack() {
+        var a = employee("Alice");
+        var b = employee("Bob");
+        var dm = dm(a, b);
+        var m1 = send(a, dm, "一");
+        var m2 = send(a, dm, "二");
+        read(b, dm, m2.path("seq").asLong());
+        for (var m : List.of(m2, m1)) {
+            assertThat(b.post("/api/conversations/" + dm + "/unread", Map.of("messageId", m.path("id").asString()))
+                .status()).isEqualTo(204);
+        }
+        var mine = b.get("/api/conversations/" + dm).json();
+        assertThat(mine.path("lastReadSeq").asLong()).isEqualTo(m1.path("seq").asLong() - 1);
+        assertThat(mine.path("unreadCount").asLong()).isEqualTo(2);
+        assertThat(lastRead(a, dm, idOf(b))).isEqualTo(m2.path("seq").asLong());
+
+        // 之后来的新消息没读就是没读；再读一次照常往前走
+        var m3 = send(a, dm, "三");
+        assertThat(lastRead(a, dm, idOf(b))).isEqualTo(m2.path("seq").asLong());
+        read(b, dm, m3.path("seq").asLong());
+        assertThat(lastRead(a, dm, idOf(b))).isEqualTo(m3.path("seq").asLong());
+        assertThat(b.get("/api/conversations/" + dm).json().path("unreadCount").asLong()).isZero();
+    }
+
+    /** 断网时读的，后来才补报：这期间在别的设备上标了未读，补报的不能把它又变成已读；真有更新的消息读了照常算 */
+    @Test
+    void aLateReportDoesNotUndoMarkUnread() {
+        var a = employee("Alice");
+        var b = employee("Bob");
+        var dm = dm(a, b);
+        var m1 = send(a, dm, "一");
+        var m2 = send(a, dm, "二");
+        // 没标过未读：补报的照常算
+        readLate(b, dm, m1.path("seq").asLong());
+        assertThat(unread(b, dm)).isEqualTo(1);
+        assertThat(lastRead(a, dm, idOf(b))).isEqualTo(m1.path("seq").asLong());
+
+        read(b, dm, m2.path("seq").asLong());
+        assertThat(b.post("/api/conversations/" + dm + "/unread", Map.of("messageId", m2.path("id").asString()))
+            .status()).isEqualTo(204);
+        readLate(b, dm, m2.path("seq").asLong());
+        assertThat(unread(b, dm)).isEqualTo(1);
+
+        var m3 = send(a, dm, "三");
+        readLate(b, dm, m3.path("seq").asLong());
+        assertThat(unread(b, dm)).isZero();
+        assertThat(lastRead(a, dm, idOf(b))).isEqualTo(m3.path("seq").asLong());
+
+        // 现在正看着的（不是补报）：标过未读也照常变成已读
+        assertThat(b.post("/api/conversations/" + dm + "/unread", Map.of("messageId", m3.path("id").asString()))
+            .status()).isEqualTo(204);
+        read(b, dm, m3.path("seq").asLong());
+        assertThat(unread(b, dm)).isZero();
+    }
+
+    private static void readLate(ApiClient client, String conversation, long seq) {
+        assertThat(client.post("/api/conversations/" + conversation + "/read", Map.of("seq", seq, "late", true)).status())
+            .isEqualTo(204);
+    }
+
+    private static long unread(ApiClient client, String conversation) {
+        return client.get("/api/conversations/" + conversation).json().path("unreadCount").asLong();
+    }
+
     private static long lastRead(ApiClient viewer, String conversation, String userId) {
         for (var r : viewer.get("/api/conversations/" + conversation + "/reads").json().path("reads")) {
             if (userId.equals(r.path("userId").asString())) {

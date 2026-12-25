@@ -16,6 +16,7 @@ import { FilesSidebar } from '../files/FilesSidebar'
 import { SidebarHeading } from './SidebarHeading'
 import { NewChatDialog } from '../chat/NewChatDialog'
 import { useRealtime } from '../chat/useRealtime'
+import { useShotSuggestions } from '../chat/useShotSuggestions'
 import { BellIcon, CalendarIcon, ChatIcon, FolderIcon, ShieldIcon, UsersIcon } from '../ui/icons'
 import { setRailInShell, useRailCollapsed } from './railCollapse'
 import { RailMe, RailSignOut, RailToggle } from './RailMenu'
@@ -65,6 +66,7 @@ export function AppShell() {
   useWarmConversation()
   useDesktopIntegration(teams.data ?? [])
   useNativeIntegration()
+  useShotSuggestions()
   // 主屏幕图标上的未读数（iPhone 从主屏幕打开的网页等）：和竖栏「聊天」「团队」的数字加起来一样
   const railUnread = useRailUnread(teams.data ?? [])
   useAppBadge(railUnread.chats + Object.values(railUnread.teams).reduce((sum, n) => sum + n, 0))

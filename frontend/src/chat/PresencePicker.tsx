@@ -5,16 +5,33 @@ import {
   shownStatusOf,
   useMyPresence,
   useSetMyPresence,
+  type PresenceChoice,
   type PresenceStatus,
 } from '../api/conversations'
 import { CheckIcon, ChevronDownIcon } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
-import { ConvoMenu } from './ConvoMenu'
+import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { hintOf, presenceDotClass } from './presence'
 
 /** 文字旁边的状态标记（菜单里、名片上）：和头像角上的一样，只是不压着头像 */
 export function PresenceMark({ status }: { status: PresenceStatus }) {
   return <span className={`${presenceDotClass(status)} is-inline`} aria-hidden="true" />
+}
+
+/** 电脑上菜单里的六个选项（竖栏头像角上、个人资料名字下面都用它） */
+function useChoiceItems(choice: PresenceChoice, choose: (next: PresenceChoice) => void): ConvoMenuItem[] {
+  const { t } = useTranslation()
+  return PRESENCE_CHOICES.map((c) => {
+    const hint = hintOf(c)
+    return {
+      key: c,
+      label: t(`presence.${c}`),
+      icon: <PresenceMark status={shownStatusOf(c)} />,
+      hint: hint ? t(hint) : undefined,
+      checked: c === choice,
+      onSelect: () => choose(c),
+    }
+  })
 }
 
 /** 我现在的状态：标记用的状态、读屏读的文字 */
@@ -34,6 +51,7 @@ export function RailPresence() {
   const { t } = useTranslation()
   const { choice, status, label } = useMine()
   const set = useSetMyPresence()
+  const items = useChoiceItems(choice, set.mutate)
   const button = useRef<HTMLButtonElement>(null)
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
   const open = () => {
@@ -60,13 +78,7 @@ export function RailPresence() {
           y={at.y}
           label={t('presence.title')}
           className="presence-menu"
-          items={PRESENCE_CHOICES.map((c) => ({
-            key: c,
-            label: t(`presence.${c}`),
-            icon: <PresenceMark status={shownStatusOf(c)} />,
-            checked: c === choice,
-            onSelect: () => set.mutate(c),
-          }))}
+          items={items}
           onClose={(restoreFocus) => {
             setAt(null)
             if (restoreFocus) button.current?.focus()
@@ -138,6 +150,7 @@ export function StatusPill({ mobile }: { mobile: boolean }) {
   const { t } = useTranslation()
   const { choice, status, label } = useMine()
   const set = useSetMyPresence()
+  const items = useChoiceItems(choice, set.mutate)
   const button = useRef<HTMLButtonElement>(null)
   const [at, setAt] = useState<{ x: number; y: number } | null>(null)
   const [sheet, setSheet] = useState(false)
@@ -167,13 +180,7 @@ export function StatusPill({ mobile }: { mobile: boolean }) {
           y={at.y}
           label={t('presence.title')}
           className="presence-menu"
-          items={PRESENCE_CHOICES.map((c) => ({
-            key: c,
-            label: t(`presence.${c}`),
-            icon: <PresenceMark status={shownStatusOf(c)} />,
-            checked: c === choice,
-            onSelect: () => set.mutate(c),
-          }))}
+          items={items}
           onClose={(restoreFocus) => {
             setAt(null)
             if (restoreFocus) button.current?.focus()

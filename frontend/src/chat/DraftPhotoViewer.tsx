@@ -35,6 +35,8 @@ export interface SendPreview {
   canSend: boolean
   /** 电脑上回车发送（Shift+回车换行）；手机上回车换行 */
   enterSends: boolean
+  /** 打开时光标就在说明框里，贴完图能直接打字；手机上不放（会弹键盘），焦点先在关闭上 */
+  focusCaption: boolean
   /** 在回复哪条（编辑别人的图时自动引用原消息）：说明框上面一条，能取消 */
   reply?: { title: string; text: string; onCancel: () => void }
 }
@@ -96,7 +98,7 @@ export function DraftPhotoViewer({ drafts, currentKey, onShow, onEdit, preview, 
           </button>
         )}
         chrome={preview && ((a, info) => ({
-          bar: <PreviewBar attachment={a} onClose={info.close} onEdit={onEdit} onRemove={preview.onRemove} focusClose={!preview.enterSends} />,
+          bar: <PreviewBar attachment={a} onClose={info.close} onEdit={onEdit} onRemove={preview.onRemove} focusClose={!preview.focusCaption} />,
           footer: <PreviewFooter drafts={drafts} info={info} preview={preview} />,
         }))}
       />
@@ -114,7 +116,7 @@ export function DraftPhotoViewer({ drafts, currentKey, onShow, onEdit, preview, 
 
 function PreviewBar({ attachment: a, onClose, onEdit, onRemove, focusClose }: {
   attachment: Attachment
-  /** 手机上焦点先放在关闭上（不弹键盘）；电脑上放进说明框，直接打字、回车发 */
+  /** 焦点先放在关闭上（没放进说明框时） */
   focusClose: boolean
   onClose: () => void
   onEdit: (key: string, tool?: Tool) => void
@@ -150,15 +152,20 @@ function PreviewBar({ attachment: a, onClose, onEdit, onRemove, focusClose }: {
   )
 }
 
+/** 刚打开的这一会儿点发送不算：连点两下打开预览时，第二下可能正好落在发送键上，没看清就发了（Windows 的双击默认是半秒以内） */
+const JUST_OPENED_MS = 500
+
 function PreviewFooter({ drafts, info, preview }: { drafts: AttachmentDraft[]; info: ViewerInfo; preview: SendPreview }) {
   const { t } = useTranslation()
+  const [openedAt] = useState(() => performance.now())
   const [emojiOpen, setEmojiOpen] = useState(false)
   // 电脑上像 WhatsApp 网页版：最下面一整条横线，缩略图在中间，发送键在右下角
   const mobile = useMobileShell()
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (!preview.enterSends || e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return
     e.preventDefault()
-    if (preview.canSend) preview.onSend()
+    // 按着回车不放（用键盘点开预览的那一下还没松）：不能没看清就发了
+    if (preview.canSend && !e.repeat) preview.onSend()
   }
   return (
     <div className={`send-preview${mobile ? '' : ' is-desktop'}`}>
@@ -187,7 +194,8 @@ function PreviewFooter({ drafts, info, preview }: { drafts: AttachmentDraft[]; i
           placeholder={t('chat.addCaption')}
           aria-label={t('chat.addCaption')}
           maxLength={4000}
-          autoFocus={preview.enterSends}
+          // 焦点由看图打开弹窗之后来放
+          data-autofocus={preview.focusCaption || undefined}
           onChange={(e) => preview.onCaption(e.target.value)}
           onKeyDown={onKeyDown}
         />
@@ -217,7 +225,11 @@ function PreviewFooter({ drafts, info, preview }: { drafts: AttachmentDraft[]; i
           )}
         </ul>
         <button type="button" className="send-preview-send" aria-label={t('chat.send')} title={t('chat.send')}
-          disabled={!preview.canSend} onClick={preview.onSend}>
+          disabled={!preview.canSend}
+          onClick={(e) => {
+            // 键盘按的 detail 是 0，不挡
+            if (e.detail === 0 || e.timeStamp - openedAt > JUST_OPENED_MS) preview.onSend()
+          }}>
           <ArrowUpIcon />
         </button>
       </div>

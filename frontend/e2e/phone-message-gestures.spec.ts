@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newEmployee, signInThroughUi, startChatThroughUi } from './helpers'
 
-// 手机上的消息手势：往右滑一条消息就回复它；长按弹出 WhatsApp 式的操作层（表情在上、菜单在下，点暗处关掉）
+// 手机上的消息手势：往右滑一条消息就回复它；点一下或长按弹出 WhatsApp 式的操作层（表情在上、菜单在下，点暗处关掉）
 
 const finger = async (page: Page) => {
   const cdp = await page.context().newCDPSession(page)
@@ -27,7 +27,7 @@ const finger = async (page: Page) => {
   }
 }
 
-test('on a phone, swiping a message right replies to it; long-press opens the emoji bar and menu', async ({
+test('on a phone, swiping a message right replies to it; a tap or long-press opens the emoji bar and menu', async ({
   browser,
   request,
 }) => {
@@ -87,6 +87,29 @@ test('on a phone, swiping a message right replies to it; long-press opens the em
   // 点暗处关掉，什么都没做
   await page.touchscreen.tap(195, 8)
   await expect(layer).toBeHidden()
+
+  // 不用按住，点一下也出来（刚弹出来那一下里再点不算，免得连点两下又关掉）
+  const at = await point()
+  await page.touchscreen.tap(at.x, at.y)
+  await expect(layer).toBeVisible()
+  await page.waitForTimeout(400)
+  await page.touchscreen.tap(195, 8)
+  await expect(layer).toBeHidden()
+
+  // 正在打字：第一下只收键盘，不弹操作层。这里没有真键盘，把画面压矮当作键盘弹出来了
+  const box = page.getByPlaceholder(`发消息给 ${friendName}`)
+  const full = page.viewportSize()!
+  await box.tap()
+  await expect(box).toBeFocused()
+  await page.setViewportSize({ width: full.width, height: full.height - 320 })
+  await page.waitForTimeout(400)
+  const typing = await point()
+  await page.touchscreen.tap(typing.x, typing.y)
+  await expect(box).not.toBeFocused()
+  await page.waitForTimeout(400)
+  await expect(layer).toBeHidden()
+  await page.setViewportSize(full)
+  await page.waitForTimeout(400)
 
   // 再长按，点表情：气泡下面出现这个表情
   await f.press(await point())

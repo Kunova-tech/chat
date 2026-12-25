@@ -23,11 +23,13 @@ import {
 } from 'electron'
 import { autoUpdater } from 'electron-updater'
 import { autostartArgs, HIDDEN_FLAG, wantsAutostart, wantsBackground } from './autostart'
+import { clipboardShot } from './clipboardImage'
 import { createLockTracker } from './idle'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { systemAllowsMedia } from './mediaAccess'
 import { orderSources, pickedSource } from './picker'
 import { AutoScroll } from './autoscroll'
 import { ScreenFeed, type Shot } from './screenFeed'
@@ -266,11 +268,15 @@ function keepUnthrottled() {
 
 /**
  * 网页只能用剪贴板写入、全屏，还有通话要的麦克风、摄像头和共享屏幕，别的（定位之类）一律拒绝，而且只限自己的网页。
- * 通知由外壳自己发，不走网页的 Notification
+ * 通知由外壳自己发，不走网页的 Notification。
+ * Mac 上麦克风、摄像头还要系统同意：先问系统，系统不给时网页也收到拒绝，才会显示去哪里打开（没问过的，系统这时弹框）
  */
 function lockDownPermissions() {
-  session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => {
-    callback(isPermissionAllowed(permission, contents.getURL(), APP_URL))
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
+    if (!isPermissionAllowed(permission, contents.getURL(), APP_URL)) return callback(false)
+    if (!IS_MAC || permission !== 'media') return callback(true)
+    const { mediaTypes } = details as Electron.MediaAccessPermissionRequest
+    void systemAllowsMedia(mediaTypes, (device) => systemPreferences.askForMediaAccess(device)).then(callback)
   })
   session.defaultSession.setPermissionCheckHandler((_contents, permission, origin) => {
     return isPermissionAllowed(permission, origin, APP_URL)
@@ -779,6 +785,17 @@ function registerIpc() {
       ? { idleSeconds: powerMonitor.getSystemIdleTime(), locked: lockTracker.isLocked() }
       : null,
   )
+  // 剪贴板里刚截的图：网页收到「剪贴板变了」时来问一次，画「刚截的图，要发吗？」。只给图片，带文字的不给（clipboardImage.ts）；
+  // 窗口不在前台不给：人没在用聊天室时，剪贴板里有什么和它没关系
+  ipcMain.handle('clipboard:image', async (event) => {
+    if (!isFromApp(event.senderFrame?.url) || !win?.isFocused()) return null
+    try {
+      return await clipboardShot(await clipboard.read(), MAX_SHOT_BYTES)
+    } catch {
+      debug('clipboard: read failed')
+      return null
+    }
+  })
   // 网页换了深浅色：右上角系统按钮跟着换颜色（只收 dark / light，颜色表在外壳里）
   ipcMain.on('titlebar:theme', (event, theme: unknown) => {
     // Mac 用系统的标题栏，没有这些按钮（网页在 Mac 上也不会调，preload.ts）

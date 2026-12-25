@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useMe } from '../api/account'
 import { useCalendarEvents, useRespondToEvent, type CalendarEvent } from '../api/calendar'
 import { conversationPath, usePinnedMessages } from '../api/conversations'
+import { thumbnailUrl } from '../api/files'
 import type { Conversation } from '../api/types'
 import { EventDialog } from '../calendar/EventDialog'
 import { useNow } from '../calendar/useNow'
@@ -11,8 +12,10 @@ import { Avatar } from '../ui/Avatar'
 import { CloseIcon, FileIcon, PlusIcon } from '../ui/icons'
 import { setDetailsOpen, useSharedFiles } from './detailsPanelState'
 import { DmProfile, PinnedSection, SharedFileRow } from './DetailsProfile'
+import { filePicture } from './imageMenu'
 import { displayName, type MemberMap } from './names'
 import { MemberGroups } from './MemberGroups'
+import { MenuImage } from './MenuImage'
 import { PersonCard } from './PersonCard'
 
 const DAY = 24 * 60 * 60_000
@@ -147,7 +150,7 @@ export function DetailsPanel({ conversation: c, members, infoPath }: {
                   onClick={() => navigate(`${conversationPath(c)}?m=${f.messageId}&seq=${f.seq}`)}
                 >
                   {f.thumbnail ? (
-                    <img className="details-thumb" src={`/api/files/${f.id}/thumbnail`} alt="" loading="lazy" />
+                    <MenuImage picture={f.image ? filePicture(f.id) : null} className="details-thumb" src={thumbnailUrl(f.id)} loading="lazy" />
                   ) : (
                     <span className="details-file-icon">
                       <FileIcon />

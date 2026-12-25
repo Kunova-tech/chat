@@ -99,7 +99,7 @@ class HiddenMessageService {
     }
 
     private Cleared clearUpTo(ConversationRepository.ConversationRow row, UUID conversationId, UUID userId, long upToSeq) {
-        conversations.markRead(conversationId, userId, upToSeq);
+        conversations.markRead(conversationId, userId, upToSeq, false);
         var cleared = conversationRows.clear(conversationId, userId, upToSeq);
         if (cleared.isEmpty()) {
             return new Cleared(row.clearedSeq());

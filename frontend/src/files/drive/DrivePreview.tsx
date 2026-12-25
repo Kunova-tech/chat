@@ -14,6 +14,8 @@ import {
 } from '../../api/drive'
 import { formatSize } from '../../api/files'
 import { useImageLoaded } from '../../lib/useImageLoaded'
+import type { MenuPicture } from '../../chat/imageMenu'
+import { MenuImage } from '../../chat/MenuImage'
 import { MOBILE, useMediaQuery } from '../../chat/useMediaQuery'
 import {
   ChevronLeftIcon,
@@ -203,7 +205,7 @@ export function DrivePreview({
             </p>
           )}
           {image ? (
-            <PreviewImage key={contentUrl} src={contentUrl} alt={item.name} placeholder={!old ? item : null} />
+            <PreviewImage key={contentUrl} src={contentUrl} download={downloadUrl} alt={item.name} placeholder={!old ? item : null} />
           ) : isVideo(item) ? (
             <video key={videoUrl} className="drive-preview-media" src={videoUrl} controls playsInline />
           ) : pdfLike && (old || item.preview !== false) ? (
@@ -296,13 +298,15 @@ export function DrivePreview({
 
 /**
  * 预览里的图片：原图没下载完之前先把列表里已经显示过的缩略图放大垫着（不黑屏），下载完换上原图。
- * placeholder 是有缩略图、知道尺寸的文件（看旧版本时没有：缩略图是现在这一版的）
+ * placeholder 是有缩略图、知道尺寸的文件（看旧版本时没有：缩略图是现在这一版的）。
+ * 鼠标右键能复制、下载，都是原图
  */
-export function PreviewImage({ src, alt, placeholder }: { src: string; alt: string; placeholder: DriveItem | null }) {
+export function PreviewImage({ src, download, alt, placeholder }: { src: string; download: string; alt: string; placeholder: DriveItem | null }) {
   const ready = useImageLoaded(src)
   const fill = !ready && !!placeholder?.thumbnail && !!placeholder.width && !!placeholder.height
-  if (!fill || !placeholder) return <img className="drive-preview-media" src={src} alt={alt} />
+  const picture: MenuPicture = { src, download }
+  if (!fill || !placeholder) return <MenuImage picture={picture} className="drive-preview-media" src={src} alt={alt} />
   // 缩略图只有 480 像素：撑到原图在这里会有的大小（不超过原图的像素），换上原图时不跳
   const size = { '--w': `${placeholder.width}px`, '--h': `${placeholder.height}px` } as CSSProperties
-  return <img className="drive-preview-media is-placeholder" src={driveThumbnailUrl(placeholder.id)} alt={alt} style={size} />
+  return <MenuImage picture={picture} className="drive-preview-media is-placeholder" src={driveThumbnailUrl(placeholder.id)} alt={alt} style={size} />
 }
