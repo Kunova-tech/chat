@@ -15,6 +15,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
@@ -124,6 +125,12 @@ class AvailabilityService implements CalendarStatus {
             }
         }
         return muted;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, Set<DayOfWeek>> workDays(Collection<UUID> userIds) {
+        return settings.workDays(userIds);
     }
 
     private static Instant later(Instant a, Instant b) {

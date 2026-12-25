@@ -616,7 +616,7 @@ paths:
       tags: [admin]
       summary: 开关部门的日报、改提醒时间
       description: >-
-        开了以后，部门里（还在部门频道里）的人每个工作日到点（at，按各人时区，默认 17:30）收到一次「该写日报了」，点开是部门频道（见 events.md「日报提醒」）。
+        开了以后，部门里（还在部门频道里）的人在自己的上班日（「工作时间」里设的，默认周一到周五）到点（at，按各人时区，默认 17:30）收到一次「该写日报了」，点开是部门频道（见 events.md「日报提醒」）。
         不带 at 是只开关、时间不变。
         换频道时开关不变；取消连接后开关跟着没了。
       requestBody:
@@ -4907,7 +4907,7 @@ components:
         teamName: { type: string }
         isDefault: { type: boolean }
         isPrivate: { type: boolean }
-        dailyReport: { type: boolean, description: 日报：工作日到点提醒部门里的人在这个频道写日报 }
+        dailyReport: { type: boolean, description: 日报：各人的上班日到点提醒部门里的人在这个频道写日报 }
         dailyReportAt: { type: string, example: "17:30", description: 几点提醒（HH:mm，按收提醒的人自己的时区），默认 17:30 }
         notInChannel: { type: integer, description: 部门里（在职的）不在这个频道里的人数，他们收不到日报提醒（不会被自动加进去） }
     DepartmentChannelOption:

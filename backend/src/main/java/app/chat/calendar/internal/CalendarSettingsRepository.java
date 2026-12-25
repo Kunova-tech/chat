@@ -2,7 +2,10 @@ package app.chat.calendar.internal;
 
 import java.time.DayOfWeek;
 import java.time.LocalTime;
+import java.util.Collection;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -32,6 +35,21 @@ class CalendarSettingsRepository {
                 minutes(rs.getInt("work_start")), minutes(rs.getInt("work_end"))))
             .optional()
             .orElse(DEFAULT);
+    }
+
+    /** 一次查很多人的上班日；没存过的人给默认的周一到周五。 */
+    Map<UUID, Set<DayOfWeek>> workDays(Collection<UUID> userIds) {
+        var result = new HashMap<UUID, Set<DayOfWeek>>();
+        if (userIds.isEmpty()) {
+            return result;
+        }
+        userIds.forEach(id -> result.put(id, DEFAULT.workDays()));
+        jdbc.sql("SELECT user_id, work_days FROM calendar_settings WHERE user_id IN (:users)")
+            .param("users", userIds)
+            .query(rs -> {
+                result.put(rs.getObject("user_id", UUID.class), days(rs.getInt("work_days")));
+            });
+        return result;
     }
 
     /** 记下浏览器报告的时区。返回 true 表示变了。 */

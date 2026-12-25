@@ -1890,7 +1890,7 @@ export const zh = {
       channelPrivate: '选人的频道',
       channelEveryone: '团队全员',
       dailyReport: '日报提醒',
-      dailyReportHint: '工作日到点提醒部门里的人在 #{{channel}} 写今天做了什么（按各人的时区）',
+      dailyReportHint: '到点提醒部门里的人在 #{{channel}} 写今天做了什么（按各人的上班日和时区）',
       dailyReportTime: '提醒时间',
       dailyReportMissing_one: '部门里有 {{count}} 人不在 #{{channel}} 里，收不到提醒',
       dailyReportMissing_other: '部门里有 {{count}} 人不在 #{{channel}} 里，收不到提醒',

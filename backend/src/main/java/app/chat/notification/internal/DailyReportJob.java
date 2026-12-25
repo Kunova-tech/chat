@@ -1,5 +1,6 @@
 package app.chat.notification.internal;
 
+import app.chat.calendar.CalendarStatus;
 import app.chat.conversation.DailyReports;
 import app.chat.identity.UserDirectory;
 import java.time.Clock;
@@ -12,6 +13,7 @@ import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,7 +22,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 日报提醒（V70）：开了日报的部门，部门里的人每个工作日（周一到周五）到点收到「该写日报了」，点开是部门频道。
+ * 日报提醒（V70）：开了日报的部门，部门里的人在自己的上班日到点收到「该写日报了」，点开是部门频道。
+ * 哪天上班看每个人「工作时间」里设的（没设过是周一到周五），那里的上下班时刻不影响提醒。
  * 几点由部门定（V71，默认 17:30），按每个人自己的时区（通知设置里的，没存过的用默认时区）。每分钟看一次，到点后一小时内
  * 还没提醒过的发一次（服务器到点时正好在重启也不会漏；过了一小时就不补了，跨不过半夜）。一天只发一次，记在 daily_report_sent；
  * 那里也记着当天按哪几个时间提醒过（V74）：部门改了提醒时间，当天按新时间再提醒一次；改回已经提醒过的时间不再提醒。
@@ -33,15 +36,17 @@ class DailyReportJob {
 
     private final DailyReports reports;
     private final UserDirectory users;
+    private final CalendarStatus calendar;
     private final NotificationRepository repository;
     private final DirectNotices notices;
     private final JdbcClient jdbc;
     private final Clock clock;
 
-    DailyReportJob(DailyReports reports, UserDirectory users, NotificationRepository repository, DirectNotices notices,
-                   JdbcClient jdbc, Clock clock) {
+    DailyReportJob(DailyReports reports, UserDirectory users, CalendarStatus calendar, NotificationRepository repository,
+                   DirectNotices notices, JdbcClient jdbc, Clock clock) {
         this.reports = reports;
         this.users = users;
+        this.calendar = calendar;
         this.repository = repository;
         this.notices = notices;
         this.jdbc = jdbc;
@@ -70,6 +75,7 @@ class DailyReportJob {
         var ids = recipients.stream().map(DailyReports.Recipient::userId).toList();
         var active = new HashSet<>(users.activeAmong(ids));
         var quiet = repository.quietHours(ids);
+        var workDays = calendar.workDays(ids);
         var sounds = repository.sounds(ids);
         var names = users.findAll(active);
         var payloads = new LinkedHashMap<UUID, Map<String, Object>>();
@@ -78,7 +84,7 @@ class DailyReportJob {
                 continue;
             }
             var settings = quiet.getOrDefault(r.userId(), QuietHours.DEFAULT);
-            var today = dueOn(now, zone(settings.timeZone()), r.at());
+            var today = dueOn(now, zone(settings.timeZone()), r.at(), workDays.get(r.userId()));
             if (today == null || !claim(r.userId(), today, r.at()) || settings.quietAt(now)) {
                 continue;
             }
@@ -92,10 +98,10 @@ class DailyReportJob {
         return payloads.size();
     }
 
-    /** 这个时区现在是不是工作日的 at 到 at 后一小时（到半夜为止）：是就返回当地的日期，不是返回 null。 */
-    static LocalDate dueOn(Instant now, ZoneId zone, LocalTime at) {
+    /** 这个时区今天是不是上班日、现在在不在 at 到 at 后一小时之间（到半夜为止）：是就返回当地的日期，不是返回 null。 */
+    static LocalDate dueOn(Instant now, ZoneId zone, LocalTime at, Set<DayOfWeek> workDays) {
         var local = now.atZone(zone);
-        if (local.getDayOfWeek() == DayOfWeek.SATURDAY || local.getDayOfWeek() == DayOfWeek.SUNDAY) {
+        if (!workDays.contains(local.getDayOfWeek())) {
             return null;
         }
         var time = local.toLocalTime();

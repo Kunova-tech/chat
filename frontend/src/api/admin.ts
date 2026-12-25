@@ -150,7 +150,7 @@ export interface DepartmentChannelLink {
   teamName: string
   isDefault: boolean
   isPrivate: boolean
-  /** 日报：工作日 17:30 提醒部门里的人在这个频道写日报 */
+  /** 日报：各人的上班日到点（dailyReportAt）提醒部门里的人在这个频道写日报 */
   dailyReport: boolean
   /** 几点提醒，"HH:mm"，按收提醒的人自己的时区 */
   dailyReportAt: string

@@ -20,7 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 /**
  * 日报（V70、V71）：部门频道上开了日报，部门里的人工作日到点（部门定，默认 17:30，按自己的时区）收到一次「该写日报了」，点开是部门频道；
- * 周末不提醒，一天只一次，关了就不提醒。没连频道开不了日报。
+ * 哪天提醒看各人「工作时间」里的上班日（没设过是周一到周五），一天只一次，关了就不提醒。没连频道开不了日报。
  */
 class DailyReportTests extends IntegrationTest {
 
@@ -125,6 +125,58 @@ class DailyReportTests extends IntegrationTest {
         // 只开关、不带时间：时间不变
         var off = admin.put("/api/admin/departments/" + department + "/daily-report", Map.of("on", false));
         assertThat(off.json().path("dailyReportAt").asString()).isEqualTo("19:42");
+    }
+
+    @Test
+    void remindersFollowEachPersonsWorkDays() throws Exception {
+        var leader = employee("Leader");
+        var weekend = employee("Weekend");
+        var usual = employee("Usual");
+        var never = employee("Never");
+        var teamId = createTeam("Shifts", leader, weekend, usual, never);
+        var channel = channel(leader, teamId, "日报", List.of(idOf(weekend), idOf(usual), idOf(never)));
+        var admin = companyAdmin();
+        var department = department(admin, "Shifts " + UUID.randomUUID().toString().substring(0, 8));
+        assertThat(admin.put("/api/admin/departments/" + department + "/channel", Map.of("channelId", channel)).status())
+            .isEqualTo(200);
+        assertThat(admin.put("/api/admin/departments/" + department + "/daily-report", Map.of("on", true)).status())
+            .isEqualTo(200);
+        assertThat(admin.post("/api/admin/departments/" + department + "/members",
+            Map.of("userIds", List.of(idOf(weekend), idOf(usual), idOf(never)))).status()).isEqualTo(200);
+        // Weekend 周三休息、周六上班，15:00 就下班（下班时刻不影响几点提醒）；Usual 没设过；Never 一天都不上班
+        workDays(weekend, List.of(1, 2, 4, 5, 6), "15:00");
+        workDays(never, List.of(), "18:00");
+        var weekendDevice = "https://fcm.googleapis.com/fcm/send/" + UUID.randomUUID();
+        subscribeAt(weekend, weekendDevice);
+        var usualDevice = "https://fcm.googleapis.com/fcm/send/" + UUID.randomUUID();
+        subscribeAt(usual, usualDevice);
+        var neverDevice = "https://fcm.googleapis.com/fcm/send/" + UUID.randomUUID();
+        subscribeAt(never, neverDevice);
+
+        // 2027-01-06 是周三：只有 Usual 收到
+        clock.set(LocalDateTime.of(2027, 1, 6, 17, 31).atZone(ZONE).toInstant());
+        job.remind();
+        pushes.await(usualDevice, 1);
+        assertThat(pushes.to(weekendDevice)).isEmpty();
+
+        // 2027-01-09 是周六：只有 Weekend 收到
+        clock.set(LocalDateTime.of(2027, 1, 9, 17, 31).atZone(ZONE).toInstant());
+        job.remind();
+        pushes.await(weekendDevice, 1);
+        assertThat(pushes.to(usualDevice)).hasSize(1);
+
+        // 2027-01-10 是周日：谁都不收
+        clock.set(LocalDateTime.of(2027, 1, 10, 17, 31).atZone(ZONE).toInstant());
+        job.remind();
+        assertThat(pushes.to(weekendDevice)).hasSize(1);
+        assertThat(pushes.to(usualDevice)).hasSize(1);
+        assertThat(pushes.to(neverDevice)).isEmpty();
+    }
+
+    private static void workDays(ApiClient client, List<Integer> days, String end) {
+        var res = client.put("/api/calendar/settings/work-hours",
+            Map.of("workDays", days, "workStart", "09:00", "workEnd", end));
+        assertThat(res.status()).as(res.body()).isEqualTo(200);
     }
 
     private static String channel(ApiClient leader, String teamId, String name, List<String> memberIds) {

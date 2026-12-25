@@ -1895,7 +1895,7 @@ export const en: Messages = {
       channelPrivate: 'Picked members',
       channelEveryone: 'Whole team',
       dailyReport: 'Daily report reminder',
-      dailyReportHint: 'On weekdays at this time, remind the department to post what they did today in #{{channel}} (in each person’s time zone)',
+      dailyReportHint: 'At this time, remind the department to post what they did today in #{{channel}} (on each person’s working days, in their time zone)',
       dailyReportTime: 'Reminder time',
       dailyReportMissing_one: '{{count}} person in the department isn’t in #{{channel}} and won’t be reminded',
       dailyReportMissing_other: '{{count}} people in the department aren’t in #{{channel}} and won’t be reminded',
