@@ -602,7 +602,8 @@ public class ChatShellPlugin extends Plugin {
             token,
             call.getString("title", ""),
             call.getString("lang", "zh"),
-            origin
+            origin,
+            Boolean.TRUE.equals(call.getBoolean("direct"))
         );
         java.util.Map<String, CallSession.PersonInfo> people = peopleFrom(call.getArray("people"));
         listenToNativeCall();

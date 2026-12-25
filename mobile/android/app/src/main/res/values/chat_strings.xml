@@ -82,6 +82,7 @@
     <string name="ncall_headset">Headset</string>
     <string name="ncall_you">You</string>
     <string name="ncall_waiting">Waiting for others to join…</string>
+    <string name="ncall_peer_reconnecting">The other person lost connection. Reconnecting…</string>
     <string name="ncall_screen_of">%1$s’s screen</string>
     <string name="ncall_no_permission">Chat has no microphone or camera permission. Open your phone Settings → Apps → Chat → Permissions and allow both.</string>
     <!-- Native camera (camera/live/NativeCameraActivity, 0.11.0+), same wording as the web camera -->

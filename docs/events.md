@@ -70,9 +70,9 @@
 | `me.updated` | 自己在某台设备上改了语言、深浅色或电话，换了或删了头像照片，或者管理员改了自己的名字、部门、电话（含改了自己所在部门的名字、在「部门」页把自己放进别的部门），删了自己的照片 | 自己的所有设备 | 无 / 无 | `{ "displayName": "…", "locale": "zh-CN", "theme": "dark", "avatarUrl": "…", "department": { "id": "…", "nameZh": "…", "nameEn": "…" }, "phone": "…" }`，没有照片时 `avatarUrl` 是 `null`，资料卡两项没填时是 `null` |
 
 | `call.ringing` | 私聊、小群里有人发起通话（频道开会不发） | 除主叫外的成员（停用的账号不发）的所有设备 | 有 / 无 | `{ "callId": "…", "kind": "voice", "callerId": "…", "quiet": false }`；`quiet`：被叫在免打扰（或专注时间里选了不推送），来电窗口照样弹、不响铃 |
-| `call.updated` | 通话开始、有人进来或离开（还没结束） | 会话所有成员 | 有 / 无 | ActiveCall（同 openapi）：`callId`、`conversationId`、`kind`、`startedBy`、`startedAt`、`participantIds`（现在在里面的人） |
+| `call.updated` | 通话开始、有人进来或离开（还没结束） | 会话所有成员 | 有 / 无 | ActiveCall（同 openapi）：`callId`、`conversationId`、`kind`、`startedBy`、`startedAt`、`participantIds`（现在在里面的人；私聊里断了线、服务器还在等他回来的也算） |
 | `call.stopRinging` | 某些人不用再响了 | 那些人的所有设备 | 有 / 无 | `{ "callId": "…", "reason": "elsewhere" }`，reason 见下 |
-| `call.ended` | 通话结束（私聊接通后一方离开就结束，小群、会议是最后一个人离开） | 会话所有成员 | 有 / 无 | `{ "callId": "…" }` |
+| `call.ended` | 通话结束（私聊接通后一方挂断就结束，断线的等 30 秒没回来才结束；小群、会议是最后一个人离开） | 会话所有成员 | 有 / 无 | `{ "callId": "…" }` |
 | `calendar.changed` | 日历事件建了、改了、取消了，或者有人回复了参加 / 不参加（提交后才发） | 事件牵涉的人：组织者、明确邀请的人、会话成员（改的时候还包括被去掉的人和换会话前的成员）；回复时频道只告诉组织者、被邀请的人和回复的人，聊天、小群告诉所有成员 | 无 / 无 | `{ "eventId": "…" }`：只说哪个事件变了，前端重新拉当前看的那段（`GET /api/calendar/events`）；取消了的事件拉回来就没有了 |
 | `activity.created` | 有一条新的动态：有人 @ 我（频道里 @所有人也算）、回复我的消息、给我的消息点了表情、邀请我参加日历事件、把我加进团队、在网盘里把文件分享给我（勾了「通知他们」，提交后才发；自己做的事不记、不推） | 那条动态的主人（所有设备） | 无 / 无 | ActivityItem（同 openapi，和 `GET /api/activity` 列表里的一项一样）。同一个人对同一条消息换了表情时，id 不变、`emoji` 和时间是新的、`read` 回到 false；同一个日历事件移出名单后重新邀请也是这样，id 不变。自己删掉了、清空了的消息，别人再点表情不记、不推 |
 | `activity.read` | 动态被读了：自己在某台设备上点了一条或「全部标为已读」，或者在聊天里读到了那条 @ / 回复所在的位置（自动已读），或者打开会话看了（那个会话里的回应算已读，`POST /api/activity/conversations/{id}/read`） | 自己的所有设备 | 无 / 无 | `{ "ids": ["…"], "unreadCount": 3 }` 或 `{ "all": true, "unreadCount": 0 }`：`unreadCount` 是服务器按现在看得到的条目算的未读数，客户端直接换上 |
@@ -93,6 +93,7 @@
   - `timeout`：响了 30 秒没接（记为未接）。
   - `cancelled`：主叫在没人接通前挂了，或者通话因为别的原因结束了而他还在响。
   - `answered`：保留，现在不发。
+- 私聊里一方断线时不推事件：通话还在，对方画面按 LiveKit 房间里看到的写「正在重连」。30 秒内回来什么都不推，回不来推 `call.ended`（ADR-0022）。
 - 结束的通话先推 `call.ended`，紧接着会话里多一条通话记录，照常发 `message.created`（见下）。
 
 Message 里的 `call` 是通话记录（格式同 openapi 的 CallInfo：`callId`、`kind`、`callerId`、`answered`、`endReason`、

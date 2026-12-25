@@ -72,6 +72,8 @@ object CallSession {
         val lang: String,
         /** 网站地址（https://chat.kunzzgroup.com），头像的站内路径拼在它后面 */
         val origin: String,
+        /** 私聊的通话 */
+        val direct: Boolean,
     )
 
     /** 网页查好的人：名字、头像地址（站内路径）、部门 */
@@ -103,6 +105,9 @@ object CallSession {
         val output: CallOutput = CallOutput.EARPIECE,
         /** 第一次连上的时间（SystemClock.elapsedRealtime），没连上过是 0 */
         val connectedAt: Long = 0,
+        /** 私聊里对方来过（不在时不写「等别人加入」）、对方断线了服务器正在等他（PeerWatch） */
+        val peerSeen: Boolean = false,
+        val peerAway: Boolean = false,
         /** 麦克风没给权限：界面上提示去设置里开 */
         val micDenied: Boolean = false,
         val camDenied: Boolean = false,
@@ -122,6 +127,7 @@ object CallSession {
     private var room: Room? = null
     private var speaker: CallSpeaker? = null
     private var appContext: Context? = null
+    private var peerWatch = PeerWatch(false)
     private var people: Map<String, PersonInfo> = emptyMap()
     private var lastIds: List<String> = emptyList()
     private val mic = CallSwitch(waits = true)
@@ -156,6 +162,7 @@ object CallSession {
             return
         }
         if (current != null) stopRoom()
+        peerWatch = PeerWatch(info.direct)
         appContext = context.applicationContext
         people = known
         lastIds = emptyList()
@@ -586,7 +593,14 @@ object CallSession {
             lastIds = ids
             listener?.onParticipants(info.callId, ids)
         }
-        _ui.value = _ui.value.copy(people = list)
+        val others = r.remoteParticipants.values
+        val away = peerWatch.away(
+            here = others.isNotEmpty(),
+            lost = others.isNotEmpty() && others.all { it.connectionQuality == io.livekit.android.room.participant.ConnectionQuality.LOST },
+            connected = _ui.value.state == State.CONNECTED,
+            now = SystemClock.elapsedRealtime(),
+        )
+        _ui.value = _ui.value.copy(people = list, peerSeen = peerWatch.seen, peerAway = away)
     }
 
     /** 他的麦克风开没开。重开过的会留下一条没声音的旧的，一直算「开着」（见 [publishMic]）：以最新的那条为准 */

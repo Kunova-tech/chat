@@ -329,6 +329,8 @@ export interface JoinInfo {
   callId: string
   conversationId: string
   kind: CallKind
+  /** 私聊的通话：对方断线时服务器等他 30 秒，画面上写「正在重连」 */
+  direct?: boolean
   livekitUrl: string
   token: string
 }

@@ -6,7 +6,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
@@ -52,8 +55,19 @@ class LiveKitRoomClient implements LiveKitRooms {
 
     @Override
     public OptionalInt participantCount(String room) {
+        var list = list(room);
+        return list.isPresent() ? OptionalInt.of(list.get().size()) : OptionalInt.empty();
+    }
+
+    @Override
+    public Optional<Map<String, String>> connected(String room) {
+        return list(room).map(LiveKitRoomClient::active);
+    }
+
+    /** 房间里的参加者（LiveKit 的 ParticipantInfo）；不知道时是空 */
+    private Optional<List<JsonNode>> list(String room) {
         if (!props.configured() || !apiUrl.startsWith("http")) {
-            return OptionalInt.empty();
+            return Optional.empty();
         }
         try {
             var request = HttpRequest.newBuilder(URI.create(apiUrl + "/twirp/livekit.RoomService/ListParticipants"))
@@ -72,29 +86,40 @@ class LiveKitRoomClient implements LiveKitRooms {
             return result;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return OptionalInt.empty();
+            return Optional.empty();
         } catch (Exception e) {
             markFailing(e.getClass().getSimpleName());
-            return OptionalInt.empty();
+            return Optional.empty();
         }
     }
 
-    /** 200 → 参加者个数；Twirp 的 not_found（房间不在了）→ 0；别的都算不知道。 */
-    static OptionalInt parse(int status, String body) {
+    /** 200 → 参加者；Twirp 的 not_found（房间不在了）→ 没有人；别的都算不知道。 */
+    static Optional<List<JsonNode>> parse(int status, String body) {
         try {
             JsonNode json = JSON.readTree(body == null || body.isBlank() ? "{}" : body);
             if (status == 200) {
                 JsonNode list = json.path("participants");
-                return list.isMissingNode() || list.isNull() ? OptionalInt.of(0)
-                    : list.isArray() ? OptionalInt.of(list.size()) : OptionalInt.empty();
+                return list.isMissingNode() || list.isNull() ? Optional.of(List.of())
+                    : list.isArray() ? Optional.of(list.valueStream().toList()) : Optional.empty();
             }
             if (status == 404 && "not_found".equals(json.path("code").asString(""))) {
-                return OptionalInt.of(0);
+                return Optional.of(List.of());
             }
         } catch (RuntimeException e) {
             // 看不懂的回答：当作不知道
         }
-        return OptionalInt.empty();
+        return Optional.empty();
+    }
+
+    /** 已经连好的人（state 是 ACTIVE）：identity → sid */
+    static Map<String, String> active(List<JsonNode> participants) {
+        var result = new HashMap<String, String>();
+        for (var p : participants) {
+            if ("ACTIVE".equals(p.path("state").asString("")) && p.path("identity").isString()) {
+                result.put(p.path("identity").asString(), p.path("sid").asString(""));
+            }
+        }
+        return result;
     }
 
     private void markFailing(String why) {

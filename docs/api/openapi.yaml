@@ -5848,11 +5848,12 @@ components:
 
     JoinInfo:
       type: object
-      required: [callId, conversationId, kind, livekitUrl, token]
+      required: [callId, conversationId, kind, direct, livekitUrl, token]
       properties:
         callId: { type: string, format: uuid, description: 也是 LiveKit 的房间名 }
         conversationId: { type: string, format: uuid }
         kind: { type: string, enum: [voice, video, meeting] }
+        direct: { type: boolean, description: 私聊的通话：一方断线时服务器等他 30 秒，画面上写「对方网络断了，正在重连…」 }
         livekitUrl: { type: string, description: 浏览器连 LiveKit 的地址（ws:// 或 wss://） }
         token: { type: string, description: LiveKit 入场券（JWT），10 分钟内有效，只能进这个房间 }
 
@@ -5867,7 +5868,7 @@ components:
         startedAt: { type: string, format: date-time }
         participantIds:
           type: array
-          description: 现在在通话里的人（主叫发起后就算在里面）
+          description: 现在在通话里的人（主叫发起后就算在里面；私聊里断了线、服务器还在等他回来的也算）
           items: { type: string, format: uuid }
 
     RingingCall:

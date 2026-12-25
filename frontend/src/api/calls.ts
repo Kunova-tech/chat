@@ -16,6 +16,13 @@ export const declineCall = (callId: string) => post<void>(`/api/calls/${callId}/
 
 export const leaveCall = (callId: string) => post<void>(`/api/calls/${callId}/leave`)
 
+/**
+ * 关掉、刷新网页时告诉服务器我走了：页面没了请求也会发完（keepalive）。
+ * 不说的话，私聊里服务器当成断线，对方要对着「正在重连」等 30 秒
+ */
+export const leaveCallOnUnload = (callId: string) =>
+  void api<void>(`/api/calls/${callId}/leave`, { method: 'POST', keepalive: true }).catch(() => undefined)
+
 /** 正在打给我的电话，新的在前（页面刚打开、断线重连后补上漏了的 call.ringing） */
 export const ringingCalls = () => api<RingingCall[]>('/api/calls/ringing')
 

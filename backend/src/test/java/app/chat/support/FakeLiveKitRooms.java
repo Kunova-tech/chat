@@ -2,6 +2,7 @@ package app.chat.support;
 
 import app.chat.call.internal.LiveKitRooms;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -13,6 +14,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class FakeLiveKitRooms implements LiveKitRooms {
 
     private final Map<String, Integer> counts = new ConcurrentHashMap<>();
+    private final Map<String, Map<String, String>> connected = new ConcurrentHashMap<>();
     private final AtomicInteger asked = new AtomicInteger();
     private volatile boolean unreachable;
 
@@ -24,6 +26,17 @@ public class FakeLiveKitRooms implements LiveKitRooms {
         }
         var count = counts.get(room);
         return count == null ? OptionalInt.empty() : OptionalInt.of(count);
+    }
+
+    @Override
+    public Optional<Map<String, String>> connected(String room) {
+        asked.incrementAndGet();
+        return unreachable ? Optional.empty() : Optional.ofNullable(connected.get(room));
+    }
+
+    /** 房间里现在连着谁：用户 id → sid */
+    public void setConnected(String room, Map<String, String> people) {
+        connected.put(room, people);
     }
 
     public void set(String room, int participants) {
@@ -40,6 +53,7 @@ public class FakeLiveKitRooms implements LiveKitRooms {
 
     public void reset() {
         counts.clear();
+        connected.clear();
         unreachable = false;
         asked.set(0);
     }
