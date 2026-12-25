@@ -111,6 +111,8 @@ cd mobile; npm run android:test                                  # 安卓外壳�
   可以用 CDP 在页面里执行代码。Electron 的 Cookie 和浏览器分开，要在窗口里重新登录。开发版数据在 `%APPDATA%\chat-desktop-dev`，
   和安装版分开（共用时安装版开着，开发版拿不到单实例锁会直接退出）。桌面版的通知来自 WebSocket 的
   `notification` 事件（服务器按推送规则算好），不是浏览器推送。改了 `preload.ts` 要同步改 `frontend/src/desktop/bridge.ts`。
+- 浏览器里有的接口，桌面版里不一定管用，假外壳测不出来，出安装包前在真的 Electron 里试一次。例子：`clipboardchange`（「刚截的图，要发吗？」靠它）
+  在 Electron 45.6 里接口在，但外壳没碰过剪贴板就一次都不来，所以启动时先碰一次（`desktop/src/main.ts` 的 `wakeClipboardNotices`，别删）。
 - 用 Python 改文件时，Windows 上 `open(p, 'w')` 会把换行写成 CRLF；有的文件本来就是 CRLF，按 `\n` 找不到原文。
   用 `newline=''` 读写，或者直接用 Edit 工具。
 - 开发库 2026-12-04 按用户要求清空过，种子账号陈晨、王芳已经不存在。用户没要求时不要跑 `deploy/dev/seed-accounts.mjs`
