@@ -7,6 +7,8 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.List;
+import java.util.Map;
 import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -20,15 +22,23 @@ class LiveKitRoomClientTests {
     @Test
     void parsesAnswers() {
         assertThat(LiveKitRoomClient.parse(200, "{\"participants\":[{\"identity\":\"a\"},{\"identity\":\"b\"}]}"))
-            .isEqualTo(OptionalInt.of(2));
+            .hasValueSatisfying(list -> assertThat(list).hasSize(2));
         // 房间不在了：LiveKit 1.9 回 200 和空列表；空列表时也可能整个字段都省掉
-        assertThat(LiveKitRoomClient.parse(200, "{\"participants\":[]}")).isEqualTo(OptionalInt.of(0));
-        assertThat(LiveKitRoomClient.parse(200, "{}")).isEqualTo(OptionalInt.of(0));
-        assertThat(LiveKitRoomClient.parse(404, "{\"code\":\"not_found\",\"msg\":\"room not found\"}"))
-            .isEqualTo(OptionalInt.of(0));
+        assertThat(LiveKitRoomClient.parse(200, "{\"participants\":[]}")).contains(List.of());
+        assertThat(LiveKitRoomClient.parse(200, "{}")).contains(List.of());
+        assertThat(LiveKitRoomClient.parse(404, "{\"code\":\"not_found\",\"msg\":\"room not found\"}")).contains(List.of());
         assertThat(LiveKitRoomClient.parse(401, "{\"code\":\"unauthenticated\"}")).isEmpty();
         assertThat(LiveKitRoomClient.parse(500, "oops")).isEmpty();
         assertThat(LiveKitRoomClient.parse(200, "not json")).isEmpty();
+    }
+
+    /** 正在连、还没连好的（JOINING）不算在里面 */
+    @Test
+    void onlyActivePeopleAreConnected() {
+        var list = LiveKitRoomClient.parse(200, """
+            {"participants":[{"identity":"a","sid":"PA_1","state":"ACTIVE"},{"identity":"b","sid":"PA_2","state":"JOINING"}]}
+            """).orElseThrow();
+        assertThat(LiveKitRoomClient.active(list)).isEqualTo(Map.of("a", "PA_1"));
     }
 
     @Test

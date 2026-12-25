@@ -27,6 +27,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -55,6 +56,8 @@ public class CallService {
     static final Duration RING_TIMEOUT = Duration.ofSeconds(30);
     /** 开始多久还没有任何人真正连上 LiveKit 就结束 */
     static final Duration NOBODY_JOINED_TIMEOUT = Duration.ofSeconds(60);
+    /** 私聊里一方断了线，等他这么久；回不来才结束 */
+    static final Duration DROP_GRACE = Duration.ofSeconds(30);
     static final Duration TOKEN_TTL = Duration.ofMinutes(10);
     static final int MAX_PARTICIPANTS = 20;
     /** 有人连上过房间的通话，过了这么久才开始问 LiveKit 房间还有没有人（漏了 webhook 的通话） */
@@ -212,8 +215,8 @@ public class CallService {
             }
             calls.setRoomJoined(callId, at);
             if ("joined".equals(me.state())) {
-                // 被顶掉的旧连接迟到的 joined 不算
-                if (sid != null && !sid.equals(me.replacedSid()) && !sid.equals(me.sid())) {
+                // 被顶掉的、断开了的旧连接迟到的 joined 不算；新连接连上了，断线的人就算回来了
+                if (sid == null || (!sid.equals(me.replacedSid()) && !sid.equals(me.sid()))) {
                     calls.setSid(callId, userId, sid);
                 }
                 return null;
@@ -241,6 +244,10 @@ public class CallService {
     /**
      * 有人从 LiveKit 断开。只有现在这个连接断开才算离开：被新设备顶掉的旧连接（replaced_sid）、
      * 不是现在 sid 的旧连接，它们的 left 都不算。
+     *
+     * <p>私聊里不马上算离开：可能只是网络闪断，LiveKit 重连时先踢旧连接、再放新的进来，两个消息隔几十毫秒。
+     * 先记下断线的时间，{@link #DROP_GRACE} 内回来就当没事，回不来由 sweep 结束。自己点挂断走 {@link #leave}，马上结束。
+     * 不看 LiveKit 给的断开原因：客户端整条重连前也会说自己「主动离开」，分不出来。
      */
     void participantLeft(UUID callId, UUID userId, String sid, Instant at) {
         run(ended -> {
@@ -252,11 +259,23 @@ public class CallService {
             if (me == null || !"joined".equals(me.state())) {
                 return null;
             }
-            if (sid != null && (sid.equals(me.replacedSid()) || (me.sid() != null && !sid.equals(me.sid())))) {
+            boolean direct = direct(call);
+            if (sid != null && me.sid() != null && !sid.equals(me.sid())) {
+                return null;
+            }
+            // 换设备（又拿了入场券）、新设备还没连上：不算离开。私聊里照样开始等，新设备一直没连上时通话才会结束
+            if (sid != null && sid.equals(me.replacedSid()) && !direct) {
                 return null;
             }
             // webhook 的时间只到秒；比这次进来还早的 left 是上一次的，不算
             if (me.joinedAt() != null && at.isBefore(me.joinedAt().truncatedTo(ChronoUnit.SECONDS))) {
+                return null;
+            }
+            if (direct) {
+                // 从现在开始等，不从事件里的时间：后端重启过的话消息可能来得很晚。重复的 left 不重新算
+                if (me.droppedAt() == null) {
+                    calls.markDropped(callId, userId, now(), sid);
+                }
                 return null;
             }
             if (calls.markLeft(callId, userId, at.isBefore(me.joinedAt()) ? me.joinedAt() : at, sid)) {
@@ -266,11 +285,14 @@ public class CallService {
         });
     }
 
-    /** LiveKit 说房间关了（最后一个人走了一会儿以后）：还没结束的通话就此结束。 */
+    /**
+     * LiveKit 说房间关了（最后一个人走了一会儿以后）：还没结束的通话就此结束。
+     * 私聊两边都断了线、还在等的不算：他们回来时房间会重新开，等够时间由 sweep 结束。
+     */
     void roomFinished(UUID callId) {
         run(ended -> {
             var call = calls.lock(callId).orElse(null);
-            if (call != null && !call.ended()) {
+            if (call != null && !call.ended() && !waitingForSomeone(callId)) {
                 end(call, emptyRoomReason(call), "cancelled", ended);
             }
             return null;
@@ -280,7 +302,7 @@ public class CallService {
     // ---- 后台清理 ----
 
     /**
-     * 每 5 秒：响铃超过 30 秒的人记为未接、停止响铃；开始 60 秒还没有任何人真正连上 LiveKit 的通话结束；
+     * 每 5 秒：响铃超过 30 秒的人记为未接、停止响铃；私聊里断线超过 30 秒没回来的，通话结束；开始 60 秒还没有任何人真正连上 LiveKit 的通话结束；
      * 有人连上过、已经 2 分钟以上的通话每分钟问一次 LiveKit，房间不在了或空了就结束（漏了 webhook，比如部署时后端在重启）。
      * 每个通话一个事务，一个出错不影响别的。
      */
@@ -292,6 +314,9 @@ public class CallService {
                 timeOutRinging(id, ended);
                 return null;
             }));
+        }
+        for (var id : calls.droppedBefore(now.minus(DROP_GRACE))) {
+            safely(id, () -> giveUpWaiting(id));
         }
         for (var id : calls.nobodyJoinedSince(now.minus(NOBODY_JOINED_TIMEOUT))) {
             safely(id, () -> run(ended -> {
@@ -323,7 +348,7 @@ public class CallService {
         }
         run(ended -> {
             var call = calls.lock(callId).orElse(null);
-            if (call == null || call.ended()) {
+            if (call == null || call.ended() || waitingForSomeone(callId)) {
                 return null;
             }
             boolean justJoined = calls.participants(callId).stream().anyMatch(p -> "joined".equals(p.state())
@@ -333,6 +358,39 @@ public class CallService {
             }
             return null;
         });
+    }
+
+    /**
+     * 断线的人等够时间了：没回来就算他离开，通话按规则结束。结束前先问一次 LiveKit：后端重启时会漏掉他回来的
+     * webhook，人其实已经在里面了就接着通话。问不到时照样结束，不留另一个人对着空房间。
+     */
+    private void giveUpWaiting(UUID callId) {
+        var cutoff = now().minus(DROP_GRACE);
+        var connected = rooms.connected(callId.toString()).orElse(Map.of());
+        run(ended -> {
+            var call = calls.lock(callId).orElse(null);
+            if (call == null || call.ended()) {
+                return null;
+            }
+            for (var p : calls.participants(callId)) {
+                // 问 LiveKit 的时候他回来了、又断了：时间是新的，接着等
+                if (!p.waitedFor() || p.droppedAt().isAfter(cutoff)) {
+                    continue;
+                }
+                var sid = connected.get(p.userId().toString());
+                if (sid != null) {
+                    calls.setSid(callId, p.userId(), sid.isBlank() ? null : sid);
+                } else if (calls.markLeft(callId, p.userId(), p.droppedAt(), null)) {
+                    afterLeft(call, p.userId(), ended);
+                    return null;
+                }
+            }
+            return null;
+        });
+    }
+
+    private boolean waitingForSomeone(UUID callId) {
+        return calls.participants(callId).stream().anyMatch(ParticipantRow::waitedFor);
     }
 
     private void timeOutRinging(UUID callId, List<CallRecord> ended) {
@@ -412,6 +470,10 @@ public class CallService {
         } else {
             // 已经在里面又来要入场券：多半是换了设备，现在的连接马上会被新设备顶掉，它的 left 不算离开
             calls.markReplacing(callId, userId);
+            // 断线的人自己来要新入场券：马上就要连了，重新等一轮
+            if (me.droppedAt() != null) {
+                calls.markDropped(callId, userId, now(), null);
+            }
         }
         return joinInfo(call, userId);
     }
@@ -429,7 +491,7 @@ public class CallService {
     }
 
     /**
-     * 有人离开以后：主叫在没人接之前走了 → 取消；私聊接通后任何一方走了 → 结束（不留另一个人对着空房间）；
+     * 有人离开以后：主叫在没人接之前走了 → 取消；私聊接通后任何一方走了 → 结束（不留另一个人对着空房间；断线的先等过了才到这里）；
      * 房间里没人了 → 结束；否则告诉大家谁还在。换设备时旧连接的 left 到不了这里（见 participantLeft）。
      */
     private void afterLeft(CallRow call, UUID userId, List<CallRecord> ended) {
@@ -438,8 +500,7 @@ public class CallService {
             end(call, "cancelled", "cancelled", ended);
             return;
         }
-        if (!call.meeting() && call.answeredAt() != null
-            && "dm".equals(access.typeOf(call.conversationId()).orElse(""))) {
+        if (call.answeredAt() != null && direct(call)) {
             end(call, "completed", "cancelled", ended);
             return;
         }
@@ -524,11 +585,16 @@ public class CallService {
 
     private JoinInfo joinInfo(CallRow call, UUID userId) {
         var name = users.find(userId).map(UserSummary::displayName).orElse("");
-        return new JoinInfo(call.id(), call.conversationId(), call.kind(), livekit.url(),
+        return new JoinInfo(call.id(), call.conversationId(), call.kind(), direct(call), livekit.url(),
             tokens.joinToken(call.id().toString(), userId, name, TOKEN_TTL));
     }
 
     // ---- 小工具 ----
+
+    /** 私聊的通话（只有两个人） */
+    private boolean direct(CallRow call) {
+        return "dm".equals(access.typeOf(call.conversationId()).orElse(""));
+    }
 
     /** 服务器还没配 LiveKit：在改任何状态之前就回 503，不要走到签入场券那一步才 500 */
     private void requireConfigured() {

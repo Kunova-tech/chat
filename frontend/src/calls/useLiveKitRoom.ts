@@ -1,6 +1,7 @@
 // 连 LiveKit 房间。整个前端只有这个文件 import livekit-client（测试里 mock 掉它）
 import { useEffect, useRef, useState } from 'react'
 import {
+  ConnectionQuality,
   DisconnectReason,
   Room,
   RoomEvent,
@@ -37,6 +38,8 @@ export interface CallParticipant {
   isLocal: boolean
   /** 麦克风开着（名字旁边的小麦克风图标）；不知道时是 undefined */
   micOn?: boolean
+  /** LiveKit 说他的网络断了（人还没被移出房间） */
+  lost?: boolean
 }
 
 /** 电脑上可以换的声音设备：麦克风、声音从哪里出来 */
@@ -171,6 +174,7 @@ const CHANGES = [
   RoomEvent.LocalTrackPublished,
   RoomEvent.LocalTrackUnpublished,
   RoomEvent.ActiveSpeakersChanged,
+  RoomEvent.ConnectionQualityChanged,
 ] as const
 
 function toParticipant(p: Participant, isLocal: boolean): CallParticipant {
@@ -183,6 +187,7 @@ function toParticipant(p: Participant, isLocal: boolean): CallParticipant {
     userId: p.identity,
     name: p.name || p.identity,
     speaking: p.isSpeaking,
+    lost: p.connectionQuality === ConnectionQuality.Lost,
     isLocal,
     videoTrack: camera?.track && !camera.isMuted ? camera.track : undefined,
     screenTrack: screen?.track && !screen.isMuted ? screen.track : undefined,

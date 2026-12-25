@@ -182,6 +182,8 @@ export interface ChatNativeBridge {
     callId: string
     conversationId: string
     kind: 'voice' | 'video'
+    /** 私聊的通话：对方断线时写「正在重连」（旧外壳不认，写「等别人加入」） */
+    direct: boolean
     url: string
     token: string
     title: string

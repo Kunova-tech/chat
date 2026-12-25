@@ -372,6 +372,7 @@ export const zh = {
     outputN: '输出 {{n}}',
     you: '你',
     waiting: '等别人加入…',
+    peerReconnecting: '对方网络断了，正在重连…',
     screenOf: '{{name}} 的屏幕',
     insecure: '这个地址不能用麦克风，请用 https 或 localhost',
     denied: {

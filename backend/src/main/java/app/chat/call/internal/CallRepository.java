@@ -27,9 +27,14 @@ class CallRepository {
         }
     }
 
-    /** sid：现在（或最后离开的）LiveKit 连接；replacedSid：换设备时被顶掉的旧连接（V24）。 */
+    /** sid：现在（或最后离开的）LiveKit 连接；replacedSid：换设备时被顶掉的旧连接（V24）；
+     * droppedAt：断了线、正在等他回来（V76，这时 state 还是 joined）。 */
     record ParticipantRow(UUID userId, String state, Instant joinedAt, Instant leftAt, int totalSeconds, String sid,
-                          String replacedSid) {
+                          String replacedSid, Instant droppedAt) {
+
+        boolean waitedFor() {
+            return "joined".equals(state) && droppedAt != null;
+        }
     }
 
     private static final String SELECT_CALL = """
@@ -81,13 +86,14 @@ class CallRepository {
 
     List<ParticipantRow> participants(UUID callId) {
         return jdbc.sql("""
-                SELECT user_id, state, joined_at, left_at, total_seconds, livekit_sid, replaced_sid FROM call_participants
+                SELECT user_id, state, joined_at, left_at, total_seconds, livekit_sid, replaced_sid, dropped_at
+                FROM call_participants
                 WHERE call_id = :id ORDER BY joined_at NULLS LAST, user_id
                 """)
             .param("id", callId)
             .query((rs, n) -> new ParticipantRow(rs.getObject("user_id", UUID.class), rs.getString("state"),
                 instant(rs, "joined_at"), instant(rs, "left_at"), rs.getInt("total_seconds"),
-                rs.getString("livekit_sid"), rs.getString("replaced_sid")))
+                rs.getString("livekit_sid"), rs.getString("replaced_sid"), instant(rs, "dropped_at")))
             .list();
     }
 
@@ -105,15 +111,36 @@ class CallRepository {
                 INSERT INTO call_participants (call_id, user_id, state, joined_at, livekit_sid)
                 VALUES (:id, :user, 'joined', :at, :sid)
                 ON CONFLICT (call_id, user_id) DO UPDATE
-                SET state = 'joined', joined_at = :at, livekit_sid = :sid, replaced_sid = NULL
+                SET state = 'joined', joined_at = :at, livekit_sid = :sid, replaced_sid = NULL, dropped_at = NULL
                 """)
             .param("id", callId).param("user", userId).param("at", ts(at)).param("sid", sid).update();
     }
 
-    /** 已经在里面的人连上了一个新连接（换设备、重连）：记下现在的 sid。 */
+    /** 已经在里面的人连上了一个新连接（换设备、重连）：记下现在的 sid，不用再等他了。 */
     void setSid(UUID callId, UUID userId, String sid) {
-        jdbc.sql("UPDATE call_participants SET livekit_sid = :sid WHERE call_id = :id AND user_id = :user")
+        jdbc.sql("""
+                UPDATE call_participants SET livekit_sid = coalesce(:sid, livekit_sid), dropped_at = NULL
+                WHERE call_id = :id AND user_id = :user
+                """)
             .param("id", callId).param("user", userId).param("sid", sid).update();
+    }
+
+    /** 断线了，先等他回来：还算在里面，记下从什么时候开始等。sid 是断开的那个连接，它迟到的 joined 不算回来。 */
+    void markDropped(UUID callId, UUID userId, Instant at, String sid) {
+        jdbc.sql("""
+                UPDATE call_participants SET dropped_at = :at, livekit_sid = coalesce(:sid, livekit_sid)
+                WHERE call_id = :id AND user_id = :user AND state = 'joined'
+                """)
+            .param("id", callId).param("user", userId).param("at", ts(at)).param("sid", sid).update();
+    }
+
+    /** 有人断线、从 cutoff 之前就开始等、还没结束的通话。 */
+    List<UUID> droppedBefore(Instant cutoff) {
+        return jdbc.sql("""
+                SELECT DISTINCT c.id FROM calls c JOIN call_participants p ON p.call_id = c.id
+                WHERE c.ended_at IS NULL AND p.state = 'joined' AND p.dropped_at <= :cutoff
+                """)
+            .param("cutoff", ts(cutoff)).query(UUID.class).list();
     }
 
     /** 已经在里面的人又从接口加入（比如换了设备）：现在的连接马上会被新连接顶掉，它的 left 不算离开。 */
@@ -132,7 +159,7 @@ class CallRepository {
     boolean markLeft(UUID callId, UUID userId, Instant at, String sid) {
         return jdbc.sql("""
                 UPDATE call_participants
-                SET state = 'left', left_at = :at, livekit_sid = coalesce(:sid, livekit_sid),
+                SET state = 'left', left_at = :at, dropped_at = NULL, livekit_sid = coalesce(:sid, livekit_sid),
                     total_seconds = total_seconds + greatest(0, floor(extract(epoch FROM (CAST(:at AS timestamptz) - joined_at))))::int
                 WHERE call_id = :id AND user_id = :user AND state = 'joined'
                 """)

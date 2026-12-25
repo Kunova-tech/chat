@@ -435,9 +435,9 @@ class CallFlowTests extends IntegrationTest {
         assertThat(records(callId)).isEqualTo(1);
     }
 
-    /** LiveKit 说被叫断开了（不是换设备）：私聊同样结束 */
+    /** LiveKit 说被叫断开了：先等 30 秒，没回来才结束 */
     @Test
-    void answeredDmEndsWhenLiveKitSaysOneLeft() throws Exception {
+    void droppedDmEndsOnlyAfterWaiting() throws Exception {
         var a = person("Caller");
         var b = person("Callee");
         var dm = chat(a, b);
@@ -448,12 +448,148 @@ class CallFlowTests extends IntegrationTest {
 
         clock.advance(Duration.ofMinutes(2));
         assertThat(webhook("participant_left", callId, b.id(), clock.instant())).isEqualTo(200);
+        clock.advance(Duration.ofSeconds(29));
+        // 重复送来的 left 不会重新计时；同一个连接迟到的 joined 不算回来
+        assertThat(webhook("participant_left", callId, b.id(), clock.instant())).isEqualTo(200);
+        assertThat(webhook("participant_joined", callId, b.id(), clock.instant())).isEqualTo(200);
+        calls.sweep();
+        assertThat(active(a, dm).json().path("participantIds").toString()).contains(a.id()).contains(b.id());
+        assertThat(records(callId)).isZero();
 
+        // 等多久记在数据库里，后端重启过也照样到点结束；问不到 LiveKit 也结束
+        clock.advance(Duration.ofSeconds(1));
+        calls.sweep();
         assertThat(active(a, dm).status()).isEqualTo(204);
         assertThat(record(a, dm).path("endReason").asString()).isEqualTo("completed");
         assertThat(webhook("participant_left", callId, a.id(), clock.instant())).isEqualTo(200);
         assertThat(webhook("room_finished", callId, null, clock.instant())).isEqualTo(200);
         assertThat(records(callId)).isEqualTo(1);
+    }
+
+    /** 网络闪断：LiveKit 先踢旧连接，再放同一个人的新连接进来，通话继续，断几次都一样 */
+    @Test
+    void droppedDmContinuesWhenHeComesBack() throws Exception {
+        var a = person("Caller");
+        var b = person("Callee");
+        var dm = chat(a, b);
+        var callId = answeredDm(a, b, dm);
+        for (int i = 1; i <= 3; i++) {
+            clock.advance(Duration.ofSeconds(20));
+            var at = clock.instant();
+            var old = i == 1 ? "PA_" + b.id() : "PA_new" + (i - 1);
+            assertThat(webhook("participant_left", callId, b.id(), at, "secret", old)).isEqualTo(200);
+            assertThat(webhook("participant_joined", callId, b.id(), at, "secret", "PA_new" + i)).isEqualTo(200);
+        }
+        clock.advance(Duration.ofMinutes(5));
+        calls.sweep();
+        assertThat(active(a, dm).json().path("callId").asString()).isEqualTo(callId);
+
+        assertThat(act(a, callId, "leave").status()).isEqualTo(204);
+        assertThat(record(a, dm).path("durationSeconds").asInt()).isEqualTo(360);
+        assertThat(records(callId)).isEqualTo(1);
+    }
+
+    /** 正在等断线的人时，另一方挂断：马上结束，不用等满 */
+    @Test
+    void otherSideHangsUpWhileWaiting() throws Exception {
+        var a = person("Caller");
+        var b = person("Callee");
+        var dm = chat(a, b);
+        var callId = answeredDm(a, b, dm);
+        assertThat(webhook("participant_left", callId, b.id(), clock.instant())).isEqualTo(200);
+        clock.advance(Duration.ofSeconds(10));
+        assertThat(act(a, callId, "leave").status()).isEqualTo(204);
+        assertThat(active(b, dm).status()).isEqualTo(204);
+        clock.advance(Duration.ofSeconds(30));
+        calls.sweep();
+        assertThat(records(callId)).isEqualTo(1);
+    }
+
+    /** 自己点挂断：LiveKit 的 left 先到也好，leave 一到就结束 */
+    @Test
+    void hangUpEndsAtOnceEvenIfTheWebhookCameFirst() throws Exception {
+        var a = person("Caller");
+        var b = person("Callee");
+        var dm = chat(a, b);
+        var callId = answeredDm(a, b, dm);
+        assertThat(webhook("participant_left", callId, b.id(), clock.instant())).isEqualTo(200);
+        assertThat(act(b, callId, "leave").status()).isEqualTo(204);
+        assertThat(active(a, dm).status()).isEqualTo(204);
+        assertThat(records(callId)).isEqualTo(1);
+    }
+
+    /** 两边都断了：LiveKit 过 20 秒就关房间，这时还在等，不结束；都没回来才结束 */
+    @Test
+    void bothDroppedStillWaitsAfterTheRoomCloses() throws Exception {
+        var a = person("Caller");
+        var b = person("Callee");
+        var dm = chat(a, b);
+        var callId = answeredDm(a, b, dm);
+        assertThat(webhook("participant_left", callId, a.id(), clock.instant())).isEqualTo(200);
+        assertThat(webhook("participant_left", callId, b.id(), clock.instant())).isEqualTo(200);
+        clock.advance(Duration.ofSeconds(20));
+        assertThat(webhook("room_finished", callId, null, clock.instant())).isEqualTo(200);
+        assertThat(active(a, dm).status()).isEqualTo(200);
+        clock.advance(Duration.ofSeconds(10));
+        calls.sweep();
+        assertThat(active(a, dm).status()).isEqualTo(204);
+        assertThat(records(callId)).isEqualTo(1);
+    }
+
+    /** 他回来时后端正好在重启、漏了 joined：结束前问 LiveKit，人在里面就接着通话 */
+    @Test
+    void missedComebackIsFoundByAskingLiveKit() throws Exception {
+        var a = person("Caller");
+        var b = person("Callee");
+        var dm = chat(a, b);
+        var callId = answeredDm(a, b, dm);
+        assertThat(webhook("participant_left", callId, b.id(), clock.instant())).isEqualTo(200);
+        liveKitRooms.setConnected(callId, Map.of(a.id(), "PA_" + a.id(), b.id(), "PA_back"));
+        clock.advance(Duration.ofSeconds(40));
+        calls.sweep();
+        assertThat(active(a, dm).status()).isEqualTo(200);
+
+        // 新连接再断，照样等、照样结束
+        liveKitRooms.setConnected(callId, Map.of(a.id(), "PA_" + a.id()));
+        assertThat(webhook("participant_left", callId, b.id(), clock.instant(), "secret", "PA_back")).isEqualTo(200);
+        clock.advance(Duration.ofSeconds(30));
+        calls.sweep();
+        assertThat(active(a, dm).status()).isEqualTo(204);
+    }
+
+    /** 断线太久、入场券过期了要重新拿：拿到后再等一轮，连上了就继续 */
+    @Test
+    void newTicketRestartsTheWait() throws Exception {
+        var a = person("Caller");
+        var b = person("Callee");
+        var dm = chat(a, b);
+        var callId = answeredDm(a, b, dm);
+        assertThat(webhook("participant_left", callId, b.id(), clock.instant())).isEqualTo(200);
+        clock.advance(Duration.ofSeconds(28));
+        var again = act(b, callId, "join");
+        assertThat(again.json().path("direct").asBoolean()).isTrue();
+        clock.advance(Duration.ofSeconds(5));
+        calls.sweep();
+        assertThat(active(a, dm).status()).isEqualTo(200);
+        assertThat(webhook("participant_joined", callId, b.id(), clock.instant(), "secret", "PA_b2")).isEqualTo(200);
+        clock.advance(Duration.ofMinutes(1));
+        calls.sweep();
+        assertThat(active(a, dm).status()).isEqualTo(200);
+    }
+
+    /** 小群里断线照旧马上算离开，别人继续 */
+    @Test
+    void droppedInGroupLeavesAtOnce() throws Exception {
+        var a = person("Caller");
+        var b = person("Bee");
+        var c = person("Cee");
+        var group = chat(a, b, c);
+        var callId = startCall(a, group);
+        var joined = act(b, callId, "join");
+        assertThat(joined.json().path("direct").asBoolean()).isFalse();
+        assertThat(webhook("participant_joined", callId, b.id(), clock.instant())).isEqualTo(200);
+        assertThat(webhook("participant_left", callId, b.id(), clock.instant())).isEqualTo(200);
+        assertThat(active(a, group).json().path("participantIds").toString()).contains(a.id()).doesNotContain(b.id());
     }
 
     /** 小群接通后有人走了，别人照常继续 */
@@ -630,7 +766,9 @@ class CallFlowTests extends IntegrationTest {
         assertThat(webhook("participant_joined", "not-a-call", a.id(), t0)).isEqualTo(200);
         assertThat(webhook("participant_left", callId, a.id(), clock.instant(), "wrong-secret")).isEqualTo(401);
 
-        // 私聊接通后 B 断开就结束了；B 迟到的 joined 没让他回到通话里
+        // B 断开后等了 30 秒；他迟到的 joined 没让他回到通话里，通话结束
+        clock.advance(Duration.ofSeconds(30));
+        calls.sweep();
         assertThat(active(a, dm).status()).isEqualTo(204);
         int bSeconds = jdbc.sql("SELECT total_seconds FROM call_participants WHERE call_id = :c AND user_id = :u")
             .param("c", UUID.fromString(callId)).param("u", UUID.fromString(b.id())).query(Integer.class).single();
@@ -645,7 +783,7 @@ class CallFlowTests extends IntegrationTest {
         var call = record(a, dm);
         assertThat(callId(call)).isEqualTo(callId);
         assertThat(call.path("answered").asBoolean()).isTrue();
-        assertThat(call.path("durationSeconds").asInt()).isEqualTo(300);
+        assertThat(call.path("durationSeconds").asInt()).isEqualTo(330);
         assertThat(call.path("participantCount").asInt()).isEqualTo(2);
         assertThat(records(callId)).isEqualTo(1);
     }
@@ -697,7 +835,7 @@ class CallFlowTests extends IntegrationTest {
 
         // A 挂了：私聊结束
         clock.advance(Duration.ofMinutes(1));
-        assertThat(webhook("participant_left", callId, a.id(), clock.instant(), "secret", "PA_a")).isEqualTo(200);
+        assertThat(act(a, callId, "leave").status()).isEqualTo(204);
         assertThat(active(b, dm).status()).isEqualTo(204);
         var call = record(a, dm);
         assertThat(callId(call)).isEqualTo(callId);

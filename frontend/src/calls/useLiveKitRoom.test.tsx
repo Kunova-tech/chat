@@ -79,6 +79,7 @@ const lk = vi.hoisted(() => {
 })
 
 vi.mock('livekit-client', () => ({
+  ConnectionQuality: { Lost: 'lost' },
   Room: lk.FakeRoom,
   RoomEvent: new Proxy({}, { get: (_, name) => String(name) }),
   Track: { Source: { Camera: 'camera', ScreenShare: 'screen_share', Microphone: 'microphone' }, Kind: { Audio: 'audio' } },

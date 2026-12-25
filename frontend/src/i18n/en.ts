@@ -375,6 +375,7 @@ export const en: Messages = {
     outputN: 'Output {{n}}',
     you: 'You',
     waiting: 'Waiting for others to join…',
+    peerReconnecting: 'The other person lost connection. Reconnecting…',
     screenOf: "{{name}}'s screen",
     insecure: "This address can't use the microphone. Use https or localhost.",
     denied: {
