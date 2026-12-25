@@ -203,6 +203,7 @@ function start() {
   lockDownPermissions()
   saveDownloadsDirectly()
   syncAutostart()
+  wakeClipboardNotices()
   createWindow()
   createTray()
   registerIpc()
@@ -210,6 +211,14 @@ function start() {
   handleDeepLink(pendingDeepLink ?? process.argv.find((a) => a.startsWith('chatapp://')))
   startAutoUpdate()
   keepUnthrottled()
+}
+
+/**
+ * 网页靠「剪贴板变了」（clipboardchange）知道刚截了图。Electron 要等外壳自己碰过一次剪贴板才开始发这个通知：
+ * 不碰的话网页里接口在，但一次都不来（45.6 实测）。只问有没有图，不读内容，所以 Mac 也不会弹窗问能不能粘贴
+ */
+function wakeClipboardNotices() {
+  void clipboard.has('image/png').catch(() => undefined)
 }
 
 /**
