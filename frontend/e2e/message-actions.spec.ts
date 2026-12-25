@@ -78,6 +78,19 @@ test('message actions: react, forward, pin and mark unread', async ({ browser, r
   await expect(bRow.getByRole('toolbar', { name: '消息操作' })).toHaveCount(0)
   await shot(a, '0-blank-side')
 
+  // 从气泡斜着移向工具栏，中途滑出气泡：工具栏还在，点得到；停在外面过一会儿才收
+  await bRow.locator('.msg-body').hover()
+  const bTools = bRow.getByRole('toolbar', { name: '消息操作' })
+  const toolsBox = (await bTools.boundingBox())!
+  await a.mouse.move(toolsBox.x + toolsBox.width - 15, toolsBox.y + toolsBox.height + 12)
+  await a.waitForTimeout(150)
+  await expect(bTools).toHaveCSS('opacity', '1', { timeout: 100 })
+  await a.mouse.move(toolsBox.x + toolsBox.width - 15, toolsBox.y + toolsBox.height / 2)
+  await a.waitForTimeout(700)
+  await expect(bTools).toBeVisible()
+  await a.mouse.move(blankX, bubbleBox.y + bubbleBox.height / 2)
+  await expect(bTools).toHaveCount(0)
+
   // 1. 甲移到乙的消息上点 👍，乙看到 👍 1
   const { toolbar } = await hoverMessage(a, bText)
   await shot(a, '1-toolbar-others')

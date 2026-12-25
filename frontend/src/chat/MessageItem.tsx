@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { usePresenceOf } from '../api/conversations'
@@ -72,6 +72,8 @@ interface BubbleProps {
   /** 正在底部输入框里编辑这条 */
   editing?: boolean
   active?: boolean
+  /** 电脑上鼠标在气泡上（刚离开的一小会儿也算）：工具栏亮着 */
+  hovered?: boolean
   onTap?: () => void
   /** 点别人的头像和名字（自己的不传） */
   onProfile?: () => void
@@ -104,11 +106,11 @@ function PresenceDot({ userId }: { userId: string }) {
 export function Bubble(props: BubbleProps) {
   const { id, mine, grouped, author, authorId, authorAvatar, createdAt, lang, children } = props
   const { quote, below, tools, dim, bare, sticker, card, mentioned, editing, active, onTap, onProfile, bodyProps, department, highlighted } = props
-  const { rowProps, wrapProps, selected, aside, stamp, stampInside, nameless } = props
+  const { rowProps, wrapProps, hovered, selected, aside, stamp, stampInside, nameless } = props
   const selecting = selected !== undefined
   const classes = ['msg', mine && 'is-mine', highlighted && 'is-highlighted', grouped && 'is-grouped',
     dim && 'is-pending', bare && 'is-bare', sticker && 'is-sticker', card && 'has-card',
-    mentioned && 'is-mentioned', editing && 'is-editing', active && 'is-active',
+    mentioned && 'is-mentioned', editing && 'is-editing', active && 'is-active', hovered && 'is-hovered',
     selecting && 'is-selectable', selected && 'is-selected', stamp && 'is-stamped']
   return (
     <div className={classes.filter(Boolean).join(' ')} id={id ? `msg-${id}` : undefined} {...rowProps}>
@@ -400,6 +402,41 @@ function sameReceipt(a: Receipt | undefined, b: Receipt | undefined) {
     a.readers.join() === b.readers.join() && a.unreaders.join() === b.unreaders.join()
 }
 
+/** 鼠标离开气泡后工具栏还留多久（毫秒）：短气泡的工具栏比气泡宽，斜着移过去会先滑出气泡，马上收掉就点不到 */
+const HOVER_LINGER = 400
+
+/** 正亮着工具栏的那条怎么收掉：鼠标碰到另一条时先收它，不会同时亮两条 */
+let hideCurrent: (() => void) | null = null
+
+/** 鼠标在不在气泡上。离开后等一小会儿才算真的离开，其间回来（比如移到了工具栏上）就接着算在 */
+function useLingeringHover() {
+  const [hovered, setHovered] = useState(false)
+  const timer = useRef<number | undefined>(undefined)
+  const hide = useCallback(function hideSelf() {
+    window.clearTimeout(timer.current)
+    if (hideCurrent === hideSelf) hideCurrent = null
+    setHovered(false)
+  }, [])
+  const enter = useCallback(() => {
+    window.clearTimeout(timer.current)
+    if (hideCurrent !== hide) hideCurrent?.()
+    hideCurrent = hide
+    setHovered(true)
+  }, [hide])
+  const leave = useCallback(() => {
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(hide, HOVER_LINGER)
+  }, [hide])
+  useEffect(
+    () => () => {
+      window.clearTimeout(timer.current)
+      if (hideCurrent === hide) hideCurrent = null
+    },
+    [hide],
+  )
+  return { hovered, enter, leave }
+}
+
 /**
  * 列表里的一条消息。来一条新消息、发一条、加个表情时 MessageList 会整个重画，
  * 没变的消息（同一个 message 对象、同样的 props）直接跳过，不然几千条时每次都要几百毫秒（docs/perf/baseline-2026-12-21.md）
@@ -448,7 +485,7 @@ function MessageItemView({
     setPressedImage(id ?? null)
   }
   // 电脑上的悬停工具栏只给鼠标在上面、键盘聚焦在这一条里的那条挂上（见 MessageActions 的 toolbar）
-  const [hovered, setHovered] = useState(false)
+  const { hovered, enter: hoverEnter, leave: hoverLeave } = useLingeringHover()
   const [focused, setFocused] = useState(false)
   const [busy, setBusy] = useState(false)
   // 资料卡：第一次点开才挂上，之后一直留着（关闭时焦点要回到这个名字上）
@@ -609,16 +646,16 @@ function MessageItemView({
           style: undefined,
         }
 
-  // 鼠标碰到气泡才算，同一行旁边的空白、名字、下面的小字都不算（和 chat.css 的 .msg-bubble-wrap:hover 一致）。
+  // 鼠标碰到气泡才算，同一行旁边的空白、名字、下面的小字都不算。
   // 工具栏是它的子元素（压在上一条上面也算），鼠标移到工具栏上不算离开
   const wrapProps: HTMLAttributes<HTMLDivElement> | undefined = phone
     ? undefined
     : {
         onPointerEnter: (e) => {
           // 触屏点一下不算（点了会变成 active，另算）
-          if (e.pointerType !== 'touch') setHovered(true)
+          if (e.pointerType !== 'touch') hoverEnter()
         },
-        onPointerLeave: () => setHovered(false),
+        onPointerLeave: hoverLeave,
       }
 
   const below = (
@@ -687,6 +724,7 @@ function MessageItemView({
         sticker={!!m.sticker}
         card={showCard}
         active={active}
+        hovered={hovered}
         onTap={phone ? undefined : () => onActivate(active ? null : m.id)}
         bodyProps={phone ? { ...press, onTouchStartCapture: (e) => notePressedImage(e.target) } : undefined}
         onProfile={mine ? undefined : () => setCard('open')}
