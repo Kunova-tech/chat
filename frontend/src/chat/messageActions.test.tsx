@@ -150,8 +150,27 @@ describe('message actions: desktop toolbar and menu', () => {
     const bubble = row.querySelector('.msg-bubble-wrap')!
     fireEvent.pointerOver(bubble)
     expect(screen.getByRole('toolbar', { name: '消息操作' })).toBeInTheDocument()
+    // 离开后多留一小会儿，来得及斜着移到工具栏上；回来就不收
+    vi.useFakeTimers()
     fireEvent.pointerOut(bubble)
+    act(() => vi.advanceTimersByTime(300))
+    fireEvent.pointerOver(bubble)
+    act(() => vi.advanceTimersByTime(1000))
+    expect(screen.getByRole('toolbar', { name: '消息操作' })).toBeInTheDocument()
+    fireEvent.pointerOut(bubble)
+    act(() => vi.advanceTimersByTime(1000))
     expect(screen.queryByRole('toolbar', { name: '消息操作' })).toBeNull()
+    vi.useRealTimers()
+  })
+
+  it('toolbar: touching another message hides the lingering one right away', () => {
+    show(message({ senderId: 'u2' }))
+    show(message({ id: 'm2', senderId: 'u2' }), true, false)
+    fireEvent.pointerOut(document.querySelector('#msg-m1 .msg-bubble-wrap')!)
+    expect(document.querySelector('#msg-m1 .msg-tools')).not.toBeNull()
+    fireEvent.pointerOver(document.querySelector('#msg-m2 .msg-bubble-wrap')!)
+    expect(document.querySelector('#msg-m1 .msg-tools')).toBeNull()
+    expect(document.querySelector('#msg-m2 .msg-tools')).not.toBeNull()
   })
 
   it('toolbar: stays while its more menu is open, even after the mouse leaves', () => {
