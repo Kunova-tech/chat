@@ -249,6 +249,33 @@ describe('call events', () => {
     expect(qc.getQueryData(['call', 'c1'])).toBeNull()
     expect(useCallStore.getState().current).toBeNull()
   })
+
+  // 挂断时网页重新拿到焦点会重拉，正好撞上通话结束：迟到的回答不能盖掉事件
+  it.each([
+    ['nothing cached yet', false],
+    ['the call already cached', true],
+  ])('a late answer cannot bring back a call that call.ended cleared (%s)', async (_, cached) => {
+    const qc = new QueryClient()
+    const active = { callId: 'a', conversationId: 'c1', kind: 'voice' as const, startedBy: 'u2', startedAt: '2026-12-07T08:00:00Z', participantIds: [] }
+    if (cached) qc.setQueryData(['call', 'c1'], active)
+    let answer!: (call: typeof active) => void
+    const asking = qc.fetchQuery({ queryKey: ['call', 'c1'], queryFn: () => new Promise<typeof active>((resolve) => (answer = resolve)) })
+    handle(qc, 'u1', { ...base, type: 'call.ended', conversationId: 'c1', data: { callId: 'a' } })
+    answer(active)
+    await asking.catch(() => undefined)
+    expect(qc.getQueryData(['call', 'c1'])).toBeNull()
+  })
+
+  it('a late "no call" answer cannot hide a call that call.updated just reported', async () => {
+    const qc = new QueryClient()
+    const active = { callId: 'b', conversationId: 'c1', kind: 'voice' as const, startedBy: 'u2', startedAt: '2026-12-07T08:00:00Z', participantIds: ['u2'] }
+    let answer!: (call: null) => void
+    const asking = qc.fetchQuery({ queryKey: ['call', 'c1'], queryFn: () => new Promise<null>((resolve) => (answer = resolve)) })
+    handle(qc, 'u1', { ...base, type: 'call.updated', conversationId: 'c1', data: active })
+    answer(null)
+    await asking.catch(() => undefined)
+    expect(qc.getQueryData(['call', 'c1'])).toEqual(active)
+  })
 })
 
 describe('resync after reconnect', () => {

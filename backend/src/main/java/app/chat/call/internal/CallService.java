@@ -185,10 +185,15 @@ public class CallService {
             .toList();
     }
 
+    /**
+     * 会话里进行中的通话。通话和参加者分两次读，中间通话可能刚好被结束：结束和「里面的人都离开」是一起提交的，
+     * 所以读到里面没有人就是已经结束了，不能回一个「0 人」的通话。
+     */
     Optional<ActiveCall> active(UUID conversationId, UUID userId) {
         var type = access.typeOf(conversationId).orElseThrow(CallService::conversationNotFound);
         requireMember(conversationId, userId, type);
-        return calls.activeId(conversationId).flatMap(calls::find).map(this::activeCall);
+        return calls.activeId(conversationId).flatMap(calls::find).map(this::activeCall)
+            .filter(call -> !call.participantIds().isEmpty());
     }
 
     // ---- LiveKit webhook：重复、乱序、找不到通话都安静地忽略 ----

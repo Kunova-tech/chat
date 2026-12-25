@@ -20,6 +20,7 @@ import {
   type PresenceMap,
 } from '../api/conversations'
 import type {
+  ActiveCall,
   Conversation,
   Me,
   Member,
@@ -621,15 +622,24 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       useCallStore.getState().stopRinging(event.data.callId)
       return
     case 'call.updated':
-      queryClient.setQueryData(callKey(event.conversationId), event.data)
+      setActiveCall(queryClient, event.conversationId, event.data)
       return
     case 'call.ended':
       useCallStore.getState().stopRinging(event.data.callId)
       // 通话结束了：我还在里面就收起通话界面（不再调 leave，服务器那边已经结束）
       useCallStore.getState().ended(event.data.callId)
-      queryClient.setQueryData(callKey(event.conversationId), null)
+      setActiveCall(queryClient, event.conversationId, null)
       return
   }
+}
+
+/**
+ * 推送说了这个会话现在的通话：先取消还在路上的那次查询再写。那次可能是通话结束前读的，回来得比 call.ended 晚
+ * 就会把刚清掉的通话又写回来，之后没有事件再来纠正（一直显示「通话中」，也拨不出新电话）
+ */
+function setActiveCall(queryClient: QueryClient, conversationId: string, call: ActiveCall | null) {
+  void queryClient.cancelQueries({ queryKey: callKey(conversationId) })
+  queryClient.setQueryData(callKey(conversationId), call)
 }
 
 /** 改缓存里某个人的资料：所有团队的成员列表，和按 id 查到的人（聊天里用） */
