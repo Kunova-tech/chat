@@ -23,6 +23,7 @@ import {
   VideoIcon,
   VideoOffIcon,
 } from '../ui/icons'
+import { leaveCallOnUnload } from '../api/calls'
 import { tokenExpired, useCallStore } from './callStore'
 import { clock, useCallTitle } from './callTitle'
 import { NativeCall } from './NativeCall'
@@ -121,6 +122,30 @@ function useElapsed(connected: boolean): number {
   return seconds
 }
 
+/** 对方不见了多久才写「正在重连」：闪断一下、对方正常挂断（紧接着通话就结束）时不闪这行字 */
+export const PEER_AWAY_MS = 1500
+
+/**
+ * 私聊里对方断线了，服务器正在等他回来（30 秒，ADR-0022）。seen：对方来过，
+ * 不在时就不是「等别人加入」；away：不见了一会儿，写「对方网络断了，正在重连…」
+ */
+function usePeerAway(direct: boolean, room: LiveKitRoom): { seen: boolean; away: boolean } {
+  const others = room.participants.filter((p) => !p.isLocal)
+  const [seen, setSeen] = useState(false)
+  if (direct && !seen && others.length > 0) setSeen(true)
+  const gone = seen && room.state === 'connected' && others.every((p) => p.lost)
+  const [away, setAway] = useState(false)
+  useEffect(() => {
+    if (!gone) return
+    const timer = setTimeout(() => setAway(true), PEER_AWAY_MS)
+    return () => {
+      clearTimeout(timer)
+      setAway(false)
+    }
+  }, [gone])
+  return { seen, away }
+}
+
 function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: boolean }) {
   const { t } = useTranslation()
   const room = useLiveKitRoom(joinInfo)
@@ -141,6 +166,13 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
     quietly(native?.callStarted?.({ video: joinInfo.kind === 'video' }))
     return () => quietly(native?.callEnded?.())
   }, [joinInfo.callId, joinInfo.kind])
+
+  // 关掉、刷新网页：告诉服务器我走了，不当成断线
+  useEffect(() => {
+    const leave = () => leaveCallOnUnload(joinInfo.callId)
+    window.addEventListener('pagehide', leave)
+    return () => window.removeEventListener('pagehide', leave)
+  }, [joinInfo.callId])
 
   // 安卓 App 的听筒 / 扩音：视频通话一开始扩音，语音通话走听筒（和打电话一样）。
   // 先让网页里的 Chromium 切（它把声音和麦克风一起切）；它切不了才让外壳切。
@@ -187,7 +219,10 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
     else room.retry()
   }
 
+  const peer = usePeerAway(!!joinInfo.direct, room)
   const status = `${t('calls.inCall')} · ${clock(elapsed)}`
+  // 缩小时没有地方另外写，换掉「通话中」那行
+  const smallStatus = peer.away ? t('calls.peerReconnecting') : status
   const layout = arrange(room.participants)
   // 整屏时点画面放大（缩小的小窗、顶部条里不用）
   const [focus, setFocus] = useState<string | null>(null)
@@ -212,7 +247,7 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
         <section className="call-view is-strip" data-state={room.state} aria-label={t('calls.inCall')}>
           <button type="button" className="call-strip" title={t('calls.backToCall')} onClick={() => setMinimized(false)}>
             <span className="call-strip-dot" aria-hidden="true" />
-            {status}
+            {smallStatus}
           </button>
         </section>
       )
@@ -224,7 +259,7 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
           {mini && (layout.screen ? <ScreenTile person={layout.screen} /> : tile(mini, false, true))}
         </div>
         <div className="call-mini-bar">
-          <span className="call-mini-status">{status}</span>
+          <span className="call-mini-status">{smallStatus}</span>
           <button
             type="button"
             className="icon-button icon-button-small"
@@ -242,7 +277,7 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
     )
   }
 
-  const alone = room.state === 'connected' && room.participants.length <= 1
+  const alone = room.state === 'connected' && room.participants.length <= 1 && !peer.seen
   const phone = mobile || isNativeApp
   const minimize = () => setMinimized(true)
   return (
@@ -284,7 +319,7 @@ function ActiveCall({ joinInfo, minimized }: { joinInfo: JoinInfo; minimized: bo
         {!shown.screen && shown.grid.map((p) => tile(p, true))}
       </div>
 
-      <RoomStatus room={room} alone={alone} retryError={retryError} onRetry={retry} />
+      <RoomStatus room={room} alone={alone} peerAway={peer.away} retryError={retryError} onRetry={retry} />
       {room.mediaError ? (
         <p className="call-media-error" role="alert">
           {mediaErrorMessage(room.mediaError, currentPlatform(), isSecureAddress())}
@@ -309,7 +344,13 @@ function gridSize(count: number): number {
   return 4
 }
 
-function RoomStatus({ room, alone, retryError, onRetry }: { room: LiveKitRoom; alone: boolean; retryError: unknown; onRetry: () => void }) {
+function RoomStatus({ room, alone, peerAway, retryError, onRetry }: {
+  room: LiveKitRoom
+  alone: boolean
+  peerAway: boolean
+  retryError: unknown
+  onRetry: () => void
+}) {
   const { t } = useTranslation()
   if (room.state === 'failed') {
     return (
@@ -333,6 +374,13 @@ function RoomStatus({ room, alone, retryError, onRetry }: { room: LiveKitRoom; a
     return (
       <div className="call-status" role="status">
         {t('calls.connecting')}
+      </div>
+    )
+  }
+  if (peerAway) {
+    return (
+      <div className="call-status" role="status">
+        {t('calls.peerReconnecting')}
       </div>
     )
   }

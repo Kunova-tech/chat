@@ -14,8 +14,8 @@ final class CallDtos {
     record StartRequest(String kind) {
     }
 
-    /** 进房间要的东西：LiveKit 地址和 10 分钟有效的入场券。 */
-    record JoinInfo(UUID callId, UUID conversationId, String kind, String livekitUrl, String token) {
+    /** 进房间要的东西：LiveKit 地址和 10 分钟有效的入场券。direct：私聊的通话，对方断线时画面上写「正在重连」。 */
+    record JoinInfo(UUID callId, UUID conversationId, String kind, boolean direct, String livekitUrl, String token) {
     }
 
     /** 进行中的通话；participantIds 是现在在里面的人。 */

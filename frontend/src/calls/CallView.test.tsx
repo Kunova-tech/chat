@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { stubViewport } from '../test/media'
@@ -9,10 +9,11 @@ import type { CallParticipant, LiveKitRoom } from './useLiveKitRoom'
 const room = vi.hoisted(() => ({ value: null as unknown as LiveKitRoom }))
 const shell = vi.hoisted(() => ({ callStarted: vi.fn(), callEnded: vi.fn(), setSpeaker: undefined as undefined | ((o: { on: boolean }) => void) }))
 vi.mock('./useLiveKitRoom', () => ({ useLiveKitRoom: () => room.value }))
-vi.mock('../api/calls', () => ({ startCall: vi.fn(), joinCall: vi.fn(), declineCall: vi.fn(), leaveCall: vi.fn() }))
+vi.mock('../api/calls', () => ({ startCall: vi.fn(), joinCall: vi.fn(), declineCall: vi.fn(), leaveCall: vi.fn(), leaveCallOnUnload: vi.fn() }))
 vi.mock('../api/users', () => ({ usePeople: () => ({ data: [] }) }))
 vi.mock('../native/bridge', () => ({ native: shell, isNativeApp: false }))
 
+import { leaveCallOnUnload } from '../api/calls'
 import { useCallStore } from './callStore'
 import { CallView } from './CallView'
 
@@ -392,5 +393,66 @@ describe('CallView', () => {
     expect(screen.getByRole('button', { name: 'Earpiece' })).toBeTruthy()
     // 一开始就真的切到听筒（浏览器切不了时由外壳切），按钮状态和声音从哪儿出来对得上
     await waitFor(() => expect(setSpeaker).toHaveBeenLastCalledWith({ on: false }))
+  })
+
+  describe('the other person loses the network in a direct call', () => {
+    const text = 'The other person lost connection. Reconnecting…'
+    const me = person('me', { isLocal: true })
+    beforeEach(() => vi.useFakeTimers())
+    afterEach(() => vi.useRealTimers())
+    const open = (direct: boolean, first: CallParticipant[]) => {
+      useCallStore.setState({ current: { joinInfo: { ...joinInfo('voice'), direct }, minimized: false } })
+      room.value = fakeRoom(first)
+      const view = render(<CallView />)
+      const now = (people: CallParticipant[], over: Partial<LiveKitRoom> = {}) => {
+        room.value = fakeRoom(people, over)
+        view.rerender(<CallView />)
+      }
+      const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
+      return { now, wait }
+    }
+
+    it('says so after a moment, and stops when he is back; a short blip shows nothing', () => {
+      const { now, wait } = open(true, [me, person('u2')])
+      now([me])
+      wait(1000)
+      expect(screen.queryByText(text)).toBeNull()
+      expect(screen.queryByText('Waiting for others to join…')).toBeNull()
+      wait(600)
+      expect(screen.getByRole('status')).toHaveTextContent(text)
+      now([me, person('u2')])
+      expect(screen.queryByText(text)).toBeNull()
+    })
+
+    it('also while LiveKit still keeps him in the room, and in the small window', () => {
+      const { now, wait } = open(true, [me, person('u2')])
+      now([me, person('u2', { lost: true })])
+      wait(1600)
+      expect(screen.getByText(text)).toBeTruthy()
+      act(() => useCallStore.getState().setMinimized(true))
+      expect(screen.getByText(text)).toBeTruthy()
+    })
+
+    it('not before he has joined, not when I am the one reconnecting, not in groups', () => {
+      const first = open(true, [me])
+      first.wait(5000)
+      expect(screen.getByText('Waiting for others to join…')).toBeTruthy()
+      first.now([me, person('u2')])
+      first.now([me], { state: 'reconnecting' })
+      first.wait(5000)
+      expect(screen.queryByText(text)).toBeNull()
+      cleanup()
+      const group = open(false, [me, person('u2')])
+      group.now([me])
+      group.wait(5000)
+      expect(screen.queryByText(text)).toBeNull()
+    })
+  })
+
+  it('closing or refreshing the page tells the server I left', () => {
+    room.value = fakeRoom([person('me', { isLocal: true }), person('u2')])
+    render(<CallView />)
+    window.dispatchEvent(new Event('pagehide'))
+    expect(leaveCallOnUnload).toHaveBeenCalledWith('k1')
   })
 })

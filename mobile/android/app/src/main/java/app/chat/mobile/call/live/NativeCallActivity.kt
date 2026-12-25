@@ -358,12 +358,12 @@ class NativeCallActivity : ComponentActivity() {
     }
 
     private fun renderCenter(ui: CallSession.Ui) {
-        val alone = ui.state == CallSession.State.CONNECTED && ui.people.size <= 1
+        val alone = ui.state == CallSession.State.CONNECTED && ui.people.size <= 1 && !ui.peerSeen
         val message = when (ui.state) {
             CallSession.State.CONNECTING -> strings.getString(R.string.ncall_connecting)
             CallSession.State.RECONNECTING -> strings.getString(R.string.ncall_reconnecting)
             CallSession.State.FAILED -> strings.getString(R.string.ncall_failed)
-            CallSession.State.CONNECTED -> if (alone) strings.getString(R.string.ncall_waiting) else null
+            CallSession.State.CONNECTED -> if (ui.peerAway) strings.getString(R.string.ncall_peer_reconnecting) else if (alone) strings.getString(R.string.ncall_waiting) else null
         }
         centerBox.visibility = if (message == null || inPip) View.GONE else View.VISIBLE
         centerText.text = message ?: ""

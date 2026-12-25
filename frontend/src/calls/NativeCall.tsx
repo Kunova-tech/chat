@@ -47,6 +47,7 @@ export function NativeCall({ joinInfo }: { joinInfo: JoinInfo }) {
       conversationId: joinInfo.conversationId,
       // 会议和语音一样一开始不开摄像头（和网页 useLiveKitRoom 一样只有 video 才开）
       kind: joinInfo.kind === 'video' ? 'video' : 'voice',
+      direct: !!joinInfo.direct,
       url: livekitUrlFor(joinInfo.livekitUrl, location.hostname),
       token: joinInfo.token,
       title: latest.current.title,
