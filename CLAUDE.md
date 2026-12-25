@@ -38,7 +38,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
   手机外框在 `app/mobile/`（宽度 ≤ 760px 且不是桌面版时 `AppShell` 换成它：顶部栏、底部「聊天 / 团队 / 日历 / 更多」、头像菜单），
   `/teams`、`/more` 只在手机外框里有（电脑上跳回 `/chat`）；样式在 `styles/mobile.css`。测试里模拟手机宽度用 `test/media.ts` 的 `stubViewport`。
   PWA 的 PNG 图标、安卓 App 的启动图标（`mipmap-*`）和启动画面（`drawable*/splash.png`）都由 `frontend/scripts/make-icons.mjs` 从 `favicon.svg` 生成。
-  表情显示成自己的图片（所有设备一样）：`public/emoji/<码位>.webp` 和清单 `chat/emojiImages.ts` 由 `scripts/make-fluent-emoji.mjs` 从 Fluent Emoji 和 flag-icons 生成（用法在脚本开头）；
+  表情显示成自己的图片（所有设备一样）：`public/emoji/noto/<码位>.webp` 和清单 `chat/emojiImages.ts` 由 `scripts/make-noto-emoji.mjs` 从谷歌 Noto 3D 生成（用法在脚本开头；换图案要连文件夹名一起换，不然浏览器里存着旧的）；
   界面里显示表情用 `chat/EmojiImg.tsx` 的 `Emoji` / `EmojiText`，不要直接写表情字符。测试里看表情文字用 `test/emojiText.ts` 的 `seenText`。
   鼠标还是手指，看这一次点的是什么（`lib/pointer.ts` 的 `fromMouse`），不看宽窄：电脑上窗口拉窄、网页放大也会换成手机外框，悬停、右键照样要有
   （消息 `chat/MessageItem.tsx`，图片的右键菜单 `chat/imageMenu.tsx`）。报「已读」只走 `chat/reportRead.ts`，没报上去会自己补。

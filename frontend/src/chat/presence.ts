@@ -1,8 +1,20 @@
 import type { TFunction } from 'i18next'
-import type { PresenceChoice, PresenceStatus } from '../api/conversations'
+import { useMe } from '../api/account'
+import { shownStatusOf, statusOf, useMyPresence, usePresence, type PresenceChoice, type PresenceStatus } from '../api/conversations'
 
 /** 状态的文字：在线 / 离开 / 忙碌 / 请勿打扰 / 马上回来 / 离线（读屏软件也读这个，不只靠点的颜色） */
 export const presenceLabel = (status: PresenceStatus, t: TFunction) => t(`chat.${status}`)
+
+/**
+ * 查一个人现在的状态（成员名单、「n 人在线」、资料卡）。自己的不看在线名单，按自己设的算：名单常常在自己的连接登记好之前就拉了，
+ * 里面没有自己；自己后来变了，服务器也不会推给自己
+ */
+export function useStatusOf() {
+  const presence = usePresence().data
+  const meId = useMe().data?.id
+  const mine = shownStatusOf(useMyPresence().data)
+  return (userId: string): PresenceStatus => (userId === meId ? mine : statusOf(presence, userId))
+}
 
 /**
  * 离线的人「最后在线」多久以前：一分钟内「刚刚」，一小时内「N 分钟前」，一天内「N 小时前」，再早「N 天前」（都往下取整）。

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { Attachment } from '../api/types'
 import { isEditableImage, type Tool } from '../snip/shapes'
 import { TOOLS } from '../snip/tools'
-import { CloseIcon, PencilIcon, PlusIcon, ScissorsIcon, SendIcon, SmileIcon, TrashIcon } from '../ui/icons'
+import { CloseIcon, PencilIcon, PlusIcon, ScissorsIcon, ArrowUpIcon, SmileIcon, TrashIcon } from '../ui/icons'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { isPhotoDraft, type AttachmentDraft } from './attachmentDrafts'
 import { EmojiPanel } from './EmojiPanel'
@@ -230,7 +230,7 @@ function PreviewFooter({ drafts, info, preview }: { drafts: AttachmentDraft[]; i
             // 键盘按的 detail 是 0，不挡
             if (e.detail === 0 || e.timeStamp - openedAt > JUST_OPENED_MS) preview.onSend()
           }}>
-          <SendIcon />
+          <ArrowUpIcon />
         </button>
       </div>
     </div>

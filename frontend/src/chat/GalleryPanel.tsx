@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { formatSize, MAX_GALLERY_BYTES } from '../api/files'
 import { native, type GalleryAccess, type GalleryItem } from '../native/bridge'
 import { formatDuration, galleryThumbnail, readGalleryItem } from '../native/gallery'
-import { CameraIcon, CloseIcon, FileIcon, GalleryIcon, SendIcon, VideoIcon } from '../ui/icons'
+import { CameraIcon, CloseIcon, FileIcon, GalleryIcon, ArrowUpIcon, VideoIcon } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 
 const PAGE = 90
@@ -241,7 +241,7 @@ export function GalleryPanel({ open, onClose, room, onCamera, onVideo, onFiles, 
             <>
               <span className="gallery-count">{t('gallery.selected', { count: selected.length })}</span>
               <button type="button" className="btn btn-primary gallery-send" disabled={reading !== null} onClick={() => void send()}>
-                <SendIcon />
+                <ArrowUpIcon />
                 {reading !== null
                   ? t('gallery.preparing', { percent: Math.round(reading * 100) })
                   : t('gallery.send', { count: selected.length })}

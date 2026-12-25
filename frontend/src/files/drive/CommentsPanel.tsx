@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useComments, useDriveExtras, useShareTargets, type CommentPerson, type DriveComment, type DriveItem } from '../../api/drive'
 import { Avatar } from '../../ui/Avatar'
 import { ErrorNotice } from '../../ui/ErrorNotice'
-import { AtIcon, CloseIcon, SendIcon } from '../../ui/icons'
+import { AtIcon, CloseIcon, ArrowUpIcon } from '../../ui/icons'
 import { fileTime } from '../fileKind'
 
 /** 正文里的「@名字」标出来（只标真的 @ 了的人） */
@@ -220,7 +220,7 @@ export function CommentsPanel({
             <AtIcon />
           </button>
           <button type="submit" className="drive-send" aria-label={t('drive.comments.send')} disabled={!text.trim() || comment.isPending}>
-            <SendIcon />
+            <ArrowUpIcon />
           </button>
         </div>
         {comment.isError && <ErrorNotice error={comment.error} />}

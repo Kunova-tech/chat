@@ -120,6 +120,14 @@ describe('admin all-teams list', () => {
     await waitFor(() => expect(calls(fetchMock, 'GET', '/api/teams').length).toBeGreaterThan(1))
   })
 
+  it('desktop: I count as online in my own team even when the presence list came before my own connection', async () => {
+    const base = backend(me(), [itMine])
+    renderAt('/admin?tab=teams', (url, init) =>
+      url === '/api/teams/t1/members' ? { status: 200, body: [member('u1', 'Boss'), member('u2', '王芳', 'admin')] } : base(url, init),
+    )
+    expect(await screen.findByText('1 人在线')).toBeInTheDocument()
+  })
+
   it('desktop: a dashboard of the picked team; an admin outside the team sees only numbers', async () => {
     const { fetchMock } = renderAt('/admin?tab=teams', backend())
 

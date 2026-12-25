@@ -1564,21 +1564,21 @@ html[data-keyboard] .app-mobile .m-tabs {
 }
 
 /* 按着时麦克风后面竖起的一条（像 WhatsApp）：从麦克风底下一直往上，上头是打开的锁和「︿」，
-   麦克风往上滑进去就锁定。竖条不动；越接近锁定箭头越淡、锁越亮。宽 48、居中对着 40 宽的麦克风 */
+   麦克风往上滑进去就锁定。竖条不动；越接近锁定箭头越淡、锁越亮。宽 52、居中对着 44 宽的麦克风 */
 .app-mobile .voice-lock {
   position: absolute;
   right: -4px;
-  bottom: -6px;
+  bottom: -4px;
   z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  width: 48px;
+  width: 52px;
   height: 170px;
   padding-top: 18px;
   border: 1px solid var(--line-strong);
-  border-radius: 24px;
+  border-radius: 26px;
   background: var(--glass-strong);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
@@ -2082,9 +2082,9 @@ html[data-keyboard] .app-mobile .m-tabs {
   position: relative;
   display: grid;
   place-items: center;
-  width: 38px;
+  width: 40px;
   min-width: 0;
-  height: 38px;
+  height: 40px;
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 50%;
@@ -3153,10 +3153,10 @@ html[data-keyboard] .app-mobile .m-tabs {
   z-index: -1;
   top: 0;
   bottom: 0;
-  left: 46px;
-  right: 46px;
+  left: 51px;
+  right: 52px;
   border: 1px solid var(--line-strong);
-  border-radius: 20px;
+  border-radius: 22px;
   background: var(--glass);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
@@ -3184,13 +3184,19 @@ html[data-keyboard] .app-mobile .m-tabs {
 
 .app-mobile .composer-box > .composer-plus {
   order: 0;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   margin: 0;
   border: 1px solid var(--line-strong);
+  border-radius: 50%;
   background: var(--glass);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
+}
+
+.app-mobile .composer-box > .composer-plus svg {
+  width: 24px;
+  height: 24px;
 }
 
 .app-mobile .composer-box > .composer-editor {
@@ -3201,18 +3207,15 @@ html[data-keyboard] .app-mobile .m-tabs {
 
 .app-mobile .composer-box > :is(.composer-camera, .composer-emoji, .composer-sticker) {
   order: 2;
-  width: 32px;
-  height: 40px;
+  width: 38px;
+  height: 44px;
   margin-left: -4px;
 }
 
 .app-mobile .composer-box > .composer-send {
   order: 3;
-  /* 胶囊右边到发送之间多空 4px：最右边的图标不贴着胶囊的边 */
-  margin-left: 4px;
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
+  /* 胶囊右边到发送之间多空一点：最右边的图标不贴着胶囊的边 */
+  margin-left: 9px;
 }
 
 /* 字多了（换行、折行）胶囊往上长（像 Telegram）：字一直在胶囊里，「+」、表情、发送留在最下面一行，不再把字挤到单独一整行、跑出胶囊。
@@ -3233,8 +3236,8 @@ html[data-keyboard] .app-mobile .m-tabs {
 /* 字多到要在框里滚动时：上下各留 4px，最上、最下那行不会被胶囊的边切掉一半。
    不要给这一层加淡出的 mask：安卓 Chrome 在带 mask、会滚动的输入区里，光标和拖动点会画错位置（字长了光标乱跑） */
 .app-mobile .composer-box .composer-editor {
-  /* 一行时框正好 40px，和「+」、麦克风、表情一样高、同一条中线 */
-  margin: 1px 0;
+  /* 一行时框正好 44px，和「+」、麦克风、表情一样高、同一条中线 */
+  margin: 3px 0;
   scroll-padding-block: 8px;
 }
 
@@ -3243,7 +3246,7 @@ html[data-keyboard] .app-mobile .m-tabs {
 }
 
 .app-mobile .composer-box.is-tall .composer-send {
-  margin-left: 4px;
+  margin-left: 9px;
 }
 
 /* 待发的照片：输入框上面一排小方块（像 Telegram），多了左右滑 */
@@ -4160,7 +4163,7 @@ html[data-keyboard] .app-mobile .m-tabs {
 .app-mobile .composer-collapse {
   position: absolute;
   z-index: 2;
-  right: 102px;
+  right: 108px;
   bottom: 6px;
   display: grid;
   place-items: center;
@@ -4222,7 +4225,7 @@ html[data-keyboard] .app-mobile .m-tabs {
 .app-mobile .composer.is-expanded .composer-box > :is(.composer-emoji, .composer-sticker) {
   position: absolute;
   z-index: 2;
-  right: 52px;
+  right: 58px;
   bottom: 6px;
   width: 40px;
   height: 40px;

@@ -381,6 +381,8 @@ export const en: Messages = {
       browser: 'The browser blocked the microphone or camera. Click the icon at the left of the address bar, set both to Allow, then retry.',
       desktop:
         'Windows blocked the microphone or camera. Open Windows Settings → Privacy & security → Microphone (Camera), allow desktop apps, then retry.',
+      mac:
+        'Your Mac blocked the microphone or camera. Open System Settings → Privacy & Security → Microphone (Camera) and turn on Chat in the list. Then quit Chat (⌘Q), open it again and start the call again.',
       android: 'Chat has no microphone or camera permission. Open your phone Settings → Apps → Chat → Permissions, allow both, then retry.',
       ios: 'Microphone or camera access was blocked. In Safari tap aA in the address bar → Website Settings and allow both; if you opened Chat from the Home Screen, change it in iPhone Settings → Safari. Then retry.',
     },

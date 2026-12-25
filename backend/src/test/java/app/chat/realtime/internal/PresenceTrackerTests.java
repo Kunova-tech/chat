@@ -2,7 +2,12 @@ package app.chat.realtime.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import app.chat.identity.UserDirectory;
@@ -169,6 +174,119 @@ class PresenceTrackerTests {
             assertThat(tracker.statusAmong(List.of(ann))).containsEntry(ann, "online");
             tracker.report(ann::toString, "s1", true, null, 1L);
             assertThat(tracker.statusAmong(List.of(ann))).containsEntry(ann, "away");
+        } finally {
+            tracker.shutdown();
+        }
+    }
+
+    private SessionDisconnectEvent disconnectedEvent(UUID userId, String sessionId) {
+        return new SessionDisconnectEvent(this,
+            MessageBuilder.createMessage(new byte[0], StompHeaderAccessor.create(StompCommand.DISCONNECT).getMessageHeaders()),
+            sessionId, CloseStatus.NORMAL, userId::toString);
+    }
+
+    /**
+     * 选「显示为离线」要像真的下线：本来看得到在线的，这一刻记进最后在线（不然资料卡上还是上一次下线的旧时间，一看就知道在隐身）。
+     * 本来就看不到在线的（没连着、已经隐身）不记，隐身以后断开也不记
+     */
+    @Test
+    void choosingToLookOfflineIsRecordedLikeReallyLeaving() {
+        var lastSeen = mock(LastSeenRepository.class);
+        var tracker = new PresenceTracker(directory(), (userIds, event) -> { }, lastSeen, PresenceChoices.inMemory());
+        try {
+            tracker.choose(ann, PresenceChoices.Choice.OFFLINE); // 没连着
+            tracker.connected(connectedEvent(ann, "s1")); // 隐身着连上
+            tracker.choose(ann, PresenceChoices.Choice.OFFLINE); // 已经隐身
+            tracker.choose(ann, null);
+            verify(lastSeen, never()).record(any(), any());
+
+            tracker.choose(ann, PresenceChoices.Choice.OFFLINE);
+            verify(lastSeen, times(1)).record(eq(ann), any());
+
+            // 忙碌、离开也看得到在线
+            tracker.choose(ann, PresenceChoices.Choice.BUSY);
+            tracker.choose(ann, PresenceChoices.Choice.OFFLINE);
+            verify(lastSeen, times(2)).record(eq(ann), any());
+
+            tracker.disconnected(disconnectedEvent(ann, "s1"));
+            verify(lastSeen, times(2)).record(eq(ann), any());
+        } finally {
+            tracker.shutdown();
+        }
+    }
+
+    /** 关于 userId 的 presence.changed，按推送的先后：推给谁、什么状态 */
+    private record Pushed(Set<UUID> to, String status) {
+    }
+
+    private static EventPusher recordingAbout(UUID userId, List<Pushed> pushed) {
+        return (userIds, event) -> {
+            if (event.data() instanceof PresenceTracker.Change change && change.userId().equals(userId)) {
+                pushed.add(new Pushed(Set.copyOf(userIds), change.status()));
+            }
+        };
+    }
+
+    /** 刷新网页：断开马上又连上。这一下里拉名单的同事拿到的是「离线」，所以变回原样也要推一次现在的状态，只推一次 */
+    @Test
+    void aReloadIsPushedOnceEvenThoughNothingChangedInTheEnd() throws Exception {
+        var pushed = new CopyOnWriteArrayList<Pushed>();
+        var tracker = new PresenceTracker(directory(), recordingAbout(ann, pushed), mock(LastSeenRepository.class),
+            PresenceChoices.inMemory());
+        try {
+            tracker.connected(connectedEvent(ben, "ben"));
+            tracker.connected(connectedEvent(ann, "before"));
+            awaitSize(pushed, 1, 5_000);
+
+            tracker.disconnected(disconnectedEvent(ann, "before"));
+            assertThat(tracker.statusAmong(List.of(ann))).isEmpty(); // Ben 这时拉名单，Ann 不在里面
+            tracker.connected(connectedEvent(ann, "after"));
+
+            awaitSize(pushed, 2, 5_000);
+            Thread.sleep(2_500);
+            assertThat(pushed).containsExactly(new Pushed(Set.of(ben), "online"), new Pushed(Set.of(ben), "online"));
+        } finally {
+            tracker.shutdown();
+        }
+    }
+
+    /** 同事自己也刚打开网页：先拉了名单，连接要过一会儿才好。改正的那次推送要等他连上，不能在他连上之前就推完了 */
+    @Test
+    void aColleagueStillConnectingIsCorrectedToo() throws Exception {
+        var pushed = new CopyOnWriteArrayList<Pushed>();
+        var tracker = new PresenceTracker(directory(), recordingAbout(ann, pushed), mock(LastSeenRepository.class),
+            PresenceChoices.inMemory());
+        try {
+            tracker.connected(connectedEvent(ann, "before"));
+            awaitSize(pushed, 1, 5_000);
+
+            tracker.disconnected(disconnectedEvent(ann, "before"));
+            Thread.sleep(700);
+            assertThat(tracker.statusAmong(List.of(ann))).isEmpty(); // Ben 的页面这时拉名单
+            tracker.connected(connectedEvent(ann, "after"));
+            Thread.sleep(500);
+            tracker.connected(connectedEvent(ben, "ben"));
+
+            Thread.sleep(2_500);
+            assertThat(pushed).contains(new Pushed(Set.of(ben), "online"));
+        } finally {
+            tracker.shutdown();
+        }
+    }
+
+    /** 隐身的人刷新网页：同事看着一直是离线，什么都不推 */
+    @Test
+    void aReloadWhileLookingOfflineIsNotPushed() throws Exception {
+        var pushed = new CopyOnWriteArrayList<Pushed>();
+        var tracker = new PresenceTracker(directory(), recordingAbout(ann, pushed), mock(LastSeenRepository.class),
+            PresenceChoices.inMemory());
+        try {
+            tracker.choose(ann, PresenceChoices.Choice.OFFLINE);
+            tracker.connected(connectedEvent(ann, "before"));
+            tracker.disconnected(disconnectedEvent(ann, "before"));
+            tracker.connected(connectedEvent(ann, "after"));
+            Thread.sleep(2_500);
+            assertThat(pushed).isEmpty();
         } finally {
             tracker.shutdown();
         }

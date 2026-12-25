@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
 import { useBackClose } from '../native/backStack'
 import { canDownload, downloadable, downloadAttachments } from '../lib/download'
-import { ArrowUpRightIcon, CloseIcon, DownloadIcon, TrashIcon } from '../ui/icons'
+import { CloseIcon, DownloadIcon, ForwardIcon, TrashIcon } from '../ui/icons'
 import { DeleteMessageDialog } from './DeleteMessageDialog'
 import { ForwardDialog } from './ForwardDialog'
 import { MAX_SELECTED, useMessageSelection } from './messageSelection'
@@ -103,7 +103,7 @@ export function SelectionBar({ conversationId, inline = false }: { conversationI
             title={t('chat.forward')}
             onClick={() => setForwarding(true)}
           >
-            <ArrowUpRightIcon width={18} height={18} aria-hidden="true" />
+            <ForwardIcon width={18} height={18} aria-hidden="true" />
             <span className="msg-select-label">{t('chat.forward')}</span>
           </button>
         </div>

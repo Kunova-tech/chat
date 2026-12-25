@@ -190,6 +190,25 @@ describe('useLiveKitRoom', () => {
     expect(result.current.participants.map((p) => p.userId)).toEqual(['me'])
   })
 
+  it('someone whose microphone was opened twice is shown by the newest one', async () => {
+    const { result } = renderHook(() => useLiveKitRoom(info('voice')))
+    await waitFor(() => expect(result.current.state).toBe('connected'))
+    const room = lk.FakeRoom.all[0]!
+    // 安卓 App 网络不好时重开过麦克风：旧的那条没人管了，一直算「开着」
+    const mics = [{ source: 'microphone', isMuted: false }, { source: 'microphone', isMuted: false }]
+    room.remoteParticipants.set('u2', {
+      identity: 'u2', name: 'Hong Soon', isSpeaking: false,
+      getTrackPublications: () => mics,
+      getTrackPublication: (source: string) => mics.find((m) => m.source === source),
+    })
+    act(() => room.emit('ParticipantConnected'))
+    const micOn = () => result.current.participants.find((p) => p.userId === 'u2')?.micOn
+    await waitFor(() => expect(micOn()).toBe(true))
+    mics[1]!.isMuted = true
+    act(() => room.emit('TrackMuted'))
+    await waitFor(() => expect(micOn()).toBe(false))
+  })
+
   it('a video call turns the camera on as well', async () => {
     const { result } = renderHook(() => useLiveKitRoom(info('video')))
     await waitFor(() => expect(result.current.camOn).toBe(true))

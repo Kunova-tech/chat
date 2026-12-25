@@ -98,6 +98,33 @@
   --bubble-mine: #5a45bd;
   --on-bubble-mine: #ffffff;
   --tag: rgb(255 255 255 / 0.09);
+
+  /* 按键（2026-12 按 Harbor 设计包改）：图标平时、移上去、按下、选中（开着）各是什么颜色 */
+  --key-icon: #b4bdd2;
+  --key-hover: rgb(170 150 250 / 0.12);
+  --key-press: rgb(150 122 240 / 0.34);
+  --key-on: #3d3470;
+  --key-on-icon: #c6b6ff;
+  /* 用不了的按键：实在的灰，不是把原来的颜色变淡 */
+  --key-off: #29324e;
+  --key-off-text: #8b95ae;
+  /* 描边按钮（次要的）的边和底；卡片里的小圆键的底 */
+  --key-line: rgb(255 255 255 / 0.2);
+  --key-panel: rgb(255 255 255 / 0.05);
+  --key-quiet: #263050;
+  --key-ring: #b9a6f7;
+  /* 实色按钮移上去、按下、正在做；红色和绿色的实色按钮上面是白字，不能用 --danger、--ok（夜间太浅，看不清） */
+  --accent-hover: #6347cd;
+  --accent-press: #4f37ad;
+  --accent-busy: #6a57b4;
+  --danger-solid: #d03a50;
+  --danger-solid-hover: #b52c41;
+  --danger-solid-press: #972236;
+  --ok-solid: #178a63;
+  --switch-off: #626d88;
+  /* 压在气泡下边上的表情回应：底色，和一圈与背景同色的边 */
+  --chip: #252f50;
+  --chip-edge: #161d2e;
   --av-s: 36%;
   --av-l: 30%;
   --av-text-l: 84%;
@@ -169,6 +196,27 @@
   --bubble-in: rgb(255 255 255 / 0.9);
   --bubble-mine: #6650cb;
   --tag: rgb(102 80 203 / 0.11);
+  --key-icon: #4b556b;
+  --key-hover: rgb(110 79 216 / 0.085);
+  --key-press: rgb(110 79 216 / 0.22);
+  --key-on: #dcd3fa;
+  --key-on-icon: #5438bd;
+  --key-off: #e2e5ef;
+  --key-off-text: #7a8398;
+  --key-line: rgb(20 26 46 / 0.18);
+  --key-panel: #ffffff;
+  --key-quiet: #e9ebf5;
+  --key-ring: #7357dc;
+  --accent-hover: #563fbb;
+  --accent-press: #45309f;
+  --accent-busy: #8474d3;
+  --danger-solid: #c2334f;
+  --danger-solid-hover: #a92741;
+  --danger-solid-press: #8c1c34;
+  --ok-solid: #13805c;
+  --switch-off: #a7afc0;
+  --chip: #ffffff;
+  --chip-edge: #f1f3fb;
   --av-s: 70%;
   --av-l: 90%;
   --av-text-l: 38%;

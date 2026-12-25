@@ -12,22 +12,30 @@ import io.livekit.android.RoomOptions
 import io.livekit.android.events.RoomEvent
 import io.livekit.android.renderer.TextureViewRenderer
 import io.livekit.android.room.Room
+import io.livekit.android.room.participant.LocalParticipant
 import io.livekit.android.room.participant.Participant
 import io.livekit.android.room.participant.VideoTrackPublishOptions
 import io.livekit.android.room.track.CameraPosition
+import io.livekit.android.room.track.LocalAudioTrack
 import io.livekit.android.room.track.LocalVideoTrack
 import io.livekit.android.room.track.Track
+import io.livekit.android.room.track.TrackException
 import io.livekit.android.room.track.VideoTrack
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 原生通话（ADR-0030）：连 LiveKit 房间、开关麦克风和摄像头、听筒 / 扬声器。整个 App 同时只有一个通话，放在这里，
@@ -116,11 +124,15 @@ object CallSession {
     private var appContext: Context? = null
     private var people: Map<String, PersonInfo> = emptyMap()
     private var lastIds: List<String> = emptyList()
-    private var micAllowed = false
-    private var camAllowed = false
-    /** 摄像头想开（视频通话一开始开；没权限时等权限） */
-    private var camWanted = false
-    private var micWanted = true
+    private val mic = CallSwitch(waits = true)
+    private val cam = CallSwitch(waits = false)
+    private var micJob: Job? = null
+    private var camJob: Job? = null
+    private var closeJob: Job? = null
+    private var recheckJob: Job? = null
+    /** 正在发（或者正在开）的麦克风、摄像头 */
+    private var micTrack: LocalAudioTrack? = null
+    private var camTrack: LocalVideoTrack? = null
     private var front = true
     private var connectJob: Job? = null
     /** 装在摄像头上的美颜（第一次开摄像头时装上，之后开关只改 enabled，不用重开摄像头） */
@@ -147,8 +159,9 @@ object CallSession {
         appContext = context.applicationContext
         people = known
         lastIds = emptyList()
-        micWanted = true
-        camWanted = info.video
+        mic.begin(true)
+        // 视频通话一开始就想开摄像头，语音通话点了按钮才开
+        cam.begin(info.video)
         front = true
         _ui.value = Ui(info = info, camOn = false, output = if (info.video) CallOutput.SPEAKER else CallOutput.EARPIECE, beautyOn = beautyPref(context))
         // 通知栏常驻「通话中」（点了回到原生通话界面），切后台、锁屏时声音和摄像头不断
@@ -172,7 +185,39 @@ object CallSession {
             r.events.events.collect { event ->
                 when (event) {
                     is RoomEvent.Reconnecting -> setState(State.RECONNECTING)
-                    is RoomEvent.Reconnected -> setState(State.CONNECTED)
+                    is RoomEvent.Reconnected -> {
+                        setState(State.CONNECTED)
+                        // 断线时才给的权限、没开成的现在开；原来就开着的 LiveKit 自己会接回来
+                        applyMedia()
+                        recheckMic()
+                    }
+                    is RoomEvent.TrackUnpublished -> if (event.participant is LocalParticipant && !connected()) {
+                        // 断太久，LiveKit 把整条线重建：原来静音的麦克风它不接回来，连上后还会把那一条拿掉。
+                        // 下次开换一条新的，不然刚取消静音就被它拿掉，按钮写着开着，对方听不到
+                        val old = micTrack
+                        if (old != null && event.publication.track === old && event.publication.muted) {
+                            micTrack = null
+                            closeJob = scope?.launch { discard(old) }
+                        }
+                    }
+                    is RoomEvent.TrackPublished -> if (event.participant is LocalParticipant) {
+                        // 断线重连后 LiveKit 会把原来开着的再发一遍，它发完之前点的静音它不知道：
+                        // 不再关一次的话，按钮写着静音，对方却还听得到
+                        if (!mic.on) mic.forget()
+                        if (!cam.on) cam.forget()
+                        applyMedia()
+                    }
+                    is RoomEvent.TrackPublicationFailed -> {
+                        // 重新发的时候又断了，LiveKit 就不管它了：我们接着试
+                        if (event.track is LocalAudioTrack) {
+                            // 正在开的那一次失败了，它自己会收拾、再试
+                            if (micJob?.isActive != true) micTrack = null
+                            mic.forget()
+                        } else {
+                            cam.forget()
+                        }
+                        applyMedia()
+                    }
                     is RoomEvent.Disconnected -> if (_ui.value.info != null) setState(State.FAILED)
                     is RoomEvent.FailedToConnect -> setState(State.FAILED)
                     else -> {}
@@ -203,6 +248,11 @@ object CallSession {
                     connectedAt = if (first) SystemClock.elapsedRealtime() else _ui.value.connectedAt,
                 )
                 if (first) listener?.onConnected(callId)
+                // 点了「重试」的：原来的麦克风、摄像头断开时 LiveKit 已经收掉了，都重新开
+                micTrack = null
+                camTrack = null
+                mic.forget()
+                cam.forget()
                 applyMedia()
                 refresh()
             } catch (e: Exception) {
@@ -212,56 +262,85 @@ object CallSession {
         }
     }
 
-    /** 通话界面要到（或者没要到）麦克风、摄像头权限 */
+    /** 重新连上以后过一会儿再看一眼：麦克风该开着，其实没在发（连着重建两次的，LiveKit 会漏掉），就再开一次。不然自己看不出来，对方一直听不到 */
+    private fun recheckMic() {
+        recheckJob?.cancel()
+        recheckJob = scope?.launch {
+            delay(RECHECK_MS)
+            if (connected() && room?.localParticipant?.getTrackPublication(Track.Source.MICROPHONE) == null) {
+                mic.forget()
+                applyMedia()
+            }
+        }
+    }
+
+    /**
+     * 系统现在给没给麦克风、摄像头权限。权限框点完时、每次回到通话界面时由界面来说（可能刚去手机设置里补上）。
+     * 和上次一样就什么都不会变，画面也不重画
+     */
     @JvmStatic
-    fun permissions(mic: Boolean, cam: Boolean) {
-        micAllowed = mic
-        camAllowed = cam
-        _ui.value = _ui.value.copy(micDenied = !mic, camDenied = camWanted && !cam)
+    fun permissions(micAllowed: Boolean, camAllowed: Boolean) {
+        val info = _ui.value.info ?: return
+        mic.allow(micAllowed)
+        cam.allow(camAllowed)
+        _ui.value = _ui.value.copy(micDenied = mic.denied, camDenied = cam.denied)
+        // 前台服务只等 60 秒的权限，来晚了它不知道：叫它再看一次，不然切到后台、锁屏后麦克风会没声音
+        appContext?.let { OngoingCallService.start(it, info.video, true) }
         applyMedia()
     }
 
-    /** 按想要的和有的权限开关麦克风、摄像头（连上以后才开得了） */
+    /** 权限框没点就走开了 */
+    @JvmStatic
+    fun unanswered() {
+        mic.unanswered()
+        cam.unanswered()
+    }
+
+    /** 按想要的和有的权限开关麦克风、摄像头（连上以后才开得了）。各开各的：摄像头慢，静音不能等它 */
     private fun applyMedia() {
-        val r = room ?: return
-        if (_ui.value.state != State.CONNECTED) return
-        scope?.launch {
-            try {
-                r.localParticipant.setMicrophoneEnabled(micWanted && micAllowed)
-            } catch (e: Exception) {
-                Log.w(TAG, "mic failed: ${e.javaClass.simpleName}")
+        val lp = room?.localParticipant ?: return
+        if (!connected()) return
+        // 按钮马上变，不等做成：慢了的话，刚补完权限回来的人看到还是「取消静音」会再点一下，正好点成静音
+        _ui.value = _ui.value.copy(micOn = mic.on, camOn = cam.on)
+        // 静音、关摄像头先在手机上停，不等服务器：网络不好时一次要等十几秒，这期间不能还听得到、看得到他
+        micTrack?.enabled = mic.on
+        camTrack?.enabled = cam.on
+        if (micJob?.isActive != true) micJob = settle(mic, "mic") {
+            if (it && lp.getTrackPublication(Track.Source.MICROPHONE) == null) publishMic(lp) else lp.setMicrophoneEnabled(it)
+        }
+        if (camJob?.isActive != true) camJob = settle(cam, "camera") {
+            if (it && lp.getTrackPublication(Track.Source.CAMERA) == null) publishCamera(lp) else lp.setCameraEnabled(it)
+        }
+    }
+
+    private fun settle(switch: CallSwitch, name: String, set: suspend (Boolean) -> Boolean): Job? {
+        if (switch.settled) return null
+        return scope?.launch {
+            switch.settle(::connected) {
+                try {
+                    set(it)
+                } catch (e: CancellationException) {
+                    // 挂断了：别接着往下开
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "$name failed: ${e.javaClass.simpleName}")
+                    false
+                }
             }
-            try {
-                val lp = r.localParticipant
-                if (camWanted && camAllowed && lp.getTrackPublication(Track.Source.CAMERA) == null) publishCamera(lp)
-                else lp.setCameraEnabled(camWanted && camAllowed)
-            } catch (e: Exception) {
-                Log.w(TAG, "camera failed: ${e.javaClass.simpleName}")
-            }
-            _ui.value = _ui.value.copy(micOn = micWanted && micAllowed, camOn = camWanted && camAllowed)
+            _ui.value = _ui.value.copy(micOn = mic.on, camOn = cam.on)
             refresh()
         }
     }
 
+    private fun connected() = _ui.value.state == State.CONNECTED
+
+    /** 静音、取消静音。没有麦克风权限时返回 false，由界面去要 */
     @JvmStatic
-    fun toggleMic() {
-        micWanted = !micWanted
-        _ui.value = _ui.value.copy(micOn = micWanted && micAllowed)
-        applyMedia()
-    }
+    fun toggleMic(): Boolean = mic.toggle().also { if (it) applyMedia() }
 
     /** 开关摄像头。没有摄像头权限时返回 false，由界面去要 */
     @JvmStatic
-    fun toggleCam(): Boolean {
-        if (!camWanted && !camAllowed) {
-            camWanted = true
-            return false
-        }
-        camWanted = !camWanted
-        _ui.value = _ui.value.copy(camOn = camWanted && camAllowed)
-        applyMedia()
-        return true
-    }
+    fun toggleCam(): Boolean = cam.toggle().also { if (it) applyMedia() }
 
     @JvmStatic
     fun switchCamera() {
@@ -281,17 +360,67 @@ object CallSession {
     }
 
     /**
+     * 第一次开麦克风：和 setMicrophoneEnabled 一样，只是没开成时下次换一条新的。用同一条再试的话，
+     * 如果上次服务器收到了、只是回答在断线时丢了，它不会再回答，每次都白等 20 秒，声音断断续续
+     */
+    private suspend fun publishMic(lp: LocalParticipant): Boolean {
+        // 断线重连后 LiveKit 正在重新发的也是这一条：跟着它，不另开一条，不然对方听到两份
+        val track = micTrack ?: lp.createAudioTrack().also { micTrack = it }
+        var published = false
+        // 它还没发完：这次不算，留着这一条，下次再看就发好了。这时丢掉的话，它发出去的是一条坏的，再怎么点都没声音
+        var resending = false
+        val listener = object : LocalParticipant.PublishListener {
+            override fun onPublishFailure(exception: Exception) {
+                resending = exception.cause is TrackException.DuplicateTrackException
+            }
+        }
+        try {
+            track.prewarm()
+            track.start()
+            published = lp.publishAudioTrack(track, publishListener = listener) || lp.getTrackPublication(Track.Source.MICROPHONE)?.track === track
+        } finally {
+            if (!published && !resending) {
+                micTrack = null
+                discard(track)
+            }
+        }
+        return published
+    }
+
+    /** 没发布成的麦克风、摄像头没人管了，自己关掉。摄像头要等它开完才关得了，放在后台等，不卡住画面 */
+    private suspend fun discard(track: Track) = withContext(NonCancellable + Dispatchers.IO) {
+        try {
+            if (track is LocalAudioTrack) track.stopPrewarm()
+            track.stop()
+            track.dispose()
+        } catch (e: Exception) {
+            Log.w(TAG, "track not closed: ${e.javaClass.simpleName}")
+        }
+    }
+
+    /**
      * 第一次开摄像头：和 setCameraEnabled 一样建摄像头、开始拍、发布成「摄像头」，只是带上美颜处理器（美颜关着时原样交出去）。
      * 之后关了再开、换前后摄像头还是 setCameraEnabled / switchCamera。
      * 不用 restartTrack 装：它会换掉已经发布的轨道，LiveKit 的统计还在读旧的，App 会崩
      */
-    private suspend fun publishCamera(lp: io.livekit.android.room.participant.LocalParticipant) {
+    private suspend fun publishCamera(lp: LocalParticipant): Boolean {
         val processor = BeautyProcessor { beautyTooSlow() }.also { it.enabled = _ui.value.beautyOn }
         val options = lp.videoTrackCaptureDefaults.copy(position = if (front) CameraPosition.FRONT else CameraPosition.BACK)
         val track = lp.createVideoTrack("", options, processor)
-        track.startCapture()
-        beauty = processor
-        lp.publishVideoTrack(track, VideoTrackPublishOptions(null, lp.videoTrackPublishDefaults, Track.Source.CAMERA))
+        camTrack = track
+        var published = false
+        try {
+            track.startCapture()
+            beauty = processor
+            published = lp.publishVideoTrack(track, VideoTrackPublishOptions(null, lp.videoTrackPublishDefaults, Track.Source.CAMERA))
+        } finally {
+            // 没发布成（断网，或者正好挂断）：不关掉的话它一直开着
+            if (!published) {
+                camTrack = null
+                discard(track)
+            }
+        }
+        return published
     }
 
     /** 手机处理不过来（在摄像头的线程上调）：关掉，以后也不自动开（用户可以再手动打开） */
@@ -312,6 +441,8 @@ object CallSession {
 
     private const val PREFS = "chat_calls"
     private const val BEAUTY = "beauty"
+    /** 重新连上以后多久再核对麦克风：LiveKit 自己接回来一般一两秒 */
+    private const val RECHECK_MS = 10_000L
 
     /** 前置摄像头（自己的画面镜像显示） */
     @JvmStatic
@@ -392,8 +523,11 @@ object CallSession {
         connectJob?.cancel()
         connectJob = null
         val old = room
+        val opening = listOfNotNull(micJob, camJob, closeJob)
         room = null
         beauty = null
+        micTrack = null
+        camTrack = null
         speaker?.stop()
         speaker = null
         scope?.cancel()
@@ -406,17 +540,19 @@ object CallSession {
             // 通话界面（如果开着）看到 info 变成空会自己关
             context.sendBroadcast(Intent(ACTION_ENDED).setPackage(context.packageName))
         }
-        old?.let { releaseRoom(it) }
+        old?.let { releaseRoom(it, opening) }
     }
 
     /**
      * 断开、释放房间放在后台线程：LiveKit 的 disconnect 里用 runBlocking 等「已断开」这些事件交出去，
-     * 事件没有缓冲，要等收事件的人（我们在主线程上收）拿走。在主线程上调就是主线程等自己：整个 App 卡死，挂断按不动
+     * 事件没有缓冲，要等收事件的人（我们在主线程上收）拿走。在主线程上调就是主线程等自己：整个 App 卡死，挂断按不动。
+     * 麦克风、摄像头正开到一半、正在关就挂断的，先等它们关好（[discard]）再释放：释放完摄像头才开起来，App 会崩
      */
-    private fun releaseRoom(r: Room) {
+    private fun releaseRoom(r: Room, opening: List<Job>) {
         Thread({
             try {
                 r.disconnect()
+                runBlocking { withTimeoutOrNull(5_000) { opening.joinAll() } }
                 r.release()
             } catch (e: Exception) {
                 Log.w(TAG, "release failed: ${e.javaClass.simpleName}")
@@ -453,6 +589,9 @@ object CallSession {
         _ui.value = _ui.value.copy(people = list)
     }
 
+    /** 他的麦克风开没开。重开过的会留下一条没声音的旧的，一直算「开着」（见 [publishMic]）：以最新的那条为准 */
+    private fun micOn(p: Participant) = p.trackPublications.values.lastOrNull { it.source == Track.Source.MICROPHONE }?.muted == false
+
     private fun person(p: Participant, local: Boolean): Person {
         val id = p.identity?.value ?: ""
         val known = people[id]
@@ -463,7 +602,7 @@ object CallSession {
             name = known?.name ?: p.name ?: "",
             isLocal = local,
             speaking = p.isSpeaking,
-            micOn = p.isMicrophoneEnabled,
+            micOn = micOn(p),
             video = video,
             screen = screen,
             avatarUrl = known?.avatarUrl,

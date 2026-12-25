@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Dialog } from '../ui/Dialog'
-import { CameraIcon, CloseIcon, FlashIcon, GalleryIcon, PlayIcon, RepeatIcon, SendIcon, SwitchCameraIcon } from '../ui/icons'
+import { CameraIcon, CloseIcon, FlashIcon, GalleryIcon, PlayIcon, RepeatIcon, ArrowUpIcon, SwitchCameraIcon } from '../ui/icons'
 import { fixInfiniteDuration } from './videoDuration'
 import { formatClock } from './voice'
 import { currentPlatform } from '../calls/mediaErrors'
@@ -759,7 +759,7 @@ export function CameraDialog({
             </button>
             <button type="button" className="camera-send" onClick={use}>
               {t('chat.cameraSend')}
-              <SendIcon aria-hidden="true" />
+              <ArrowUpIcon aria-hidden="true" />
             </button>
           </div>
         ) : (

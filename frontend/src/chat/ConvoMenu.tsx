@@ -9,7 +9,7 @@ export interface ConvoMenuItem {
   disabled?: boolean
   /** 有风险的项（撤回）：红色 */
   danger?: boolean
-  /** 左边的 18px 线条图标 */
+  /** 左边的线条图标 */
   icon?: ReactNode
   /** 鼠标停在这一项上时的说明（读屏也会念） */
   hint?: string

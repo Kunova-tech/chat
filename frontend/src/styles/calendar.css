@@ -68,7 +68,7 @@
   padding: 0 22px 0 16px;
   border: 0;
   border-radius: 24px;
-  background: var(--violet);
+  background: var(--accent);
   color: var(--on-accent);
   font: inherit;
   font-weight: 600;
@@ -77,7 +77,7 @@
 }
 
 .cal-new:hover {
-  filter: brightness(1.08);
+  background: var(--accent-hover);
 }
 
 .cal-prefs {
@@ -437,8 +437,14 @@
   font-size: var(--text-xs);
 }
 
+.cal-join.is-compact svg {
+  width: 14px;
+  height: 14px;
+}
+
 /* 在紫色方块上，「加入」要反过来（白底紫字），不然和方块一个颜色 */
-.cal-tone-solid .cal-join {
+.cal-tone-solid .cal-join,
+.cal-tone-solid .cal-join:is(:hover, :active):not(:disabled) {
   background: var(--on-accent);
   color: var(--iris);
 }
@@ -1321,13 +1327,13 @@
   padding: 0;
   border: 0;
   border-radius: 24px;
-  background: var(--violet);
+  background: var(--accent);
   color: var(--on-accent);
   cursor: pointer;
 }
 
 .cal-new-more:hover {
-  filter: brightness(1.08);
+  background: var(--accent-hover);
 }
 
 .cal-new-group.is-small .cal-new-more {

@@ -365,7 +365,7 @@ function Controls({ room, phone, speaker, onMinimize, onHangUp }: {
   return (
     <div className="call-controls" role="toolbar" aria-label={t('calls.inCall')}>
       {control(room.micOn ? t('calls.mute') : t('calls.unmute'), room.micOn ? <MicIcon /> : <MicOffIcon />, room.toggleMic, !room.micOn)}
-      {control(room.camOn ? t('calls.cameraOff') : t('calls.cameraOn'), room.camOn ? <VideoIcon /> : <VideoOffIcon />, room.toggleCam, room.camOn)}
+      {control(room.camOn ? t('calls.cameraOff') : t('calls.cameraOn'), room.camOn ? <VideoIcon /> : <VideoOffIcon />, room.toggleCam, !room.camOn)}
       {/* 手机上换前后摄像头；共享屏幕只有电脑上有（手机要额外的系统权限，以后再说） */}
       {phone
         ? control(t('calls.switchCamera'), <SwitchCameraIcon />, room.switchCamera)
