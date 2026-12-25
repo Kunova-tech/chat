@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newEmployee, signInThroughUi, startChatThroughUi } from './helpers'
 
-// 手机上的消息手势：往右滑一条消息就回复它；点一下或长按弹出 WhatsApp 式的操作层（表情在上、菜单在下，点暗处关掉）
+// 手机上的消息手势：往右滑一条消息就回复它；点一下或长按弹出 WhatsApp 式的操作层（表情在上、菜单在下，点暗处关掉），双击只弹一条表情
 
 const finger = async (page: Page) => {
   const cdp = await page.context().newCDPSession(page)
@@ -92,6 +92,35 @@ test('on a phone, swiping a message right replies to it; a tap or long-press ope
   const at = await point()
   await page.touchscreen.tap(at.x, at.y)
   await expect(layer).toBeVisible()
+  await page.waitForTimeout(400)
+  await page.touchscreen.tap(195, 8)
+  await expect(layer).toBeHidden()
+
+  // 双击：只弹一条表情，不变暗、没有菜单，条在屏幕里；点一个就放上去
+  const twice = async () => {
+    const p = await point()
+    await page.touchscreen.tap(p.x, p.y)
+    await page.touchscreen.tap(p.x, p.y)
+  }
+  const bar = page.locator('.msg-react-bar')
+  await twice()
+  await expect(bar).toBeVisible()
+  await page.waitForTimeout(400)
+  await expect(layer).toBeHidden()
+  const place = (await bar.boundingBox())!
+  expect(place.x).toBeGreaterThanOrEqual(0)
+  expect(place.x + place.width).toBeLessThanOrEqual(390)
+  if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT })
+  await bar.getByRole('button', { name: '👍' }).tap()
+  await expect(bar).toHaveCount(0)
+  await expect(page.getByRole('log').locator('.msg', { hasText: text }).getByRole('button', { name: /👍/ }).first()).toBeVisible()
+  // 「＋」直接摊开全部表情，点暗处一次就关
+  await page.waitForTimeout(300)
+  await twice()
+  await page.waitForTimeout(400)
+  await bar.getByRole('button', { name: '更多表情' }).tap()
+  await expect(layer.locator('.msg-focus-picker')).toBeVisible()
+  await expect(layer.getByRole('menuitem')).toHaveCount(0)
   await page.waitForTimeout(400)
   await page.touchscreen.tap(195, 8)
   await expect(layer).toBeHidden()

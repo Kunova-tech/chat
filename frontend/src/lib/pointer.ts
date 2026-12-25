@@ -11,8 +11,8 @@ let pressedOn: EventTarget | null = null
 let putsAway = false
 /** 同样宽度下见过的最高的可见高度 */
 const tallest = new Map<number, number>()
-/** 点别处就收掉的：输入框上面的表情、贴纸面板，「⋯」和右键菜单，消息的表情面板 */
-const POPUPS = '.sticker-panel, .convo-menu, .emoji-picker'
+/** 点别处就收掉的：输入框上面的表情、贴纸面板，「⋯」和右键菜单，消息的表情面板、双击弹出的那条表情 */
+const POPUPS = '.sticker-panel, .convo-menu, .emoji-picker, .msg-react-bar'
 /** 点过、按过之后还没用 Tab 走过：这时候落到按钮上的焦点是菜单、弹窗关掉后还回来的 */
 let pointing = false
 

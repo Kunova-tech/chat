@@ -1,7 +1,7 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useBackClose } from '../native/backStack'
-import { emojiSrc, splitEmoji } from './emojiImage'
+import { emojiSrc, splitPictures } from './emojiImage'
 import { EmojiPanel } from './EmojiPanel'
 
 /**
@@ -58,7 +58,7 @@ export function ComposerEmojiPanel({ onPick, onClose, focusSearch, footer, phone
  * 表情本身还留在这一层里（透明），宽度和 textarea 里的完全一样，换行和光标位置对得上。
  */
 export function EmojiMirror({ text }: { text: string }) {
-  const parts = splitEmoji(text)
+  const parts = splitPictures(text)
   return (
     <div className="composer-mirror" aria-hidden="true">
       {parts.map((p, i) =>
