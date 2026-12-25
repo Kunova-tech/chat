@@ -904,6 +904,36 @@ describe('message actions: phone', () => {
     expect(bar()).toBeNull()
   })
 
+  it('iPhone: a double tap works when the browser sends one late click or none at all', () => {
+    show(message({ senderId: 'u2' }), true, false)
+    const touchOnly = () => {
+      fireEvent.pointerDown(body(), finger)
+      fireEvent.touchStart(body(), touch(100, 100))
+      act(() => void vi.advanceTimersByTime(60))
+      fireEvent.pointerUp(body(), finger)
+      fireEvent.touchEnd(body())
+    }
+    // 一个 click 都不来
+    touchOnly()
+    act(() => void vi.advanceTimersByTime(120))
+    touchOnly()
+    expect(bar()).not.toBeNull()
+    act(() => void vi.advanceTimersByTime(1000))
+    expect(layer()).toBeNull()
+    fireEvent.pointerDown(document.body, finger)
+    expect(bar()).toBeNull()
+    act(() => void vi.advanceTimersByTime(1000))
+    // 只来第一下的 click；双击以后又晚到一个
+    tap(body())
+    act(() => void vi.advanceTimersByTime(120))
+    touchOnly()
+    expect(bar()).not.toBeNull()
+    fireEvent.click(body())
+    act(() => void vi.advanceTimersByTime(1000))
+    expect(bar()).not.toBeNull()
+    expect(layer()).toBeNull()
+  })
+
   it('double tap: a tap elsewhere or the back key only puts the row away; ＋ opens all emoji', () => {
     show(message({ senderId: 'u2' }), true, false)
     const open = () => {
