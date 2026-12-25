@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { apiDevice, newEmployee, newDevice, pickFromMoreMenu, signInThroughUi, startChatThroughUi } from './helpers'
+import { apiDevice, newDevice, newEmployee, orderSaved, pickFromMoreMenu, signInThroughUi, startChatThroughUi } from './helpers'
 
 // 「最近」也能拖着排顺序：排过以后有新消息的聊天和新聊天都到最上面，没新消息的留在拖过的位置，「按时间排」回到自动排序
 
@@ -23,7 +23,7 @@ async function dragAbove(page: Page, from: Locator, to: Locator, holding?: () =>
   const b = (await to.boundingBox())!
   await page.mouse.move(x, b.y + 3, { steps: 15 })
   await holding?.()
-  await page.mouse.up()
+  await orderSaved(page, () => page.mouse.up())
   // dnd-kit 放下后 50ms 内会吞掉所有点击（防止松手被当成点了这一项）：等它撤掉，下一步马上点别的按钮才点得到
   await page.waitForTimeout(80)
 }
@@ -91,7 +91,7 @@ test('Recent can be reordered by dragging; a chat with a new message and a new c
   await expect(recentList).toHaveText([new RegExp(nameD), new RegExp(nameB), new RegExp(nameA), new RegExp(nameC)])
 
   // 按时间排：回到最新消息在前（丁、乙、丙、甲），按钮不见了
-  await sortByTime.click()
+  await orderSaved(page, () => sortByTime.click())
   await expect(recentList).toHaveText([new RegExp(nameD), new RegExp(nameB), new RegExp(nameC), new RegExp(nameA)])
   await expect(sortByTime).toHaveCount(0)
   await page.reload()
@@ -149,7 +149,7 @@ async function touchDrag(page: Page, from: Locator, to: Locator) {
     await send('touchMove', [{ x: at.x, y: at.y + ((toY - at.y) * i) / steps }])
     await page.waitForTimeout(16)
   }
-  await send('touchEnd', [])
+  await orderSaved(page, () => send('touchEnd', []))
 }
 
 test('on a phone, long-press and drag reorders Recent', async ({ browser, request }) => {

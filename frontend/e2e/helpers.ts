@@ -217,6 +217,18 @@ export async function api<T>(page: Page, method: string, path: string, body?: un
 }
 
 /**
+ * 做一件会改顺序、改置顶的事（松手、点「按时间排」），等服务器存好才往下走。
+ * 界面是先改了再存的：看到新顺序就马上刷新，请求会被刷新掐断，顺序没存上
+ */
+export async function orderSaved(page: Page, change: () => Promise<unknown>) {
+  const saved = page.waitForResponse(
+    (r) => ['PUT', 'DELETE'].includes(r.request().method()) && /(order|\/pin)$/.test(new URL(r.url()).pathname),
+    { timeout: 10_000 },
+  )
+  await Promise.all([saved, change()])
+}
+
+/**
  * 在页面上点「新聊天」，按邮箱找到同事（名字可能重，邮箱不会），选上，开始私聊。
  * 选 2 人起弹窗变成「新建群组」，群名不填（用大家的名字）
  */

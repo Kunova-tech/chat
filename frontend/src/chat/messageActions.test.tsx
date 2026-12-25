@@ -11,6 +11,7 @@ import { stubViewport } from '../test/media'
 import { MessageItem } from './MessageItem'
 import type { MemberMap } from './names'
 import { useEditDraft } from './editDraft'
+import { reloadQuickEmoji } from './quickEmoji'
 import { useReplyDraft } from './replyDraft'
 import { hideForMe, recall, toggleReaction } from './sync'
 import { hoverMessages } from '../test/messageTools'
@@ -40,6 +41,8 @@ vi.mock('./sync', () => ({
 // jsdom 没有 showModal：补一个，行为和浏览器一样（加 open、关的时候发 close 事件、焦点回到打开前的元素）
 const opener = new WeakMap<HTMLDialogElement, Element | null>()
 beforeEach(() => {
+  localStorage.removeItem('chat:quick-emoji')
+  reloadQuickEmoji()
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     opener.set(this, document.activeElement)
     this.setAttribute('open', '')
@@ -116,6 +119,26 @@ describe('message actions: desktop toolbar and menu', () => {
       .getAllByRole('button')
       .map((b) => b.getAttribute('aria-label'))
     expect(names).toEqual(['👍', '❤️', '😆', '😮', '😢', '😡', '加表情', '回复', '更多'])
+  })
+
+  it('quick emoji: one I picked from the full panel takes the last place, marked, and one click removes it', () => {
+    show(message({ senderId: 'u2', reactions: [{ emoji: '😂', userIds: ['u2'] }, { emoji: '👌', userIds: ['u1', 'u2'] }] }))
+    const bar = screen.getByRole('toolbar', { name: '消息操作' })
+    const buttons = within(bar).getAllByRole('button')
+    expect(buttons.slice(0, 7).map((b) => b.getAttribute('aria-label'))).toEqual(['👍', '❤️', '😆', '😮', '😢', '👌', '加表情'])
+    expect(buttons[5]).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(buttons[5])
+    expect(toggleReaction).toHaveBeenCalledWith(expect.objectContaining({ id: 'm1' }), '👌', 'u1')
+  })
+
+  it('an emoji picked from the full panel is in the quick row of the next message', () => {
+    const first = show(message({ senderId: 'u2' }))
+    fireEvent.click(screen.getByRole('button', { name: '加表情' }))
+    fireEvent.click(screen.getByRole('button', { name: '🎉' }))
+    first.unmount()
+    show(message({ id: 'm2', senderId: 'u2' }))
+    const names = within(screen.getByRole('toolbar', { name: '消息操作' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
+    expect(names.slice(0, 7)).toEqual(['👍', '❤️', '😆', '😮', '😢', '🎉', '加表情'])
   })
 
   it('toolbar: only there while the mouse is on the bubble, not the empty space beside it (thousands of messages would each carry one)', () => {
@@ -613,6 +636,15 @@ describe('message actions: phone', () => {
     expect(within(sheet).getAllByRole('button', { name: /^(👍|❤️|😆|😮|😢|😡)$/ })).toHaveLength(6)
     expect(within(sheet).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['回复', '复制', '转发', '多选', '置顶到聊天顶部', '编辑', '删除'])
     expect(within(sheet).queryByText(/^编辑于/)).not.toBeInTheDocument()
+  })
+
+  it('sheet: the emoji I already put there is in the row and marked, even when it is not a common one', () => {
+    show(message({ senderId: 'u2', reactions: [{ emoji: '👌', userIds: ['u1'] }] }))
+    fireEvent.touchStart(body(), touch(100, 100))
+    act(() => void vi.advanceTimersByTime(401))
+    const row = document.querySelector<HTMLElement>('.msg-focus-emoji')!
+    expect(within(row).getAllByRole('button')).toHaveLength(7)
+    expect(within(row).getByRole('button', { name: '👌' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('sheet: the top says which message was pressed (the sheet often covers it)', () => {

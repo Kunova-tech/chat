@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { newDevice, newEmployee, pickFromMoreMenu, signInThroughUi, startChatThroughUi } from './helpers'
+import { newDevice, newEmployee, orderSaved, pickFromMoreMenu, signInThroughUi, startChatThroughUi } from './helpers'
 
 // 置顶的聊天可以拖着排顺序：拖到上面、刷新还在；拖到「最近」就取消置顶
 
@@ -24,7 +24,7 @@ async function dragTo(page: Page, from: Locator, to: Locator, where: 'top' | 'mi
   const targetY = where === 'top' ? b.y + 3 : b.y + b.height / 2
   await page.mouse.move(x, targetY, { steps: 15 })
   await holding?.()
-  await page.mouse.up()
+  await orderSaved(page, () => page.mouse.up())
   // dnd-kit 放下后 50ms 内会吞掉所有点击（防止松手被当成点了这一项）：等它撤掉，下一步马上点别的按钮才点得到
   await page.waitForTimeout(80)
 }
@@ -108,6 +108,8 @@ test('a chat in Recent can be dragged into an empty Pinned, and it stays under t
 
   const pinnedList = page.getByRole('region', { name: '已置顶' }).getByRole('listitem')
   const recentList = page.getByRole('region', { name: '最近' }).getByRole('listitem').filter({ hasNotText: '我的笔记' })
+  // 刚打开时先显示本机缓存的列表，服务器的到了可能多出一个、往下挤一格：等顺序定了再量位置，不然按下去的是别的聊天
+  await expect(recentList).toHaveText([new RegExp(nameB), new RegExp(nameA), new RegExp(nameC)])
   await expect(page.getByRole('region', { name: '已置顶' })).toHaveCount(0)
 
   // 拖丙往上：拿起后才出现「置顶」的空框（把列表往下推），拖着的项还得在手底下
@@ -124,7 +126,7 @@ test('a chat in Recent can be dragged into an empty Pinned, and it stays under t
   const held = (await page.locator('.convo-list li.is-dragging').boundingBox())!
   expect(Math.abs(held.y + held.height / 2 - (z.y + z.height / 2))).toBeLessThan(6)
   await shot(page, 'pin-drag-from-recent')
-  await page.mouse.up()
+  await orderSaved(page, () => page.mouse.up())
 
   await expect(pinnedList).toHaveText([new RegExp(nameA)])
   await expect(recentList).toHaveText([new RegExp(nameB), new RegExp(nameC)])
@@ -164,7 +166,9 @@ async function touchGesture(page: Page, at: { x: number; y: number }, to?: { x: 
       await page.waitForTimeout(16)
     }
   }
-  await send('touchEnd', [])
+  // 拖了才会存，按住不动的不会
+  if (to) await orderSaved(page, () => send('touchEnd', []))
+  else await send('touchEnd', [])
 }
 
 // 手机上点聊天头部的 ⋯ 打开「聊天资料」页，「置顶」是那里的一个按钮；点完回到聊天

@@ -20,6 +20,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  FakeRecorder.latest = null
 })
 
 /** 假摄像头：每次开给一个只会被 stop 的画面轨（不能变焦，放大靠裁画面），第一次给的是 track；要了麦克风再给一个声音轨 */
@@ -50,16 +51,24 @@ function fakeCamera() {
 class FakeRecorder {
   static isTypeSupported = (type: string) => type.startsWith('video/mp4')
   static empty = false
+  /** 最近建的一个 */
+  static latest: FakeRecorder | null = null
   mimeType = 'video/mp4'
   state = 'inactive'
+  /** 吐过第一块了 */
+  fed = false
   ondataavailable: ((e: { data: Blob }) => void) | null = null
   onstart: ((e: { timeStamp: number }) => void) | null = null
   onstop: (() => void) | null = null
+  constructor() {
+    FakeRecorder.latest = this
+  }
   start() {
     this.state = 'recording'
     setTimeout(() => {
       this.onstart?.({ timeStamp: performance.now() })
       if (!FakeRecorder.empty) this.ondataavailable?.({ data: new Blob(['v'], { type: 'video/mp4' }) })
+      this.fed = true
     })
   }
   stop() {
@@ -90,6 +99,16 @@ afterEach(() => {
 })
 
 const wait = (ms: number) => act(() => new Promise((done) => setTimeout(done, ms)))
+/**
+ * 等到真的在录、录到了第一块：快门能按了，录像机可能还在预热，这时按下去只是先记着。
+ * 不能写死等几十毫秒，机器忙的时候不够。只有真的录像机才设 onstop，预热的那个没有
+ */
+const recordingStarted = () =>
+  waitFor(() => {
+    expect(FakeRecorder.latest?.onstop).toBeTruthy()
+    expect(FakeRecorder.latest?.state).toBe('recording')
+    expect(FakeRecorder.latest?.fed).toBe(true)
+  })
 const shutter = () => screen.getByRole('button', { name: /Take photo|Stop|Start/ })
 
 describe('CameraDialog', () => {
@@ -175,10 +194,9 @@ describe('CameraDialog', () => {
     const onUse = vi.fn()
     render(<CameraDialog open onClose={vi.fn()} onUse={onUse} />)
     await waitFor(() => expect(shutter()).toBeEnabled())
-    await wait(20) // 预热
 
     fireEvent.pointerDown(shutter(), { button: 0, clientY: 500 })
-    await wait(350)
+    await recordingStarted()
     // 录着：正中红色计时，关闭、模式都藏起来
     expect(screen.getByRole('status')).toHaveTextContent(/^0:0\d$/)
     // 开始录，提示就藏起来（占着位置，快门不跳，和安卓 App 一样）
@@ -203,10 +221,9 @@ describe('CameraDialog', () => {
     vi.stubGlobal('MediaRecorder', FakeRecorder)
     render(<CameraDialog open onClose={vi.fn()} onUse={vi.fn()} />)
     await waitFor(() => expect(shutter()).toBeEnabled())
-    await wait(20)
 
     fireEvent.pointerDown(shutter(), { button: 0, clientY: 700 })
-    await wait(350)
+    await recordingStarted()
     // 往上拉过屏幕高度的 45%：放到最大（裁画面最多 3×），预览跟着放大
     fireEvent.pointerMove(shutter(), { clientY: 700 - window.innerHeight })
     // 快门上方的「1×」录着时也在（和安卓 App 一样），跟着变
@@ -246,12 +263,11 @@ describe('CameraDialog', () => {
     vi.stubGlobal('MediaRecorder', FakeRecorder)
     render(<CameraDialog open onClose={vi.fn()} onUse={vi.fn()} />)
     await waitFor(() => expect(shutter()).toBeEnabled())
-    await wait(20)
     fireEvent.click(screen.getByRole('radio', { name: 'Video' }))
     expect(screen.getByText('Tap to start recording, tap again to stop')).toBeInTheDocument()
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Start recording' }), { button: 0, clientY: 500 })
     fireEvent.pointerUp(screen.getByRole('button', { name: 'Stop' }), { clientY: 500 })
-    await wait(50)
+    await recordingStarted()
     // 松手了还在录：正中红色计时
     expect(screen.getByRole('status')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument()
@@ -292,10 +308,9 @@ describe('CameraDialog', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Video message' }))
     expect(container.ownerDocument.querySelector('.camera-stage')).toHaveClass('is-note')
     await waitFor(() => expect(screen.getByRole('button', { name: 'Start a video message' })).toBeEnabled())
-    await wait(20)
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Start a video message' }), { button: 0, clientY: 500 })
     fireEvent.pointerUp(screen.getByRole('button', { name: 'Stop' }), { clientY: 500 })
-    await wait(50)
+    await recordingStarted()
     fireEvent.pointerDown(screen.getByRole('button', { name: 'Stop' }), { button: 0, clientY: 500 })
     fireEvent.pointerUp(screen.getByRole('button', { name: 'Stop' }), { clientY: 500 })
     // 停了先在圆里放一遍，不马上发
@@ -324,16 +339,14 @@ describe('CameraDialog', () => {
     fakeFrames()
     render(<CameraDialog open onClose={vi.fn()} onUse={vi.fn()} />)
     await waitFor(() => expect(shutter()).toBeEnabled())
-    await wait(20)
     fireEvent.keyDown(shutter(), { key: ' ' })
     fireEvent.keyUp(shutter(), { key: ' ' })
     expect(await screen.findByRole('button', { name: 'Send' })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Retake' }))
     await waitFor(() => expect(shutter()).toBeEnabled())
-    await wait(20)
     fireEvent.keyDown(shutter(), { key: 'Enter' })
-    await wait(350)
+    await recordingStarted()
     fireEvent.keyUp(shutter(), { key: 'Enter' })
     expect(await screen.findByRole('button', { name: 'Send' })).toBeInTheDocument()
   })
@@ -364,14 +377,13 @@ describe('CameraDialog', () => {
     render(<CameraDialog open onClose={vi.fn()} onUse={vi.fn()} />)
     await waitFor(() => expect(shutter()).toBeEnabled())
     fireEvent.click(screen.getByRole('radio', { name: 'Video' }))
-    await wait(50)
     const press = () => {
       fireEvent.pointerDown(shutter(), { button: 0, clientY: 500 })
       fireEvent.pointerUp(shutter(), { clientY: 500 })
     }
     // 停下后编码器还没收尾：再按快门不开始新的一段
     press()
-    await wait(50)
+    await recordingStarted()
     const count = made.length
     hold = true
     press()
@@ -385,7 +397,7 @@ describe('CameraDialog', () => {
 
     // 录着录着自己停了：不用按，直接到预览
     press()
-    await wait(50)
+    await recordingStarted()
     act(() => made.at(-1)!.stop())
     expect(await screen.findByRole('button', { name: 'Record again' })).toBeInTheDocument()
   })
@@ -442,9 +454,8 @@ describe('CameraDialog', () => {
     vi.stubGlobal('MediaRecorder', FakeRecorder)
     render(<CameraDialog open onClose={vi.fn()} onUse={vi.fn()} />)
     await waitFor(() => expect(shutter()).toBeEnabled())
-    await wait(20)
     fireEvent.pointerDown(shutter(), { button: 0, clientY: 500 })
-    await wait(350)
+    await recordingStarted()
     fireEvent.pointerUp(shutter(), { clientY: 500 })
     const play = await screen.findByRole('button', { name: 'Play' })
     expect(screen.getByRole('slider', { name: 'Playback position' })).toBeInTheDocument()
