@@ -109,19 +109,20 @@ describe('EmojiPanel', () => {
 describe('emoji images', () => {
   it('names each picture after its code points, without FE0F; emoji without a picture stay text', () => {
     expect(emojiKey('❤️')).toBe('2764')
-    expect(emojiSrc('❤️')).toBe('/emoji/2764.webp')
-    expect(emojiSrc('❤')).toBe('/emoji/2764.webp')
-    expect(emojiSrc('🇲🇾')).toBe('/emoji/1f1f2-1f1fe.webp')
-    expect(emojiSrc('🏳️‍🌈')).toBe('/emoji/1f3f3-200d-1f308.webp')
-    expect(emojiSrc('👨‍👩‍👧')).toBeNull() // 家庭没有图
+    expect(emojiSrc('❤️')).toBe('/emoji/noto/2764.webp')
+    expect(emojiSrc('❤')).toBe('/emoji/noto/2764.webp')
+    expect(emojiSrc('🇲🇾')).toBe('/emoji/noto/1f1f2-1f1fe.webp')
+    expect(emojiSrc('🏳️‍🌈')).toBe('/emoji/noto/1f3f3-200d-1f308.webp')
+    expect(emojiSrc('👨‍👩‍👧')).toBe('/emoji/noto/1f468-200d-1f469-200d-1f467.webp')
+    expect(emojiSrc('👍🏽')).toBeNull() // 换了肤色的没有图
     expect(emojiSrc('a')).toBeNull()
   })
 
   it('splits text into words and pictures, keeping joined emoji and flags whole', () => {
     expect(splitEmoji('没有表情')).toEqual(['没有表情'])
     expect(splitEmoji('好的👍🏳️‍🌈谢谢🇲🇾')).toEqual(['好的', { emoji: '👍' }, { emoji: '🏳️‍🌈' }, '谢谢', { emoji: '🇲🇾' }])
-    // 家庭没有图，留在文字里
-    expect(splitEmoji('全家👨‍👩‍👧')).toEqual(['全家👨‍👩‍👧'])
+    // 换了肤色的没有图，留在文字里
+    expect(splitEmoji('好的👍🏽')).toEqual(['好的👍🏽'])
   })
 
   it('shows a loading dot until the picture arrives, and falls back to text if it cannot load', () => {

@@ -85,6 +85,8 @@ class NativeCallActivity : ComponentActivity() {
     /** 点了谁放大（CallLayout.focus），null 是默认排法 */
     private var focused: String? = null
     private var last: CallSession.Ui? = null
+    /** 这个画面是哪一通电话的 */
+    private var callId: String? = null
 
     private val ended = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -92,7 +94,12 @@ class NativeCallActivity : ComponentActivity() {
         }
     }
 
-    private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
+    /** 权限框开着，还没点 */
+    private var asking = false
+    private val askPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+        asking = false
+        // 空的：框还开着就按了主页键走开，没有回答
+        if (answers.isEmpty()) CallSession.unanswered()
         reportPermissions()
     }
 
@@ -103,6 +110,7 @@ class NativeCallActivity : ComponentActivity() {
             finish()
             return
         }
+        callId = info.callId
         val config = Configuration(resources.configuration)
         config.setLocale(if (info.lang == "en") Locale.ENGLISH else Locale.SIMPLIFIED_CHINESE)
         strings = createConfigurationContext(config)
@@ -144,10 +152,32 @@ class NativeCallActivity : ComponentActivity() {
                 last?.let { renderStatus(it) }
             }
         }
-        requestMedia(info.video)
+        // 权限框开着时画面重做了（改了字体大小、折叠屏换了一面）：框还在，等它的结果，不要再问
+        asking = savedInstanceState?.getBoolean(ASKING) == true
+        // 这通电话里已经不让用摄像头的，关了画面再打开不要又问一遍（问两次以后系统就不弹框了）
+        if (!asking) requestMedia(info.video && !CallSession.ui.value.camDenied)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(ASKING, asking)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 可能刚去手机设置里补了权限回来。权限框还开着时等它的结果，不然提示会先在框后面闪出来
+        if (!asking) reportPermissions()
+    }
+
+    /** 分屏、浮窗里通话和手机设置并排开着：在旁边补了权限再点回通话，不会走 onResume */
+    override fun onTopResumedActivityChanged(isTopResumedActivity: Boolean) {
+        super.onTopResumedActivityChanged(isTopResumedActivity)
+        if (isTopResumedActivity && !asking) reportPermissions()
     }
 
     override fun onDestroy() {
+        // 权限框还开着就在「最近任务」里把通话划掉了，也是没有回答。改字体大小那种重做不算；画面关得慢，可能已经是下一通电话了
+        if (asking && isFinishing && CallSession.ui.value.info?.callId == callId) CallSession.unanswered()
         scope.cancel()
         try {
             unregisterReceiver(ended)
@@ -165,7 +195,14 @@ class NativeCallActivity : ComponentActivity() {
         val wanted = mutableListOf(Manifest.permission.RECORD_AUDIO)
         if (video) wanted.add(Manifest.permission.CAMERA)
         val missing = wanted.filter { !granted(it) }
-        if (missing.isEmpty()) reportPermissions() else askPermissions.launch(missing.toTypedArray())
+        if (missing.isEmpty()) reportPermissions() else ask(missing)
+    }
+
+    /** 要权限。用户选过「不再询问」时系统不弹框，直接回「没给」，画面上那行字告诉他去设置里开 */
+    private fun ask(permissions: List<String>) {
+        if (asking) return
+        asking = true
+        askPermissions.launch(permissions.toTypedArray())
     }
 
     private fun reportPermissions() {
@@ -197,8 +234,8 @@ class NativeCallActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        // 安卓 12 以前没有自动进入：按 Home 时自己进
-        if (Build.VERSION.SDK_INT < 31 && CallSession.active()) enterPip()
+        // 安卓 12 以前没有自动进入：按 Home 时自己进。弹权限框也会走到这里，那时不缩
+        if (Build.VERSION.SDK_INT < 31 && CallSession.active() && !asking) enterPip()
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
@@ -338,13 +375,9 @@ class NativeCallActivity : ComponentActivity() {
      * 新按钮大小是 0，整排消失，连挂断都点不到（0.13.8 及以前）
      */
     private fun addControls() {
-        micControl = Control { CallSession.toggleMic() }
-        camControl = Control {
-            if (!CallSession.toggleCam()) {
-                // 语音通话里第一次开摄像头：先要权限，给了 CallSession 自己会开
-                askPermissions.launch(arrayOf(Manifest.permission.CAMERA))
-            }
-        }
+        // 没有权限时先要权限，给了 CallSession 自己会开
+        micControl = Control { if (!CallSession.toggleMic()) ask(listOf(Manifest.permission.RECORD_AUDIO)) }
+        camControl = Control { if (!CallSession.toggleCam()) ask(listOf(Manifest.permission.CAMERA)) }
         switchControl = Control { CallSession.switchCamera() }
         beautyControl = Control { CallSession.toggleBeauty() }
         speakerControl = Control { CallSession.toggleSpeaker() }
@@ -355,7 +388,7 @@ class NativeCallActivity : ComponentActivity() {
 
     private fun renderControls(ui: CallSession.Ui) {
         val ready = ui.state == CallSession.State.CONNECTED
-        // 名字都写在按钮下面（像手机打电话的界面）；「亮」的是：静音了、摄像头开着、扩音开着
+        // 名字都写在按钮下面（像手机打电话的界面）；「亮」的（浅紫方块）是：静音了、摄像头关着、美颜开着、扩音开着，和网页一样
         micControl.show(
             if (ui.micOn) R.drawable.ic_call_mic else R.drawable.ic_call_mic_off,
             if (ui.micOn) R.string.ncall_mute else R.string.ncall_unmute,
@@ -364,7 +397,7 @@ class NativeCallActivity : ComponentActivity() {
         camControl.show(
             if (ui.camOn) R.drawable.ic_call_video else R.drawable.ic_call_video_off,
             if (ui.camOn) R.string.ncall_camera_off else R.string.ncall_camera_on,
-            ui.camOn, ready,
+            !ui.camOn, ready,
         )
         switchControl.show(R.drawable.ic_call_switch_camera, R.string.ncall_switch_camera, false, ready && ui.camOn)
         // 美颜：开着时亮；摄像头关着时点不了
@@ -519,11 +552,11 @@ class NativeCallActivity : ComponentActivity() {
 
     // ---------- 小工具 ----------
 
-    /** 底下的一个按钮：圆图标，下面是名字。[show] 只改变了的 */
+    /** 底下的一个按钮：圆的，亮着时变成浅紫的圆角方块（和网页 calls.css 的 .call-control 一样），下面是名字。[show] 只改变了的 */
     private inner class Control(onClick: () -> Unit) {
         private val button = iconButton(R.drawable.ic_call_mic, "", Color.TRANSPARENT, 56, 26, onClick = onClick)
         // 读屏软件已经从按钮读到名字了，下面的字不再读一遍
-        private val caption = text("", 11, SOFT).apply {
+        private val caption = text("", 12, CAPTION).apply {
             gravity = Gravity.CENTER
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             maxLines = 1
@@ -541,16 +574,19 @@ class NativeCallActivity : ComponentActivity() {
             val next = listOf(icon, label, on, enabled, danger)
             if (next == shown) return
             shown = next
-            button.setImageDrawable(tinted(icon, if (on && !danger) NIGHT else Color.WHITE))
-            (button.background as GradientDrawable).setColor(when {
-                danger -> DANGER
-                on -> Color.WHITE
-                else -> Color.argb(46, 255, 255, 255)
-            })
+            button.setImageDrawable(tinted(icon, if (on && !danger) LIT_ICON else Color.WHITE))
+            (button.background as GradientDrawable).apply {
+                cornerRadius = dp(if (on && !danger) 16 else 28).toFloat()
+                setColor(when {
+                    danger -> DANGER
+                    on -> LIT
+                    else -> Color.argb(31, 255, 255, 255)
+                })
+            }
             val name = strings.getString(label)
             button.contentDescription = name
             button.isEnabled = enabled
-            button.alpha = if (enabled) 1f else 0.45f
+            button.alpha = if (enabled) 1f else 0.4f
             caption.text = name
         }
     }
@@ -564,7 +600,8 @@ class NativeCallActivity : ComponentActivity() {
         val padding = dp((sizeDp - iconDp) / 2)
         view.setPadding(padding, padding, padding, padding)
         view.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
+            // 用圆角矩形画圆：亮着的按钮要变成圆角方块，椭圆改不了圆角
+            cornerRadius = dp(sizeDp) / 2f
             setColor(background)
         }
         view.contentDescription = label
@@ -766,6 +803,7 @@ class NativeCallActivity : ComponentActivity() {
     private enum class Fit { FILL, WHOLE, AUTO }
 
     companion object {
+        private const val ASKING = "asking"
         /** 头像照片没拿到：隔多久再试、一共试几次 */
         private const val PHOTO_RETRY_MS = 3000L
         private const val PHOTO_TRIES = 5
@@ -774,7 +812,11 @@ class NativeCallActivity : ComponentActivity() {
         private val VIOLET = Color.parseColor("#8a69e8")
         private val SOFT = Color.parseColor("#b8c0d6")
         private val WARN = Color.parseColor("#f2b65a")
-        private val DANGER = Color.parseColor("#d64545")
+        private val DANGER = Color.parseColor("#dc3a4c")
+        /** 亮着的按钮：底和图标 */
+        private val LIT = Color.parseColor("#3a2f63")
+        private val LIT_ICON = Color.parseColor("#c9baff")
+        private val CAPTION = Color.parseColor("#d5dae6")
 
         /** 打开（或回到）原生通话画面 */
         @JvmStatic

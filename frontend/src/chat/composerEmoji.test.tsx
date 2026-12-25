@@ -51,7 +51,7 @@ describe('emoji in the composer', () => {
     expect(mirror.textContent).toBe('截图功能✔')
     const emoji = mirror.querySelector<HTMLElement>('.composer-mirror-emoji')!
     expect(emoji.textContent).toBe('✔')
-    expect(emoji.style.getPropertyValue('--emoji')).toContain('emoji/2714.webp')
+    expect(emoji.style.getPropertyValue('--emoji')).toContain('emoji/noto/2714.webp')
 
     // 没有表情的字照旧由输入框自己画
     fireEvent.change(input(), { target: { value: '截图功能', selectionStart: 4 } })

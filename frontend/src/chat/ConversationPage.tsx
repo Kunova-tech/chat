@@ -382,7 +382,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
         {!mobile && !activityView && (
           <button
             type="button"
-            className={`icon-button icon-button-small convo-details-toggle${detailsOpen ? ' is-on' : ''}`}
+            className={`icon-button convo-details-toggle${detailsOpen ? ' is-on' : ''}`}
             aria-pressed={detailsOpen}
             aria-label={t('details.toggle')}
             title={t('details.toggle')}

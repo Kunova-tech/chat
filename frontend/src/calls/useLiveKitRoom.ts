@@ -176,7 +176,8 @@ const CHANGES = [
 function toParticipant(p: Participant, isLocal: boolean): CallParticipant {
   const camera = p.getTrackPublication(Track.Source.Camera)
   const screen = p.getTrackPublication(Track.Source.ScreenShare)
-  const mic = p.getTrackPublication?.(Track.Source.Microphone)
+  // 安卓 App 网络不好时重开过麦克风的，会留下一条没声音的旧的，一直算「开着」（ADR-0030）：以最新的那条为准
+  const mic = p.getTrackPublications?.().filter((pub) => pub.source === Track.Source.Microphone).at(-1)
   return {
     micOn: mic ? !mic.isMuted : p.isMicrophoneEnabled,
     userId: p.identity,

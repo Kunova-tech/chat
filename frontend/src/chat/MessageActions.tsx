@@ -13,7 +13,7 @@ import { isNativeApp } from '../native/bridge'
 import { canCopyImage, copyImageFrom } from '../snip/imageClipboard'
 import { errorMessage } from '../lib/errors'
 import { passed } from '../lib/serverClock'
-import { ArrowUpRightIcon, CheckCircleIcon, CopyIcon, DownloadIcon, EyeIcon, EyeOffIcon, MoreIcon, PencilIcon, PinIcon, PinOffIcon, PlusIcon, QuoteIcon, ReplyIcon, StarIcon, TrashIcon } from '../ui/icons'
+import { CirclePlusIcon, CopyIcon, DownloadIcon, EyeIcon, EyeOffIcon, ForwardIcon, ListChecksIcon, MoreIcon, PencilIcon, PinIcon, PinOffIcon, ReplyIcon, StarIcon, TrashIcon } from '../ui/icons'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { Emoji, EmojiText } from './EmojiImg'
 import { EmojiPanel } from './EmojiPanel'
@@ -146,7 +146,7 @@ export function MessageActions(props: Props) {
                 aria-expanded={picker}
                 onClick={() => setPicker((v) => !v)}
               >
-                <PlusIcon width={16} height={16} />
+                <CirclePlusIcon />
               </button>
               {picker && (
                 <EmojiPicker
@@ -161,7 +161,7 @@ export function MessageActions(props: Props) {
                 />
               )}
             </div>
-            {/* 回复放在外面（像 Teams 的引号按钮），一点就在输入框上方引用这条，不用再进「更多」 */}
+            {/* 回复放在外面（像 Teams），一点就在输入框上方引用这条，不用再进「更多」 */}
             {props.canReply && (
               <>
                 <span className="msg-tool-sep" aria-hidden="true" />
@@ -175,7 +175,7 @@ export function MessageActions(props: Props) {
                     startReply(m)
                   }}
                 >
-                  <QuoteIcon width={16} height={16} />
+                  <ReplyIcon />
                 </button>
               </>
             )}
@@ -193,7 +193,7 @@ export function MessageActions(props: Props) {
                 setMenuAt((open) => (open ? null : { x: box.left, y: box.bottom + 4 }))
               }}
             >
-              <MoreIcon width={16} height={16} />
+              <MoreIcon />
             </button>
           </div>
         </div>
@@ -242,7 +242,7 @@ export function MessageActions(props: Props) {
                   props.onContextClose?.()
                 }}
               >
-                <PlusIcon width={16} height={16} />
+                <CirclePlusIcon />
               </button>
             </div>
           }
@@ -419,9 +419,9 @@ function useActionItems(
       },
     })
   }
-  items.push({ key: 'forward', label: t('chat.forward'), icon: <ArrowUpRightIcon />, onSelect: openForward })
+  items.push({ key: 'forward', label: t('chat.forward'), icon: <ForwardIcon />, onSelect: openForward })
   // 选几条一起转发（像 Telegram）。手机上长按消息旁边的空白处也能直接进入多选，电脑上右键菜单里有
-  items.push({ key: 'select', label: t('chat.select'), icon: <CheckCircleIcon />, onSelect: () => startSelecting(m) })
+  items.push({ key: 'select', label: t('chat.select'), icon: <ListChecksIcon />, onSelect: () => startSelecting(m) })
   // 公告模式下的成员不能置顶（服务器也会拒绝）
   if (canReply) {
     items.push({
@@ -624,7 +624,7 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, q
             </button>
           ))}
           <button type="button" aria-label={t('chat.react')} aria-expanded={all} onClick={() => setAll((v) => !v)}>
-            <PlusIcon width={20} height={20} />
+            <CirclePlusIcon />
           </button>
         </div>
         <div ref={copy} className="msg-focus-bubble" aria-hidden="true" inert />
@@ -642,12 +642,12 @@ function ActionSheet({ anchor, mine, title, preview, edited, onHistory, items, q
                 className={item.danger ? 'is-danger' : undefined}
                 onClick={() => done(item.onSelect)}
               >
-                <span className="msg-focus-menu-label">{item.label}</span>
                 {item.icon && (
                   <span className="msg-focus-menu-icon" aria-hidden="true">
                     {item.icon}
                   </span>
                 )}
+                <span className="msg-focus-menu-label">{item.label}</span>
               </button>
             ))}
           </div>

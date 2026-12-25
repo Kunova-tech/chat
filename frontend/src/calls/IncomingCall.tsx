@@ -178,18 +178,24 @@ export function IncomingCall() {
       <div className="incoming-call-actions">
         <button
           type="button"
-          className="btn btn-danger"
+          className="incoming-call-round is-decline"
           disabled={accepting}
           onClick={() => void useCallStore.getState().decline()}
         >
+          <span className="incoming-call-disc" aria-hidden="true">
+            <PhoneOffIcon />
+          </span>
           {t('calls.decline')}
         </button>
         <button
           type="button"
-          className="btn btn-primary"
+          className="incoming-call-round is-accept"
           disabled={accepting}
           onClick={() => void useCallStore.getState().accept()}
         >
+          <span className="incoming-call-disc" aria-hidden="true">
+            {incoming.kind === 'video' ? <VideoIcon /> : <PhoneIcon />}
+          </span>
           {t('calls.accept')}
         </button>
       </div>

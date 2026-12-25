@@ -10,8 +10,8 @@ import { canCopyImage, copyImageFrom } from '../snip/imageClipboard'
 import { isEditableImage } from '../snip/shapes'
 import { Avatar } from '../ui/Avatar'
 import {
-  ArrowLeftIcon, ArrowUpRightIcon, ClockIcon, CloseIcon, CopyIcon, DownloadIcon, FolderIcon, MaximizeIcon, MinusIcon, MoreIcon, PencilIcon,
-  PlayIcon, PlusIcon, ReplyIcon, SendIcon, SmileIcon, SpeakerIcon, TrashIcon,
+  ArrowLeftIcon, ClockIcon, CloseIcon, CopyIcon, DownloadIcon, FolderIcon, ForwardIcon, MaximizeIcon, MinusIcon, MoreIcon, PencilIcon,
+  PlayIcon, PlusIcon, ReplyIcon, ArrowUpIcon, SmileIcon, SpeakerIcon, TrashIcon,
 } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 import { useCopiedImage } from './copiedImage'
@@ -287,7 +287,7 @@ export function MessageMediaFooter({ attachment: a, info, source }: { attachment
           />
           {reply.trim() !== '' ? (
             <button type="submit" className="viewer-reply-send" aria-label={t('chat.send')} title={t('chat.send')}>
-              <SendIcon />
+              <ArrowUpIcon />
             </button>
           ) : message && meId && (
             <>
@@ -314,7 +314,7 @@ export function MessageMediaFooter({ attachment: a, info, source }: { attachment
           <span className="viewer-pill is-big">
             <button type="button" className="viewer-pill-button" aria-label={t('chat.forward')} title={t('chat.forward')}
               onClick={() => setForwarding(true)}>
-              <ArrowUpRightIcon />
+              <ForwardIcon />
             </button>
             {people && <SaveToDriveButton className="viewer-pill-button" attachmentId={a.id} onNote={setNote} />}
           </span>
@@ -498,7 +498,7 @@ export function VideoRail({ attachment: a, info, source }: { attachment: Attachm
           />
           {reply.trim() !== '' ? (
             <button type="submit" className="viewer-reply-send" aria-label={t('chat.send')} title={t('chat.send')}>
-              <SendIcon />
+              <ArrowUpIcon />
             </button>
           ) : (
             <button type="button" className="viewer-react" aria-label={t('chat.videoReplyCancel')} title={t('chat.videoReplyCancel')}
@@ -527,7 +527,7 @@ export function VideoRail({ attachment: a, info, source }: { attachment: Attachm
           )}
           {source && (
             <button type="button" className="viewer-rail-button" aria-label={t('chat.forward')} onClick={() => setForwarding(true)}>
-              <span className="viewer-rail-icon"><ArrowUpRightIcon /></span>
+              <span className="viewer-rail-icon"><ForwardIcon /></span>
               <span aria-hidden="true">{t('chat.videoForwardShort')}</span>
             </button>
           )}
@@ -710,7 +710,7 @@ export function DesktopMediaBar({ attachment: a, info, source, zoom }: {
         )}
         {source && (
           <BarButton label={t('chat.forward')} onClick={() => setForwarding(true)}>
-            <ArrowUpRightIcon />
+            <ForwardIcon />
           </BarButton>
         )}
         {source && people && <SaveToDriveButton className="viewer-icon" attachmentId={a.id} onNote={setNote} />}

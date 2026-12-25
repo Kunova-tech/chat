@@ -1,27 +1,26 @@
-/* 按钮、输入框、提示条。圆角 14px，焦点一律紫色环。 */
+/* 按钮、输入框、提示条。焦点一律紫色环。按键的样式（大小、几种状态）见 docs/design.md「按键」。 */
 
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 46px;
-  padding: 0 20px;
+  height: 44px;
+  padding: 0 18px;
   border: 1px solid transparent;
-  border-radius: var(--r-control);
+  border-radius: 12px;
   font-weight: 600;
   font-size: var(--text-md);
   cursor: pointer;
   white-space: nowrap;
-  transition: filter 0.15s, background-color 0.15s, transform 0.1s;
+  transition: background-color 0.1s, transform 0.08s;
 }
 
 .btn:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: scale(0.98);
 }
 
 .btn:disabled {
-  opacity: 0.55;
   cursor: not-allowed;
 }
 
@@ -31,21 +30,53 @@
 }
 
 .btn-primary:hover:not(:disabled) {
-  filter: brightness(1.08);
+  background: var(--accent-hover);
+}
+
+.btn-primary:active:not(:disabled) {
+  background: var(--accent-press);
+}
+
+.btn-primary[aria-busy='true'] {
+  background: var(--accent-busy);
+}
+
+.btn svg {
+  width: 20px;
+  height: 20px;
 }
 
 .btn-quiet {
-  background: transparent;
-  border-color: var(--line-strong);
+  background: var(--key-panel);
+  border-color: var(--key-line);
 }
 
 .btn-quiet:hover:not(:disabled) {
-  background: var(--violet-soft);
+  background: var(--key-on);
+}
+
+.btn-quiet:active:not(:disabled) {
+  background: color-mix(in srgb, var(--key-on) 78%, var(--accent));
 }
 
 .btn-danger {
   color: var(--on-accent);
-  background: var(--danger);
+  background: var(--danger-solid);
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: var(--danger-solid-hover);
+}
+
+.btn-danger:active:not(:disabled) {
+  background: var(--danger-solid-press);
+}
+
+/* 不能点：变灰。正在做的（aria-busy，里面转圈）保持原来的颜色 */
+.btn:disabled:not(.btn-text, [aria-busy='true']) {
+  border-color: transparent;
+  background: var(--key-off);
+  color: var(--key-off-text);
 }
 
 .btn-text {
@@ -55,14 +86,18 @@
   color: var(--violet);
 }
 
+.btn-text:disabled {
+  opacity: 0.55;
+}
+
 .btn-text:hover:not(:disabled) {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
 .btn-small {
-  height: 34px;
-  padding: 0 12px;
+  height: 36px;
+  padding: 0 14px;
   font-size: var(--text-sm);
   border-radius: 10px;
 }
@@ -222,11 +257,11 @@ select.select {
   appearance: none;
   position: relative;
   flex: none;
-  width: 42px;
-  height: 24px;
+  width: 46px;
+  height: 26px;
   margin: 0;
   border-radius: 999px;
-  background: var(--line-strong);
+  background: var(--switch-off);
   cursor: pointer;
   transition: background-color 0.15s;
 }
@@ -236,8 +271,8 @@ select.select {
   position: absolute;
   top: 3px;
   left: 3px;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
@@ -245,11 +280,11 @@ select.select {
 }
 
 .switch:checked {
-  background: var(--violet);
+  background: var(--accent);
 }
 
 .switch:checked::before {
-  transform: translateX(18px);
+  transform: translateX(20px);
 }
 
 /* 拨不动的开关（只读看、正在保存）：变淡，鼠标不变手 */
@@ -524,22 +559,28 @@ select.select {
   height: 40px;
   padding: 0;
   border: 0;
-  border-radius: var(--r-tile);
+  border-radius: 12px;
   background: transparent;
-  color: var(--slate);
+  color: var(--key-icon);
   cursor: pointer;
+  transition: background-color 0.1s, transform 0.08s;
+}
+
+.icon-button svg {
+  width: 22px;
+  height: 22px;
 }
 
 /* 平的图标：平时没有框和底，鼠标移上去淡底色，按下去再深一点；开着的状态见 chat.css 的 .is-on */
 .icon-button:hover {
-  background: var(--violet-soft);
+  background: var(--key-hover);
   color: var(--mist);
 }
 
 .icon-button:active {
-  background: var(--violet-soft);
-  color: var(--mist);
-  box-shadow: inset 0 0 0 40px rgb(138 105 232 / 0.1);
+  background: var(--key-press);
+  color: var(--key-on-icon);
+  transform: scale(0.96);
 }
 
 /* 选语言的菜单（ui/Preferences.tsx 的 LanguageMenu），团队栏和登录页都用，所以放在这里 */
@@ -642,19 +683,21 @@ select.select {
 }
 
 .icon-button-small {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
 }
 
-.icon-button-small:hover {
-  background: var(--violet-soft);
+.icon-button-small svg {
+  width: 19px;
+  height: 19px;
 }
 
+
 .icon-button:focus-visible {
-  outline: 2px solid var(--violet);
+  outline: 2px solid var(--key-ring);
   outline-offset: 2px;
 }
 

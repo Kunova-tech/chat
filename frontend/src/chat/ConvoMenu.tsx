@@ -9,7 +9,7 @@ export interface ConvoMenuItem {
   disabled?: boolean
   /** 有风险的项（撤回）：红色 */
   danger?: boolean
-  /** 左边的 18px 线条图标 */
+  /** 左边的线条图标 */
   icon?: ReactNode
   /** 几个里选一个的菜单项：有这个字段就是 menuitemradio，true 的在右边打勾 */
   checked?: boolean

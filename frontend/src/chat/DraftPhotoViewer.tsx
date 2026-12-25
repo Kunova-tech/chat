@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { Attachment } from '../api/types'
 import { isEditableImage, type Tool } from '../snip/shapes'
 import { TOOLS } from '../snip/tools'
-import { CloseIcon, PencilIcon, PlusIcon, ScissorsIcon, SendIcon, SmileIcon, TrashIcon } from '../ui/icons'
+import { CloseIcon, PencilIcon, PlusIcon, ScissorsIcon, ArrowUpIcon, SmileIcon, TrashIcon } from '../ui/icons'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { isPhotoDraft, type AttachmentDraft } from './attachmentDrafts'
 import { EmojiPanel } from './EmojiPanel'
@@ -218,7 +218,7 @@ function PreviewFooter({ drafts, info, preview }: { drafts: AttachmentDraft[]; i
         </ul>
         <button type="button" className="send-preview-send" aria-label={t('chat.send')} title={t('chat.send')}
           disabled={!preview.canSend} onClick={preview.onSend}>
-          <SendIcon />
+          <ArrowUpIcon />
         </button>
       </div>
     </div>

@@ -41,7 +41,7 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { formatListTime } from '../lib/format'
 import { Button } from '../ui/Button'
 import { ConversationAvatar, NotesAvatar } from './ConversationAvatar'
-import { BellOffIcon, ChatIcon, ChevronDownIcon, GripIcon, LockIcon, MoreIcon, PencilIcon, PhoneIcon, PinIcon, PlusIcon, SearchIcon, TrashIcon, UserPlusIcon, UsersIcon } from '../ui/icons'
+import { BellOffIcon, ChatIcon, ChevronDownIcon, GripIcon, LockIcon, MoreIcon, PhoneIcon, PinIcon, PlusIcon, SearchIcon, SquarePenIcon, TrashIcon, UserPlusIcon, UsersIcon } from '../ui/icons'
 import { useCachedActiveCall } from '../api/calls'
 import { haptic } from '../native/haptic'
 import { swallowNextClick } from './swallowClick'
@@ -482,7 +482,7 @@ export function ChatList({ listenForNew = false, mobile = false }: { listenForNe
             aria-label={t('chats.new')}
             onClick={() => window.dispatchEvent(new Event(NEW_CHAT_EVENT))}
           >
-            <PencilIcon />
+            <SquarePenIcon />
           </button>
         </div>
       )}

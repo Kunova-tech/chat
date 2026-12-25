@@ -12,8 +12,8 @@ import type { Conversation, Message, StickerInfo } from '../api/types'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import {
-  AtIcon, BackspaceIcon, MaximizeIcon, MinimizeIcon, ChevronLeftIcon, ChevronUpIcon, LockOpenIcon, CalendarIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
-  SearchIcon, SendIcon, SmileIcon, StickerIcon, KeyboardIcon, TrashIcon, UndoIcon, VideoIcon, CopyIcon,
+  AtIcon, BackspaceIcon, MaximizeIcon, MinimizeIcon, ChevronLeftIcon, ChevronUpIcon, LockOpenIcon, CalendarPlusIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
+  SearchIcon, ArrowUpIcon, SmileIcon, StickerIcon, KeyboardIcon, TrashIcon, UndoIcon, VideoIcon, CopyIcon,
 } from '../ui/icons'
 import { canReadImage, readImage } from '../snip/imageClipboard'
 import { Sheet } from '../ui/Sheet'
@@ -1289,6 +1289,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       >
         {recording && (
           <VoiceBar
+            hint={mobile ? undefined : t('chat.voiceRecordingHint')}
             phase={voice.phase}
             elapsed={voice.elapsed}
             levels={voice.levels}
@@ -1542,7 +1543,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             title={t('details.newMeeting')}
             onClick={() => setMeetingOpen(true)}
           >
-            <CalendarIcon />
+            <CalendarPlusIcon />
           </button>
         )}
         <input
@@ -1670,7 +1671,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             title={t('chat.voiceSend')}
             onClick={voice.finish}
           >
-            <SendIcon />
+            <ArrowUpIcon />
           </button>
         ) : showMic || recording ? (
           // 手机上按住的就是这个按钮：录音时它不能换掉，不然手指松开时收不到事件
@@ -1750,11 +1751,12 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             aria-label={t('chat.send')}
             title={uploading ? t('chat.sendWhenUploaded') : t('chat.send')}
           >
-            <SendIcon />
+            <ArrowUpIcon />
           </button>
         )}
       </div>
-      {showHint && (
+      {/* 电脑上录音时那句提示写在录音条里（VoiceBar 的 hint），不和声波叠在一起 */}
+      {showHint && (mobile || !recording) && (
         <p className="composer-hint" id={`${id}-hint`}>
           {editingMsg && editError ? (
             <span className="composer-over" role="alert">
@@ -1764,7 +1766,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             t('chat.editHint')
           ) : recording ? (
             <span role="status">
-              {mobile && !voiceLocked ? t('chat.voiceReleaseSend') : t('chat.voiceRecordingHint')}
+              {voiceLocked ? t('chat.voiceRecordingHint') : t('chat.voiceReleaseSend')}
             </span>
           ) : failedRound ? (
             <RoundNotice problem="send_failed" onRetry={() => sendRound(failedRound)} onDismiss={() => setFailedRound(null)} />
@@ -2093,10 +2095,12 @@ const VOICE_LOCK_SLIDE = 80
  * 手机上按着时像 WhatsApp：左边闪的红色麦克风和大一点的计时，中间「左滑取消 ‹」；
  * slideLeft 是手指已经往左滑了多远（像素）：这几个字跟着往左走、越滑越淡，不被麦克风盖住
  */
-function VoiceBar({ phase, elapsed, levels, onCancel, slideLeft }: {
+function VoiceBar({ phase, elapsed, levels, hint, onCancel, slideLeft }: {
   phase: 'idle' | 'starting' | 'recording'
   elapsed: number
   levels: number[]
+  /** 电脑上跟在计时后面的一句：最长多久、怎么发、怎么不发 */
+  hint?: string
   onCancel?: () => void
   slideLeft?: number
 }) {
@@ -2120,6 +2124,7 @@ function VoiceBar({ phase, elapsed, levels, onCancel, slideLeft }: {
       <span className="voice-recording-time" aria-label={t('chat.voiceRecording')}>
         {phase === 'starting' ? t('chat.voiceStarting') : formatClock(elapsed)}
       </span>
+      {hint && <span className="voice-recording-hint" role="status">{hint}</span>}
       {/* 手机上按着时不画竖条（像 WhatsApp）：「‹ 左滑取消」往左走要有空地方，不叠在竖条上 */}
       <span className="voice-recording-bars" aria-hidden="true" hidden={slideLeft !== undefined}>
         {levels.map((level, i) => (

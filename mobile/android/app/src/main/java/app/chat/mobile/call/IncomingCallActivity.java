@@ -55,8 +55,8 @@ public class IncomingCallActivity extends ComponentActivity {
         final int slate;
         final int ring;
         final int ringOuter;
-        final int danger;
-        final int ok;
+        final int dangerSolid;
+        final int okSolid;
 
         Palette(boolean light) {
             night = Color.parseColor(light ? "#f4f5fa" : "#0c1628");
@@ -67,8 +67,9 @@ public class IncomingCallActivity extends ComponentActivity {
             // rgb(124 92 255 / 0.18)、rgb(124 92 255 / 0.08)
             ring = Color.argb(46, 124, 92, 255);
             ringOuter = Color.argb(20, 124, 92, 255);
-            danger = Color.parseColor(light ? "#c2334f" : "#f0718a");
-            ok = Color.parseColor(light ? "#13805c" : "#4fd1a5");
+            // 上面是白图标，用 --danger-solid、--ok-solid
+            dangerSolid = Color.parseColor(light ? "#c2334f" : "#d03a50");
+            okSolid = Color.parseColor(light ? "#13805c" : "#178a63");
         }
     }
 
@@ -203,13 +204,13 @@ public class IncomingCallActivity extends ComponentActivity {
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setGravity(Gravity.CENTER);
-        View decline = roundButton(R.string.call_decline, R.drawable.ic_incoming_decline, colors.danger, colors.slate);
+        View decline = roundButton(R.string.call_decline, R.drawable.ic_incoming_decline, colors.dangerSolid, colors.slate);
         decline.setOnClickListener(v -> {
             IncomingCall.declined(this, call.callId, call.conversationId, null);
             finish();
         });
         View accept = roundButton(R.string.call_accept,
-            CallPayload.VIDEO.equals(call.kind) ? R.drawable.ic_incoming_video : R.drawable.ic_incoming_accept, colors.ok, colors.slate);
+            CallPayload.VIDEO.equals(call.kind) ? R.drawable.ic_incoming_video : R.drawable.ic_incoming_accept, colors.okSolid, colors.slate);
         accept.setOnClickListener(v -> accept(call));
         LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         gap.setMarginEnd(dp(96));

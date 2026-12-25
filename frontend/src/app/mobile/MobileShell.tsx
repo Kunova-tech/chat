@@ -11,7 +11,7 @@ import { pullRefresh } from '../../chat/realtime'
 import { MyPresenceDot } from '../../chat/PresencePicker'
 import { Avatar } from '../../ui/Avatar'
 import { NEW_CHAT_EVENT } from '../../chat/ConversationList'
-import { ArrowLeftIcon, BellIcon, CalendarIcon, ChatIcon, MoreIcon, PencilIcon, SearchIcon, UsersIcon } from '../../ui/icons'
+import { ArrowLeftIcon, BellIcon, CalendarIcon, ChatIcon, MoreIcon, SearchIcon, SquarePenIcon, UsersIcon } from '../../ui/icons'
 import { RailBadge } from '../RailBadge'
 import { UpdateBanner } from '../UpdateBanner'
 import { IosPushBanner } from '../../notifications/IosPushBanner'
@@ -126,7 +126,7 @@ function TopBar({
                 title={t('chats.new')}
                 onClick={() => window.dispatchEvent(new Event(NEW_CHAT_EVENT))}
               >
-                <PencilIcon />
+                <SquarePenIcon />
               </button>
             )}
             {meButton}

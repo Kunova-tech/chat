@@ -44,6 +44,8 @@ public class OngoingCallService extends Service {
     private boolean nativeCall;
     private int waited;
     private int promotedTypes = -1;
+    /** 这通电话从什么时候算起（通知上的计时）。权限来晚了通知会重新发一次，不能又从 00:00 开始 */
+    private static long startedAt;
 
     public static void start(Context context, boolean video) {
         start(context, video, false);
@@ -51,6 +53,9 @@ public class OngoingCallService extends Service {
 
     public static void start(Context context, boolean video, boolean nativeCall) {
         Intent intent = new Intent(context, OngoingCallService.class).putExtra(EXTRA_VIDEO, video).putExtra(EXTRA_NATIVE, nativeCall);
+        if (startedAt == 0) {
+            startedAt = System.currentTimeMillis();
+        }
         try {
             context.startService(intent);
         } catch (IllegalStateException e) {
@@ -60,6 +65,7 @@ public class OngoingCallService extends Service {
     }
 
     public static void stop(Context context) {
+        startedAt = 0;
         context.stopService(new Intent(context, OngoingCallService.class));
     }
 
@@ -141,6 +147,7 @@ public class OngoingCallService extends Service {
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setOngoing(true)
             .setUsesChronometer(true)
+            .setWhen(startedAt)
             .setContentIntent(back)
             .build();
     }

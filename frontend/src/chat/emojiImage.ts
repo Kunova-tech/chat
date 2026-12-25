@@ -1,5 +1,5 @@
-// 表情用自己的图片显示（public/emoji/，Fluent Emoji 和国旗，scripts/make-fluent-emoji.mjs 生成），所有设备看到的一样。
-// 没有图的（情侣、家庭这几个）照旧用文字，由设备自己的字体画。
+// 表情用自己的图片显示（public/emoji/，谷歌 Noto 3D，scripts/make-noto-emoji.mjs 生成），所有设备看到的一样。
+// 没有图的（面板里没有的、更新的表情）照旧用文字，由设备自己的字体画。
 import { EMOJI_IMAGE_KEYS } from './emojiImages'
 
 const KEYS = new Set(EMOJI_IMAGE_KEYS.split(' '))
@@ -16,7 +16,7 @@ export function emojiKey(emoji: string): string {
 /** 这个表情的图片地址；没有图为 null */
 export function emojiSrc(emoji: string): string | null {
   const key = emojiKey(emoji)
-  return KEYS.has(key) ? `${import.meta.env.BASE_URL}emoji/${key}.webp` : null
+  return KEYS.has(key) ? `${import.meta.env.BASE_URL}emoji/noto/${key}.webp` : null
 }
 
 const segmenter = typeof Intl !== 'undefined' && 'Segmenter' in Intl

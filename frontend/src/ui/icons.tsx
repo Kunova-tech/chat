@@ -1,4 +1,4 @@
-// 线性图标，1.8px 描边，跟随文字颜色
+// 线性图标，1.8px 描边，跟随文字颜色。按键上的大多是 Lucide 的图案（许可见 lucide-license.txt）
 import type { SVGProps } from 'react'
 
 const base = {
@@ -24,7 +24,7 @@ export const LayoutGridIcon = (p: SVGProps<SVGSVGElement>) => (
 
 export const EyeIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+    <path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" />
     <circle cx="12" cy="12" r="3" />
   </svg>
 )
@@ -97,22 +97,14 @@ export const LinkIcon = (p: SVGProps<SVGSVGElement>) => (
 
 export const CopyIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <rect x="9" y="9" width="12" height="12" rx="2.5" />
-    <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+    <rect width="14" height="14" x="8" y="8" rx="2" />
+    <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
   </svg>
 )
 
 export const CheckIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <path d="m5 12.5 4.5 4.5L19 7.5" />
-  </svg>
-)
-
-/** 圆圈里一个勾：手机长按菜单里的「多选」 */
-export const CheckCircleIcon = (p: SVGProps<SVGSVGElement>) => (
-  <svg {...base} {...p}>
-    <circle cx="12" cy="12" r="9" />
-    <path d="m8 12.2 2.8 2.8L16 9.5" />
   </svg>
 )
 
@@ -188,7 +180,8 @@ export const ArrowDownIcon = (p: SVGProps<SVGSVGElement>) => (
 
 export const ArrowUpIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <path d="M12 19V5M6 11l6-6 6 6" />
+    <path d="m5 12 7-7 7 7" />
+    <path d="M12 19V5" />
   </svg>
 )
 
@@ -224,29 +217,26 @@ export const DoorIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
-/** 引号「99」：消息工具栏上的「回复」（像 Teams） */
-export const QuoteIcon = (p: SVGProps<SVGSVGElement>) => (
-  <svg {...base} {...p}>
-    <path d="M10 9.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0c0 3.5-2 6-4.5 7.5M19 9.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0c0 3.5-2 6-4.5 7.5" />
-  </svg>
-)
-
 export const ReplyIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <path d="M9.5 6 4 11.5 9.5 17M4.5 11.5H14a6 6 0 0 1 6 6V19" />
+    <path d="M20 18v-2a4 4 0 0 0-4-4H4" />
+    <path d="m9 17-5-5 5-5" />
   </svg>
 )
 
 export const SmileIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <circle cx="12" cy="12" r="9" />
-    <path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01" />
+    <circle cx="12" cy="12" r="10" />
+    <path d="M8 14s1.5 2 4 2 4-2 4-2" />
+    <line x1="9" x2="9.01" y1="9" y2="9" />
+    <line x1="15" x2="15.01" y1="9" y2="9" />
   </svg>
 )
 
 export const PencilIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <path d="M4 20h4L19.5 8.5a2.8 2.8 0 0 0-4-4L4 16v4ZM13.5 6.5l4 4" />
+    <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+    <path d="m15 5 4 4" />
   </svg>
 )
 
@@ -259,7 +249,11 @@ export const UndoIcon = (p: SVGProps<SVGSVGElement>) => (
 /** 撤回消息用垃圾桶，和「回复」的弯箭头分得开 */
 export const TrashIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <path d="M4 7h16M10 11v6M14 11v6M5.5 7l1 12a1.5 1.5 0 0 0 1.5 1.4h8a1.5 1.5 0 0 0 1.5-1.4l1-12M9 7V4.5A.5.5 0 0 1 9.5 4h5a.5.5 0 0 1 .5.5V7" />
+    <path d="M10 11v6" />
+    <path d="M14 11v6" />
+    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+    <path d="M3 6h18" />
+    <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
   </svg>
 )
 
@@ -272,7 +266,8 @@ export const GripIcon = (p: SVGProps<SVGSVGElement>) => (
 
 export const PinIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <path d="M9 4h6M10 4v5.5L6.5 13h11L14 9.5V4M12 13v7" />
+    <path d="M12 17v5" />
+    <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
   </svg>
 )
 
@@ -286,13 +281,16 @@ export const PinListIcon = (p: SVGProps<SVGSVGElement>) => (
 /** 取消置顶：图钉加一道斜线（像 Telegram） */
 export const PinOffIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <path d="M9 4h6M10 4v5.5L6.5 13h11L14 9.5V4M12 13v7M4 4l16 16" />
+    <path d="M12 17v5" />
+    <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+    <path d="m3 3 18 18" />
   </svg>
 )
 
 export const CloseIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <path d="M6 6l12 12M18 6 6 18" />
+    <path d="M18 6 6 18" />
+    <path d="m6 6 12 12" />
   </svg>
 )
 
@@ -326,7 +324,7 @@ export const SettingsIcon = (p: SVGProps<SVGSVGElement>) => (
 
 export const PaperclipIcon =(p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <path d="m21 11.5-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9" />
+    <path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551" />
   </svg>
 )
 
@@ -362,7 +360,9 @@ export const AppleIcon = (p: SVGProps<SVGSVGElement>) => (
 
 export const DownloadIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14" />
+    <path d="M12 15V3" />
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <path d="m7 10 5 5 5-5" />
   </svg>
 )
 
@@ -383,7 +383,7 @@ export const ShareIcon = (p: SVGProps<SVGSVGElement>) => (
 /** 收藏。实心的星：给 fill="currentColor" */
 export const StarIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9Z" />
+    <path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z" />
   </svg>
 )
 
@@ -455,61 +455,70 @@ export const MoreIcon = (p: SVGProps<SVGSVGElement>) => (
 )
 
 /* 通话（calls/） */
-const PHONE =
-  'M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.4 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z'
-
 export const PhoneIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <path d={PHONE} />
+    <path d="M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384" />
   </svg>
 )
 
-/** 挂断：电话横过来 */
+/** 挂断：听筒加一道斜线 */
 export const PhoneOffIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <path d={PHONE} transform="rotate(135 12 12)" />
+    <path d="M10.1 13.9a14 14 0 0 0 3.732 2.668 1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2 18 18 0 0 1-12.728-5.272" />
+    <path d="M22 2 2 22" />
+    <path d="M4.76 13.582A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 .244.473" />
   </svg>
 )
 
 export const VideoIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
+    <path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
     <rect x="2" y="6" width="14" height="12" rx="2" />
-    <path d="m16 10 6-3.5v11L16 14" />
   </svg>
 )
 
 export const VideoOffIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <path d="M16 16v1a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h1M10 5h4a2 2 0 0 1 2 2v3l6-3.5v11" />
-    <path d="M2 2l20 20" />
+    <path d="M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196" />
+    <path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2" />
+    <path d="m2 2 20 20" />
   </svg>
 )
 
 export const MicIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <rect x="9" y="2" width="6" height="12" rx="3" />
-    <path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4" />
+    <path d="M12 19v3" />
+    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+    <rect x="9" y="2" width="6" height="13" rx="3" />
   </svg>
 )
 
 export const MicOffIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <path d="M15 9.3V5a3 3 0 0 0-5.7-1.3M9 9v2a3 3 0 0 0 5.1 2.1M19 10v1a7 7 0 0 1-1.1 3.8M5 10v1a7 7 0 0 0 11.6 5.3M12 18v4" />
-    <path d="M2 2l20 20" />
+    <path d="M12 19v3" />
+    <path d="M15 9.34V5a3 3 0 0 0-5.68-1.33" />
+    <path d="M16.95 16.95A7 7 0 0 1 5 12v-2" />
+    <path d="M18.89 13.23A7 7 0 0 0 19 12v-2" />
+    <path d="m2 2 20 20" />
+    <path d="M9 9v3a3 3 0 0 0 5.12 2.12" />
   </svg>
 )
 
 export const SpeakerIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <path d="M11 5 6 9H2v6h4l5 4V5z" />
-    <path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" />
+    <path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z" />
+    <path d="M16 9a5 5 0 0 1 0 6" />
+    <path d="M19.364 18.364a9 9 0 0 0 0-12.728" />
   </svg>
 )
 
 export const ScreenShareIcon =(p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <rect x="2" y="3" width="20" height="14" rx="2" />
-    <path d="M8 21h8M12 17v4M9 10l3-3 3 3M12 7v6" />
+    <path d="m9 10 3-3 3 3" />
+    <path d="M12 13V7" />
+    <rect width="20" height="14" x="2" y="3" rx="2" />
+    <path d="M12 17v4" />
+    <path d="M8 21h8" />
   </svg>
 )
 
@@ -521,11 +530,13 @@ export const SwitchCameraIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
-/** 美颜（视频通话）：一大一小两颗星 */
+/** 美颜（视频通话）：一颗星，旁边一个加号和一个小圆 */
 export const BeautyIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <path d="M10 3l1.8 4.7L16.5 9.5l-4.7 1.8L10 16l-1.8-4.7L3.5 9.5l4.7-1.8Z" />
-    <path d="M18 14l.9 2.1L21 17l-2.1.9L18 20l-.9-2.1L15 17l2.1-.9Z" />
+    <path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" />
+    <path d="M20 2v4" />
+    <path d="M22 4h-4" />
+    <circle cx="4" cy="20" r="2" />
   </svg>
 )
 
@@ -599,9 +610,11 @@ export const NotesIcon = (p: SVGProps<SVGSVGElement>) => (
 /** 贴纸：卷起一角的方块 */
 export const StickerIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <path d="M20 13V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h6l7-7Z" />
-    <path d="M13 20v-4a3 3 0 0 1 3-3h4" />
-    <path d="M9 10h.01M14 10h.01M9.5 14.5s1 1 2.5 1" />
+    <path d="M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z" />
+    <path d="M15 3v5a1 1 0 0 0 1 1h5" />
+    <path d="M8 13h.01" />
+    <path d="M16 13h.01" />
+    <path d="M10 16s.8 1 2 1c1.3 0 2-1 2-1" />
   </svg>
 )
 
@@ -614,8 +627,8 @@ export const FlashIcon = (p: SVGProps<SVGSVGElement>) => (
 
 export const CameraIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.6l1.4-2h5l1.4 2h1.6A2.5 2.5 0 0 1 20 8.5v8a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5v-8Z" />
-    <circle cx="12" cy="12.5" r="3.5" />
+    <path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" />
+    <circle cx="12" cy="13" r="3" />
   </svg>
 )
 
@@ -774,8 +787,8 @@ export const PowerIcon = (p: SVGProps<SVGSVGElement>) => (
 /** 右边栏：会话头部打开、收起详情面板 */
 export const PanelIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
-    <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
-    <path d="M14.5 4.5v15" />
+    <rect width="18" height="18" x="3" y="3" rx="2" />
+    <path d="M15 3v18" />
   </svg>
 )
 
@@ -816,5 +829,53 @@ export const CommentIcon = (p: SVGProps<SVGSVGElement>) => (
 export const BookmarkIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4Z" />
+  </svg>
+)
+
+/** 转发：往右弯的箭头，和「回复」正好反过来 */
+export const ForwardIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="m15 17 5-5-5-5" />
+    <path d="M4 18v-2a4 4 0 0 1 4-4h12" />
+  </svg>
+)
+
+/** 多选：打了勾的几行 */
+export const ListChecksIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M13 5h8" />
+    <path d="M13 12h8" />
+    <path d="M13 19h8" />
+    <path d="m3 17 2 2 4-4" />
+    <path d="m3 7 2 2 4-4" />
+  </svg>
+)
+
+/** 圆圈里一个加号：更多表情 */
+export const CirclePlusIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <circle cx="12" cy="12" r="10" />
+    <path d="M8 12h8" />
+    <path d="M12 8v8" />
+  </svg>
+)
+
+/** 新聊天：方框里一支笔 */
+export const SquarePenIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+    <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" />
+  </svg>
+)
+
+/** 约会议：日历加一个加号 */
+export const CalendarPlusIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M16 19h6" />
+    <path d="M16 2v4" />
+    <path d="M19 16v6" />
+    <path d="M21 12.598V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8.5" />
+    <path d="M3 10h18" />
+    <path d="M8 2v4" />
   </svg>
 )
