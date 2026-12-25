@@ -28,6 +28,7 @@ import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { systemAllowsMedia } from './mediaAccess'
 import { orderSources, pickedSource } from './picker'
 import { AutoScroll } from './autoscroll'
 import { ScreenFeed, type Shot } from './screenFeed'
@@ -266,11 +267,15 @@ function keepUnthrottled() {
 
 /**
  * 网页只能用剪贴板写入、全屏，还有通话要的麦克风、摄像头和共享屏幕，别的（定位之类）一律拒绝，而且只限自己的网页。
- * 通知由外壳自己发，不走网页的 Notification
+ * 通知由外壳自己发，不走网页的 Notification。
+ * Mac 上麦克风、摄像头还要系统同意：先问系统，系统不给时网页也收到拒绝，才会显示去哪里打开（没问过的，系统这时弹框）
  */
 function lockDownPermissions() {
-  session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => {
-    callback(isPermissionAllowed(permission, contents.getURL(), APP_URL))
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
+    if (!isPermissionAllowed(permission, contents.getURL(), APP_URL)) return callback(false)
+    if (!IS_MAC || permission !== 'media') return callback(true)
+    const { mediaTypes } = details as Electron.MediaAccessPermissionRequest
+    void systemAllowsMedia(mediaTypes, (device) => systemPreferences.askForMediaAccess(device)).then(callback)
   })
   session.defaultSession.setPermissionCheckHandler((_contents, permission, origin) => {
     return isPermissionAllowed(permission, origin, APP_URL)

@@ -31,6 +31,7 @@
   - 没有 AppUserModelID、`power.exe`（Windows 的效率模式），也没有「开机时在后台运行」（Mac 的登录项带不了参数）。
   - `chatapp://` 链接走 `open-url` 事件；从 dmg 里直接打开时问一次要不要移到「应用程序」，不在「应用程序」里时不写登录项。
   - 通话要的麦克风、摄像头写了用途说明（`NSMicrophoneUsageDescription`、`NSCameraUsageDescription`），第一次用时系统问一次。
+    网页要用时外壳先问系统（`askForMediaAccess`），系统不给就让网页也收到拒绝，这样会提示去哪里打开（2026-12-25 补，没在真的 Mac 上试过）。
 - **截图（Alt+A）第一版 Mac 上不做**（后来由 [ADR-0034](0034-mac-screenshot.md) 补上，快捷键 ⌥A）：框选窗口、认出屏幕上的窗口、提取文字、长截图的自动滚都靠 `native/` 里 Windows 的小程序，
   Mac 上还要先拿「屏幕录制」权限。preload 在 Mac 上不给网页 `startSnip`，网页的剪刀照旧外壳的样子走共享屏幕（Mac 用系统自带的选择器）。
   Mac 用户可以先用系统的截图（⇧⌘4，或 ⇧⌘5），截好粘贴进输入框。
@@ -45,5 +46,6 @@
 
 - 每次更新 Mac 用户都要自己下载、拖进去替换，而且新的 dmg 第一次打开又会被拦一下（签名每次都不同）。
 - 没公证的 App，macOS 以后的版本可能拦得更严（macOS 15 起右键「打开」已经不够，要去「隐私与安全性」点「仍要打开」）。
+- 要 macOS 13 及以上：Electron 44 起不支持 macOS 12。
 - 没在真的 Mac 上测过。上线前要在一台 Apple 芯片的 Mac 上照 `docs/runbook.md`「发布 Mac 版」最后一步过一遍。
 - Mac 在窗口藏起来、睡眠时可能把 Chat 放慢（App Nap），通知晚到；重连后补弹（`frontend/src/desktop/missedNotices.ts`）还是有。

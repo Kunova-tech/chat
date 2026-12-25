@@ -53,7 +53,7 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { PasteCopiedImage } from './PasteCopiedImage'
 import { ComposerLinkPreview } from './LinkCard'
 import { useLinkPreviewDraft } from './linkPreviewDraft'
-import { isIOS } from '../lib/ios'
+import { currentPlatform } from '../calls/mediaErrors'
 import { avatarOf, displayName, type MemberMap } from './names'
 import { useMessageStore } from './messageStore'
 import { useReplyDraft } from './replyDraft'
@@ -2151,7 +2151,7 @@ function VoiceNotice({ problem, onRetry, onDismiss }: {
   const { t } = useTranslation()
   return (
     <span className="composer-over voice-notice" role="status">
-      {t(`chat.voiceProblem.${problem === 'denied' && isIOS() ? 'deniedIos' : problem}`)}
+      {problem === 'denied' ? t(`chat.voiceProblem.denied.${currentPlatform()}`) : t(`chat.voiceProblem.${problem}`)}
       {onRetry && (
         <button type="button" className="link-button" onClick={onRetry}>
           {t('chat.voiceRetry')}
