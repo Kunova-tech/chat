@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router'
 import { useMe } from '../api/account'
 import { useAvailability, type Availability } from '../api/calendar'
 import { useChats, useOpenChat } from '../api/chats'
-import { conversationPath, useLastSeen, usePresenceOf } from '../api/conversations'
+import { conversationPath, useLastSeen } from '../api/conversations'
 import type { Conversation, Person } from '../api/types'
 import { usePeople } from '../api/users'
 import { useStartCall } from '../calls/useStartCall'
@@ -18,7 +18,7 @@ import { ErrorNotice } from '../ui/ErrorNotice'
 import { ChatIcon, ClockIcon, CloseIcon, CopyIcon, MailIcon, MapPinIcon, PhoneIcon, UsersIcon, VideoIcon } from '../ui/icons'
 import { freeBusyLabel, localTimeLabel, timeIn, workHoursLabel, workingLocationLabel } from './availability'
 import { NewChatDialog } from './NewChatDialog'
-import { lastSeenLabel, presenceDotClass, presenceLabel } from './presence'
+import { lastSeenLabel, presenceDotClass, presenceLabel, useStatusOf } from './presence'
 
 /**
  * 资料卡（2026-12 改版草图）：顶上一条紫色渐变，头像压在上面，右边状态小标签；名字和部门小标签，「部门 · 当地时间」；
@@ -88,7 +88,7 @@ function CardBody({ userId, onClose, onNewGroup }: { userId: string; onClose: ()
   const { conversationId } = useParams()
   const me = useMe().data!
   const person = usePeople([userId]).data?.find((p) => p.id === userId)
-  const status = usePresenceOf(userId)
+  const status = useStatusOf()(userId)
   // 离线时显示「最后在线 5 分钟前」（像 Teams、Telegram）；卡开着时每分钟刷新一下「几分钟前」
   const showLastSeen = status === 'offline' && person?.active !== false && userId !== me.id
   const lastSeen = useLastSeen(userId, showLastSeen).data

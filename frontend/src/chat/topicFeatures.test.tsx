@@ -107,7 +107,7 @@ describe('topics have what channels have', () => {
     open('/t/t1/c/tp1')
     const tabs = await screen.findByRole('tablist', { name: '会话内容' })
     for (const name of [/消息/, /文件/, /置顶/, /日程/]) expect(within(tabs).getByRole('tab', { name })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /# 综合.*2 人 · 0 人在线/ })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /# 综合.*2 人 · 1 人在线/ })).toBeInTheDocument()
     // 频道和话题里是「开会」（大家随时加入），不是一对一的打电话
     expect(screen.getByRole('button', { name: /开会/ })).toBeInTheDocument()
   })

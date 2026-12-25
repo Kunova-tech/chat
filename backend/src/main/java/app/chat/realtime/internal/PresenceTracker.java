@@ -37,8 +37,9 @@ import org.springframework.web.socket.messaging.SessionDisconnectEvent;
  * 一个人的状态：有一个连接在用就是 online，连接全都离开是 away，一个连接都没有是 offline。
  * 自己设了状态（PresenceChoices：忙碌、请勿打扰、马上回来、显示为离开、显示为离线）时，连着就显示设的那个；一个连接都没有照样是 offline。
  * 状态变了才推 presence.changed，发给在线的在职同事（不含他自己）；推送晚 PUSH_DELAY 发、同一个人的合并成一条。
+ * 断开又马上连上的（刷新网页）最后没变也推一次，见 flush。
  * 离开也算在线（isOnline 照旧）。isOnline、onlineAmong、statusAmong 读的都是现在的状态，不等推送。
- * 变成离线的那一刻记进 last_seen（最后在线时间，资料卡上显示）；服务器关的时候还连着的人也记一下。
+ * 变成离线的那一刻记进 last_seen（最后在线时间，资料卡上显示），选「显示为离线」也一样；服务器关的时候还连着的人也记一下。
  */
 @Component
 class PresenceTracker implements Presence {
@@ -73,7 +74,9 @@ class PresenceTracker implements Presence {
     private final Map<UUID, Map<String, Conn>> sessions = new ConcurrentHashMap<>();
     /** 已经约好要推、还没推的人。 */
     private final Set<UUID> pending = ConcurrentHashMap.newKeySet();
-    /** 每个人上次推出去的状态（没有就是 offline）。只在 pushes 线程里读写。 */
+    /** 约好要推的人里，有连接断开、状态跟着变过的（见 flush）。 */
+    private final Set<UUID> dropped = ConcurrentHashMap.newKeySet();
+    /** 每个人上次推出去的状态（没有就是 offline；null 是说不准同事手上是什么，下次一定推）。只在 pushes 线程里读写。 */
     private final Map<UUID, Status> lastPushed = new HashMap<>();
     private final ScheduledExecutorService pushes = Executors.newSingleThreadScheduledExecutor(task -> {
         var thread = new Thread(task, "presence-push");
@@ -94,6 +97,11 @@ class PresenceTracker implements Presence {
 
     /** 自己设的状态（null 是「有空」）。状态变了照样过 PUSH_DELAY 推给同事 */
     void choose(UUID userId, PresenceChoices.Choice choice) {
+        // 本来看得到在线、现在选「显示为离线」：在同事看来就是这一刻下线的，照样记最后在线。不记的话资料卡上还是上一次下线的旧时间，
+        // 刚才还看到他在线的人一看就知道是隐身。先记再改：同事看到离线时，时间已经是新的
+        if (choice == PresenceChoices.Choice.OFFLINE && statusOf(userId, sessions.get(userId)) != Status.OFFLINE) {
+            recordLastSeen(userId);
+        }
         choices.set(userId, choice);
         if (pending.add(userId)) {
             schedule(userId, false);
@@ -217,17 +225,22 @@ class PresenceTracker implements Presence {
      */
     private void update(UUID userId, UnaryOperator<Map<String, Conn>> change) {
         var changed = new boolean[1];
+        var lostOne = new boolean[1];
         var wentOffline = new boolean[1];
         sessions.compute(userId, (id, current) -> {
             var old = current == null ? Map.<String, Conn>of() : current;
             var next = change.apply(old);
             changed[0] = statusOf(id, old) != statusOf(id, next);
+            lostOne[0] = changed[0] && next.size() < old.size();
             wentOffline[0] = changed[0] && next.isEmpty();
             return next.isEmpty() ? null : next;
         });
         // 「显示为离线」的人不留最后在线时间：不然同事从「最后在线 2 分钟前」看出他其实刚才在
         if (wentOffline[0] && choices.of(userId).orElse(null) != PresenceChoices.Choice.OFFLINE) {
             recordLastSeen(userId);
+        }
+        if (lostOne[0]) {
+            dropped.add(userId);
         }
         if (changed[0] && pending.add(userId)) {
             schedule(userId, false);
@@ -247,14 +260,22 @@ class PresenceTracker implements Presence {
      * 到点了：推这个人「现在」的状态，和上次推过的一样就不推。
      * 只在 pushes 这一个线程里跑，所以推送按顺序发出、最后一条总是最新状态；lastPushed 也只有这里碰。
      * 先从 pending 里拿掉再读状态：读完之后再有变化，会重新约一次。
+     * 断开又连上、变回了原样的（刷新网页）：刚好在那一下拉名单的同事拿到的是断开时的样子，不再推一次就一直错着。
+     * 再等一个 PUSH_DELAY 才推这一次：他多半也是刚打开网页，先拉名单、过一会儿连接才好，推早了收不到。
      * 推送出错时不记成「推过了」，再约一次重试（只重试一次，免得推送通道一直坏着时每秒刷日志）；
      * 重试也失败就等这个人下次变化时再推。
      */
     private void flush(UUID userId, boolean retry) {
         pending.remove(userId);
+        var wasDropped = dropped.remove(userId);
         var current = statusOf(userId, sessions.get(userId));
-        var last = lastPushed.getOrDefault(userId, Status.OFFLINE);
-        if (current == last) {
+        if (current == lastPushed.getOrDefault(userId, Status.OFFLINE)) {
+            if (wasDropped) {
+                lastPushed.put(userId, null);
+                if (pending.add(userId)) {
+                    schedule(userId, false);
+                }
+            }
             return;
         }
         try {

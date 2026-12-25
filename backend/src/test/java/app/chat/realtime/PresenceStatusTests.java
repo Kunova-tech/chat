@@ -235,6 +235,36 @@ class PresenceStatusTests extends IntegrationTest {
         assertThat(client().get(path).status()).isEqualTo(401);
     }
 
+    private static java.time.Instant lastSeen(ApiClient viewer, String userId) {
+        return java.time.Instant.parse(viewer.get("/api/presence/" + userId + "/last-seen").json().path("lastSeenAt").asString());
+    }
+
+    /** 选「显示为离线」不露馅：同事看到的最后在线是选的那一刻，不是上一次下线的旧时间；之后隐身着关掉网页，时间不再变 */
+    @Test
+    void lookingOfflineShowsTheMomentItWasChosen() throws Exception {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var annId = idOf(ann);
+        try (var benSocket = StompTestClient.connect(port, ben)) {
+            try (var annSocket = StompTestClient.connect(port, ann)) {
+                assertStatus(nextPresence(benSocket, annId), "online");
+            }
+            assertStatus(nextPresence(benSocket, annId), "offline");
+            var lastTime = lastSeen(ben, annId);
+
+            java.time.Instant chosen;
+            try (var annSocket = StompTestClient.connect(port, ann)) {
+                assertStatus(nextPresence(benSocket, annId), "online");
+                ann.put("/api/me/presence", Map.of("status", "offline"));
+                assertThat(statusOf(ben, annId)).isNull();
+                chosen = lastSeen(ben, annId);
+                assertThat(chosen).isAfter(lastTime);
+            }
+            awaitSessions(annId, 0);
+            assertThat(lastSeen(ben, annId)).isEqualTo(chosen);
+        }
+    }
+
     /** 自己设状态（像 Teams）：同事看到设的那个，「显示为离线」看着不在线，回到 auto 又按在用算；乱填的值 400 */
     @Test
     void aChosenStatusIsWhatColleaguesSee() throws Exception {

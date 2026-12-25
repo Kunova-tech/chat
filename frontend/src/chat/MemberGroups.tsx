@@ -1,12 +1,12 @@
 import { useTranslation } from 'react-i18next'
 import { useMe } from '../api/account'
-import { statusOf, usePresence, type PresenceStatus } from '../api/conversations'
+import type { PresenceStatus } from '../api/conversations'
 import { useMembers } from '../api/teams'
 import type { Conversation } from '../api/types'
 import { departmentLabel } from '../profile/details'
 import { Avatar } from '../ui/Avatar'
 import { displayName, type MemberMap } from './names'
-import { presenceDotClass, presenceLabel } from './presence'
+import { presenceDotClass, presenceLabel, useStatusOf } from './presence'
 
 /** 在线的排前面：在线、忙碌、请勿打扰、马上回来、离开，最后是离线 */
 const RANK: Record<PresenceStatus, number> = { online: 0, busy: 1, dnd: 2, brb: 3, away: 4, offline: 5 }
@@ -27,7 +27,7 @@ export function MemberGroups({ conversation: c, members, limit, onOpen }: {
 }) {
   const { t, i18n } = useTranslation()
   const me = useMe().data!
-  const presence = usePresence().data
+  const statusOf = useStatusOf()
   const team = useMembers(c.teamId ?? '', c.teamId !== null)
 
   // 名单还在加载时先不列，免得闪一下「已离开的成员」
@@ -47,7 +47,7 @@ export function MemberGroups({ conversation: c, members, limit, onOpen }: {
     .map((key) => {
       const all = c.memberIds
         .filter((id) => groupOf(id) === key)
-        .sort((a, b) => RANK[statusOf(presence, a)] - RANK[statusOf(presence, b)] || name(a).localeCompare(name(b)))
+        .sort((a, b) => RANK[statusOf(a)] - RANK[statusOf(b)] || name(a).localeCompare(name(b)))
       const ids = all.slice(0, Math.max(left, 0))
       left -= ids.length
       return { key, total: all.length, ids }
@@ -63,7 +63,7 @@ export function MemberGroups({ conversation: c, members, limit, onOpen }: {
           </h4>
           <ul className="members-list">
             {g.ids.map((id) => {
-              const status = statusOf(presence, id)
+              const status = statusOf(id)
               const person = members.get(id)
               const dept = departmentLabel(person?.department, i18n.language)
               const sub = status !== 'online' ? presenceLabel(status, t) : dept

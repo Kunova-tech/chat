@@ -4020,7 +4020,8 @@ paths:
       description: |
         auto 是「在线」：按有没有在用自动显示在线或离开；busy 忙碌、dnd 请勿打扰、brb 马上回来、away 显示为离开、offline 显示为离线。
         连着的时候同事看到设的那个（推 presence.changed），一个连接都没有照样是离线；自己所有的连接收到 presence.chosen。
-        dnd 时消息通知（浏览器、桌面、手机）不弹，来电不响铃（窗口照样弹）。offline 时不记「最后在线」时间。
+        dnd 时消息通知（浏览器、桌面、手机）不弹，来电不响铃（窗口照样弹）。
+        本来看得到在线、改成 offline 的那一刻记进「最后在线」（和真的下线一样）；之后隐身着断开、服务器重启都不记。
       requestBody:
         required: true
         content:
@@ -4038,7 +4039,7 @@ paths:
       tags: [teams]
       summary: 某个同事最后在线的时间（资料卡上显示「最后在线 5 分钟前」）
       description: |
-        最后一个连接断开（变成离线）的时刻；服务器关闭时还连着的人也记成那一刻。还没记过时 lastSeenAt 为 null。
+        最后一个连接断开（变成离线）的时刻，或者在线时自己选了「显示为离线」的时刻；服务器关闭时还连着的人也记成那一刻。还没记过时 lastSeenAt 为 null。
         人在线时这里是上一次下线的时间，前端只在他离线时显示。只查得到在职同事。
       parameters:
         - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }

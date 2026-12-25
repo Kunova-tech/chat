@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { useMe } from '../api/account'
 import { groupRoles, renameChat, useChats, useDissolveGroup, useSetGroupAdmin, useSetManagePolicy, useTransferOwner } from '../api/chats'
-import { statusOf, upsertConversation, usePresence, useRemoveChannelMember } from '../api/conversations'
+import { upsertConversation, useRemoveChannelMember } from '../api/conversations'
 import type { Conversation } from '../api/types'
 import { FullPageLoading } from '../app/FullPageLoading'
 import { Avatar } from '../ui/Avatar'
@@ -16,7 +16,7 @@ import { Switch } from '../ui/Switch'
 import { GroupIconEditor } from './GroupIconEditor'
 import { conversationTitle, usePeopleMap } from './names'
 import { AddToGroupDialog } from './NewChatDialog'
-import { presenceDotClass, presenceLabel } from './presence'
+import { presenceDotClass, presenceLabel, useStatusOf } from './presence'
 import { PersonCard } from './PersonCard'
 
 /** 群名最长多少字，和服务器一样 */
@@ -79,7 +79,7 @@ function GroupInfoBody({ conversation: c, onPerson }: { conversation: Conversati
   const client = useQueryClient()
   const me = useMe().data!
   const members = usePeopleMap(c.teamId)
-  const presence = usePresence().data
+  const statusOf = useStatusOf()
   const roles = groupRoles(c, me.id)
   // 正在改的群名，和开始改时的群名；没在改是 null，输入框跟着最新的群名走
   const [draft, setDraft] = useState<{ text: string; base: string } | null>(null)
@@ -238,7 +238,7 @@ function GroupInfoBody({ conversation: c, onPerson }: { conversation: Conversati
           {shown.map((id) => {
             const person = members.get(id)
             const label = person?.displayName ?? t('chat.formerMember')
-            const status = statusOf(presence, id)
+            const status = statusOf(id)
             const badge = id === roles.ownerId ? t('chat.groupOwner') : roles.adminIds.includes(id) ? t('chat.groupAdmin') : null
             const row = (
               <>
