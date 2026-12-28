@@ -1783,7 +1783,7 @@ paths:
       - { name: channelId, in: path, required: true, schema: { type: string, format: uuid } }
     put:
       tags: [conversations]
-      summary: 这个频道下面的话题手动排顺序（只影响自己，左栏频道下面的顺序）。发从上到下的话题 id，编成 1..n（存在话题的 recentPosition 里）；这个频道别的话题的手动位置清空（排在最上面，照默认的最近有消息在前）。不影响频道的顺序，排频道（channel-order）也不会清掉话题的顺序
+      summary: 这个频道下面的话题手动排顺序（只影响自己，左栏频道下面的顺序）。发从上到下的话题 id，编成 1..n（存在话题的 recentPosition 里）；这个频道别的话题的手动位置清空（排在最上面，照默认的最近有消息在前）。不影响频道的顺序，排频道（channel-order）也不会清掉话题的顺序。channelId 也可以是话题或工作组，排的是它的子话题（ADR-0037）；子话题下面没有了，400 not_a_channel
       requestBody:
         required: true
         content:
@@ -2097,7 +2097,9 @@ paths:
       tags: [conversations]
       summary: |
         在频道里开一个话题（像 Telegram 群里的话题）。话题也是一个会话（type channel，parentId 是频道，isPrivate 和频道一样），自己一串消息、自己的未读；
-        话题只挂一层，话题下面不能再开。频道里的成员都能开；频道的 topicPolicy 是 managers 时只有能管这个频道的人能开（403）。
+        conversationId 也可以是话题或工作组，开的是它的子话题（ADR-0037）：parentId 是上一级，channelId 是最上面的频道。只多这一层，子话题下面不能再开。
+        子话题的成员就是上一级的成员（工作组里的只有工作组的人，别人 404），跟着上一级一起进出。工作组里的人都能开；话题里跟频道的 topicPolicy；
+        上一级关闭了只有能管它的人能开（403），里面的子话题也只有能管上一级的人能发言。删上一级时子话题一起删。频道里的成员都能开话题；频道的 topicPolicy 是 managers 时只有能管这个频道的人能开（403）。
         话题的成员就是频道的成员：建好时频道所有成员都在里面，以后跟着频道加人、移人、退出、进出团队一起变；话题自己不能加人、移人、退出（400 topic_members）。
         频道的公告模式对话题也有效；删频道时话题一起删（每个话题先推 conversation.removed）。通话只在频道里开，话题里没有
       requestBody:
@@ -2116,8 +2118,8 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Conversation" }
-        "400": { description: "not_a_channel（不是频道，或者本身就是话题）；validation_failed（名字空或太长、图标不是一个表情）" }
-        "403": { description: forbidden（频道只让能管的人开话题） }
+        "400": { description: "not_a_channel（是聊天，或者本身就是子话题）；validation_failed（名字空或太长、图标不是一个表情）" }
+        "403": { description: forbidden（频道只让能管的人开话题；上一级关闭了） }
         "404": { description: conversation_not_found（不在这个频道里） }
         "409": { description: topic_name_taken }
 
@@ -2288,7 +2290,7 @@ paths:
                   maxItems: 50
                   items: { type: string, format: uuid }
                   description: 被 @ 的人。不在会话里的人会被忽略。正文里照常写「@名字」，前端据此高亮
-                mentionsAll: { type: boolean, description: "@频道（只在频道里有效）" }
+                mentionsAll: { type: boolean, description: "@all（只在频道里有效）" }
                 attachmentIds:
                   type: array
                   maxItems: 10
@@ -2305,7 +2307,7 @@ paths:
                 fileQuote:
                   type: object
                   description: |
-                    引用这个会话里一个文件的位置（ADR-0037）：page，或者 sheet 加 cell。要和正文或附件一起发，不能和贴纸一起。
+                    引用这个会话里一个文件的位置（ADR-0038）：page，或者 sheet 加 cell。要和正文或附件一起发，不能和贴纸一起。
                     格子里的字由服务器读。文件不在这个会话里、已撤回、没有这一格：400 invalid_quote
                   required: [attachmentId]
                   properties:
@@ -2364,7 +2366,7 @@ paths:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
     put:
       tags: [notifications]
-      summary: 这个会话的通知设置（只影响自己）。频道里 all 和 mentions 一样，都只在 @我 或 @频道 时推送
+      summary: 这个会话的通知设置（只影响自己）。频道里 all 和 mentions 一样，都只在 @我 或 @all 时推送
       requestBody:
         required: true
         content:
@@ -2833,7 +2835,7 @@ paths:
       tags: [files]
       summary: |
         在页面里播放的视频。上传的是原片，服务器在后台用 ffmpeg 转一份 1080p 的 H.264 MP4（播放版）：转好了给播放版（video/mp4），
-        还在排队、不用转（本来就小、码率不高的 H.264）、转不出来、没装 ffmpeg 的给原片。下载原片还是 /api/files/{attachmentId}。
+        不用转、但目录在文件最后的 MP4，给一份只挪了目录的（画面不变，iPhone 出画面快）；还在排队、不用转（本来就小、码率不高的 H.264）、转不出来、没装 ffmpeg 的给原片。下载原片还是 /api/files/{attachmentId}。
         支持 Range。以后不会再变的（播放版、不用转的）浏览器私有缓存一年；还在排队的是 no-cache，转好以后再打开就是播放版。
         图片（2026-12-17 起）：512 KB 以上的 JPEG、PNG，服务器在后台缩一份最长边 2560 的 JPEG（屏幕版），做好了给它（image/jpeg），
         还在排队的给原图（no-cache）；小图、gif、webp、带透明的、缩了省不到两成的一直给原图。聊天里点开大图看这个，放大细看、下载用原图。
@@ -2901,7 +2903,7 @@ paths:
     parameters: [{ $ref: "#/components/parameters/AttachmentId" }]
     get:
       tags: [files]
-      summary: 在聊天里一页一页看（ADR-0037）：PDF 给原文件，Word、PPT、xls、ods、csv 给转成的 PDF（第一次要等几秒）。权限同上
+      summary: 在聊天里一页一页看（ADR-0038）：PDF 给原文件，Word、PPT、xls、ods、csv 给转成的 PDF（第一次要等几秒）。权限同上
       responses:
         "200": { description: PDF, content: { application/pdf: {} } }
         "403": { description: not_member }
@@ -2915,7 +2917,7 @@ paths:
     parameters: [{ $ref: "#/components/parameters/AttachmentId" }]
     get:
       tags: [files]
-      summary: xlsx、xlsm、xltx、xltm 读成表格（ADR-0037）。公式给存着的结果；隐藏的表、行、列不给。错误同 /preview
+      summary: xlsx、xlsm、xltx、xltm 读成表格（ADR-0038）。公式给存着的结果；隐藏的表、行、列不给。错误同 /preview
       responses:
         "200":
           description: 表格
@@ -3769,6 +3771,7 @@ paths:
                         tag: { type: string }
                         conversationId: { type: string, format: uuid }
                         mention: { type: boolean }
+                        edited: { type: boolean, description: 编辑了消息的提醒才有，为 true }
                         senderAvatarUrl: { type: string }
 
   /api/notifications/settings:
@@ -5443,7 +5446,7 @@ components:
         lastSeq: { type: integer, format: int64 }
         lastReadSeq: { type: integer, format: int64, description: 我读到的位置；不是成员时为 0 }
         unreadCount: { type: integer, format: int64 }
-        mentionCount: { type: integer, format: int64, description: 读到的位置之后、提到我（或 @频道）的消息数，侧栏标「需要你处理」 }
+        mentionCount: { type: integer, format: int64, description: 读到的位置之后、提到我（或 @all）的消息数，侧栏标「需要你处理」 }
         pinned: { type: boolean, description: 我有没有置顶它 }
         pinPosition: { type: [number, "null"], format: double, description: 我的置顶顺序，数字小的在上面，只在同一视图里比较；没置顶是 null }
         recentPosition: { type: [number, "null"], format: double, description: "我在下面那一组（聊天的「最近」，或者这个团队的「频道」）里手动排的位置，数字小的在上面；没排过是 null（排在有位置的前面，照默认顺序：「最近」按时间，「频道」默认频道在前、其余按名字）。只要这一组里我有任何一个有位置，这一组就按手动顺序排。私聊和小群一有新消息，所有人在它上面的位置都清掉（跳到最上面）；频道不会" }
@@ -5469,8 +5472,11 @@ components:
           type: string
           enum: [everyone, leaders]
           description: 谁能发消息。leaders 是公告模式（只有频道），只有团队负责人和在团队里的公司管理员能发；私聊和小群永远是 everyone
-        parentId: { type: [string, "null"], format: uuid, description: 话题所属的频道；频道、聊天是 null }
-        parentName: { type: [string, "null"], description: 话题所属频道的名字（左栏、标题写「# 频道 › 话题」用）；不是话题是 null }
+        parentId: { type: [string, "null"], format: uuid, description: 话题所属的频道，子话题的上一级（话题或工作组）；频道、聊天是 null }
+        parentName: { type: [string, "null"], description: 上一级的名字（左栏、标题写「# 频道 › 话题」用）；不是话题是 null }
+        channelId: { type: [string, "null"], format: uuid, description: 话题、工作组、子话题最上面的频道（ADR-0037）；和 parentId 不一样的就是子话题；频道、聊天是 null }
+        channelName: { type: [string, "null"], description: channelId 那个频道的名字 }
+        parentWorkgroup: { type: boolean, description: 是工作组里的子话题，只有工作组的人看得到 }
         topicIcon: { type: [string, "null"], description: 频道、话题的表情图标（一个表情）；没选是 null。同时有 iconUrl 时客户端显示图片 }
         closed: { type: boolean, description: 话题关闭了（只有开话题的人和能管频道的人能发言）；不是话题总是 false }
         topicPolicy: { type: string, enum: [everyone, managers], description: 频道里谁能开话题；话题、聊天总是 everyone }
@@ -5626,7 +5632,7 @@ components:
             不能编辑（400 sticker_readonly），不出现在搜索里。通知文字是「贴纸 😂」
         fileQuote:
           type: object
-          description: 引用的文件位置（ADR-0037）；没有引用时没有这个字段。文件撤回了只有 attachment（null）
+          description: 引用的文件位置（ADR-0038）；没有引用时没有这个字段。文件撤回了只有 attachment（null）
           properties:
             attachment: { oneOf: [{ $ref: "#/components/schemas/Attachment" }, { type: "null" }] }
             messageId: { type: string, format: uuid, description: 文件在哪条消息里 }

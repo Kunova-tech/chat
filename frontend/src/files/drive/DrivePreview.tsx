@@ -16,6 +16,7 @@ import { formatSize } from '../../api/files'
 import { useImageLoaded } from '../../lib/useImageLoaded'
 import type { MenuPicture } from '../../chat/imageMenu'
 import { MenuImage } from '../../chat/MenuImage'
+import { videoKeyDown, type VideoControls } from '../../chat/viewerVideoControls'
 import { MOBILE, useMediaQuery } from '../../chat/useMediaQuery'
 import {
   ChevronLeftIcon,
@@ -30,6 +31,7 @@ import {
 } from '../../ui/icons'
 import { FileBadgeIcon } from '../parts'
 import { CommentsPanel } from './CommentsPanel'
+import { DriveVideo } from './DriveVideo'
 import { PdfPages } from './PdfPages'
 import { VersionsPanel } from './VersionsPanel'
 
@@ -42,7 +44,7 @@ export type PreviewPanel = 'comments' | 'versions' | null
 
 /**
  * 在页面里看一个文件（ADR-0028）：图片、视频直接放；PDF 一页页画；Word、Excel、PPT 用服务器转成的 PDF，只能看。
- * ← → 换同一处的上一个、下一个文件，Esc 关掉。打开的文件记进「最近打开」。
+ * ← → 换同一处的上一个、下一个文件，Esc 关掉；看视频时 ← → 是倒退、快进，换文件用 Shift+P / Shift+N（和聊天里一样）。打开的文件记进「最近打开」。
  * 右边一栏是评论或版本历史（ADR-0029），可以看旧版本
  */
 export function DrivePreview({
@@ -71,6 +73,9 @@ export function DrivePreview({
   const narrow = useMediaQuery(MOBILE)
   const dialog = useRef<HTMLDialogElement>(null)
   const item = items[index]
+  // 正在放的视频（不是视频时是 null）；点开预览时点的那个是视频就直接开始放
+  const video = useRef<VideoControls | null>(null)
+  const [openedId] = useState(item?.id)
   const [panel, setPanel] = useState<PreviewPanel>(initialPanel)
   // 正在看的旧版本（换了文件就不算了）
   const [viewing, setViewing] = useState<{ itemId: string; version: DriveVersion } | null>(null)
@@ -81,7 +86,11 @@ export function DrivePreview({
 
   useEffect(() => {
     const d = dialog.current
-    if (d && !d.open && typeof d.showModal === 'function') d.showModal()
+    if (d && !d.open && typeof d.showModal === 'function') {
+      d.showModal()
+      // 焦点本来落在第一个按钮上，按空格会按到它：看视频时放在预览自己身上，空格就是播放 / 暂停
+      if (video.current) d.focus()
+    }
   }, [])
 
   useEffect(() => {
@@ -90,13 +99,22 @@ export function DrivePreview({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
-      if (e.key === 'ArrowLeft' && index > 0) onIndex(index - 1)
-      if (e.key === 'ArrowRight' && index < items.length - 1) onIndex(index + 1)
+      const target = e.target instanceof Element ? e.target : document.body
+      const range = target instanceof HTMLInputElement && target.type === 'range'
+      if ((target instanceof HTMLInputElement && !range) || target instanceof HTMLTextAreaElement) return
+      const go = (dir: 1 | -1) => {
+        if (items[index + dir]) onIndex(index + dir)
+      }
+      // 上面又开了别的弹窗（分享、发到聊天）：按键归它，不动底下的视频
+      const mine = target === document.body || !!dialog.current?.contains(target)
+      if (video.current && (!mine || videoKeyDown(e, target, video.current, go))) return
+      if (range) return
+      if (e.key === 'ArrowLeft') go(-1)
+      if (e.key === 'ArrowRight') go(1)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [index, items.length, onIndex])
+  }, [index, items, onIndex])
 
   // 每页有几条没解决的评论，页旁边标出来
   const marks = useMemo(() => {
@@ -106,6 +124,9 @@ export function DrivePreview({
     }
     return result
   }, [comments.data])
+  const onVideo = useCallback((s: VideoControls | null) => {
+    video.current = s
+  }, [])
   const onPage = useCallback((n: number) => setPage(n), [])
   const goTo = useCallback((n: number) => setJump({ page: n, at: Date.now() }), [])
 
@@ -127,6 +148,7 @@ export function DrivePreview({
       ref={dialog}
       className={`drive-preview${panel ? ' has-side' : ''}`}
       aria-label={t('drive.preview.title', { name: item.name })}
+      tabIndex={-1}
       onCancel={(e) => {
         e.preventDefault()
         onClose()
@@ -207,7 +229,7 @@ export function DrivePreview({
           {image ? (
             <PreviewImage key={contentUrl} src={contentUrl} download={downloadUrl} alt={item.name} placeholder={!old ? item : null} />
           ) : isVideo(item) ? (
-            <video key={videoUrl} className="drive-preview-media" src={videoUrl} controls playsInline />
+            <DriveVideo key={videoUrl} item={item} src={videoUrl} old={!!old} autoPlay={!old && item.id === openedId} onState={onVideo} />
           ) : pdfLike && (old || item.preview !== false) ? (
             <PdfPages
               key={old ? `v-${old.id}` : `${item.id}-${item.version ?? 1}`}
@@ -231,12 +253,14 @@ export function DrivePreview({
             </div>
           )}
           {!narrow && index > 0 && (
-            <button type="button" className="drive-preview-nav is-prev" aria-label={t('drive.preview.prev')} onClick={() => onIndex(index - 1)}>
+            <button type="button" className="drive-preview-nav is-prev" aria-label={t('drive.preview.prev')}
+              title={isVideo(item) ? `${t('drive.preview.prev')} (Shift+P)` : undefined} onClick={() => onIndex(index - 1)}>
               <ChevronLeftIcon />
             </button>
           )}
           {!narrow && index < items.length - 1 && (
-            <button type="button" className="drive-preview-nav is-next" aria-label={t('drive.preview.next')} onClick={() => onIndex(index + 1)}>
+            <button type="button" className="drive-preview-nav is-next" aria-label={t('drive.preview.next')}
+              title={isVideo(item) ? `${t('drive.preview.next')} (Shift+N)` : undefined} onClick={() => onIndex(index + 1)}>
               <ChevronRightIcon />
             </button>
           )}

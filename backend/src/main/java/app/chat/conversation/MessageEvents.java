@@ -31,6 +31,13 @@ public final class MessageEvents {
     }
 
     /**
+     * 有人编辑了自己的消息（事务提交后才处理）：message 是改过以后的样子，seq 还是消息原来的号，replyToSenderId 不带（null）。
+     * 单独一个事件，不发 MessagePosted：通知模块照样提醒，动态模块不因为编辑再记一条。内容没变、撤回、补链接卡片都不发。
+     */
+    public record MessageEdited(MessagePosted message) {
+    }
+
+    /**
      * 有人把一个会话读到了更后面（事务提交后才处理）。通知模块靠它让这个人手机上那个会话的通知消失。
      * 读到的位置没往前走时不发。
      */

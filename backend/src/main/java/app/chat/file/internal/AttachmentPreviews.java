@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 在聊天里直接打开附件（ADR-0037）：PDF 给原文件；Word、PPT（和 xls、csv 这些老表格）转成 PDF；xlsx 读成表格（JSON）。
+ * 在聊天里直接打开附件（ADR-0038）：PDF 给原文件；Word、PPT（和 xls、csv 这些老表格）转成 PDF；xlsx 读成表格（JSON）。
  * 第一次打开时做，存成文件记在 attachments.preview_key，以后直接给。能不能看和下载一样（{@link AttachmentService#download}）。
  * 都不放在事务里：转换可能要几十秒，不占着数据库连接。
  */

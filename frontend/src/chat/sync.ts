@@ -18,6 +18,7 @@ import {
 } from '../api/conversations'
 import type { Attachment, FileQuote, Message, StickerInfo } from '../api/types'
 import { uuid } from '../lib/uuid'
+import { refreshShared } from './detailsPanelState'
 import { withNewMessage } from './lastMessage'
 import { dropCachedConversation, mayHaveCached, takeCachedConversation } from './localCache'
 import { syncStep, useMessageStore, type PendingMessage } from './messageStore'
@@ -316,6 +317,7 @@ export async function edit(message: Message, change: Omit<Outgoing, 'replyToId' 
 
 export async function recall(message: Message) {
   await acceptFrom(recallMessage(message.id))
+  if (queryClient) refreshShared(queryClient, message.conversationId)
 }
 
 /** 只对自己删除（一条或多选的几条，同一个会话）：先在本地拿掉，再告诉服务器（失败时抛出去，调用方提示；下次补拉会把它带回来） */
@@ -334,6 +336,7 @@ export async function hideForMe(messages: Message[]) {
     void loadLatest(conversationId)
     throw e
   }
+  if (queryClient && !outdated()) refreshShared(queryClient, conversationId)
 }
 
 /** 清空聊天记录（只对自己）：清到已经同步到的位置，之后刚到的新消息不清 */

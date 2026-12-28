@@ -32,7 +32,7 @@ public interface MessageAttachments {
     Map<UUID, List<Attachment>> forMessages(Collection<UUID> messageIds);
 
     /**
-     * 引用文件里的一个位置（ADR-0037）：page（第几页），或者 sheet 加 cell（「B2」）。文件必须是这个会话里发过的，
+     * 引用文件里的一个位置（ADR-0038）：page（第几页），或者 sheet 加 cell（「B2」）。文件必须是这个会话里发过的，
      * 而且能这样看，否则抛 400 invalid_quote。返回要存进消息的内容；格子里的字由服务器自己读，不用调用方给。
      */
     FileQuote quote(UUID conversationId, UUID attachmentId, Integer page, String sheet, String cell);

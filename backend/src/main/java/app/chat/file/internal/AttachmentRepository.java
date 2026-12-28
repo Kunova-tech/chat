@@ -198,11 +198,11 @@ class AttachmentRepository {
         jdbc.sql("UPDATE attachments SET play_state = 'pending' WHERE id = :id").param("id", id).update();
     }
 
-    /** 下一个要转的（先上传的先转） */
+    /** 下一个要转的（刚发的先转：大家正等着看，补转老视频时也不挡新的） */
     Optional<PendingPlay> nextPendingPlay() {
         return jdbc.sql("""
                 SELECT id, object_key, size_bytes FROM attachments
-                WHERE play_state = 'pending' AND mime_type NOT LIKE 'image/%' ORDER BY created_at LIMIT 1
+                WHERE play_state = 'pending' AND mime_type NOT LIKE 'image/%' ORDER BY created_at DESC LIMIT 1
                 """)
             .query((rs, i) -> new PendingPlay(rs.getObject(1, UUID.class), rs.getString(2), rs.getLong(3)))
             .optional();

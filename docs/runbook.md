@@ -195,7 +195,7 @@ MAIL_FROM="Chat <你的地址@gmail.com>"
 
 ## Office 文件预览（Gotenberg）
 
-「文件」页和聊天里（ADR-0037；聊天里的 xlsx 不用它，后端自己读）看 Word、Excel、PPT 时，后端把文件交给 `docs` 容器（`gotenberg/gotenberg:8`，里面是 LibreOffice）转成 PDF（ADR-0028）。
+「文件」页和聊天里（ADR-0038；聊天里的 xlsx 不用它，后端自己读）看 Word、Excel、PPT 时，后端把文件交给 `docs` 容器（`gotenberg/gotenberg:8`，里面是 LibreOffice）转成 PDF（ADR-0028）。
 
 - 正式环境：`deploy/compose.prod.yml` 里的 `docs` 服务，只在内部网络，后端经 `CHAT_PREVIEW_URL`（默认 `http://docs:3000`）连它。
   内存上限 1.5 GB，转 50 次重启一次 LibreOffice。部署脚本照常把它起起来，不用另外操作。服务器上已有别的服务的 Gotenberg 容器，不要动它。
@@ -221,14 +221,14 @@ MAIL_FROM="Chat <你的地址@gmail.com>"
 
 - 排队记在 `attachments.play_state`（V57）和 `drive_items.play_state`（V58，先转聊天的，再转网盘的）：`pending` 等着转，`done` 转好了（`play_key`、`play_size`），`skipped` 不用转，`failed` 转不出来；
   后两种和还在排队的都播原片。重启、部署后过一分钟接着转没转完的。
-- 不转的：1080p 以内、码率不高的 H.264；4K 但已经压得很小、转了省不到两成的。别的编码（iPhone 的 HEVC、webm）就算小也转，为了各个浏览器都能放。
-- 一次只转一个，ffmpeg 用 `CHAT_VIDEO_TRANSCODE_THREADS` 个线程（默认 2），用 `nice -n 10` 跑，服务器上别的服务优先。
+- 不转的：1080p 以内、码率不高的 H.264；4K 但已经压得很小、转了省不到两成的。其中目录（moov）在文件最后的，不重新编码，只搬一份目录在最前面的当播放版（也算 `done`），iPhone 点开才快。别的编码（iPhone 的 HEVC、webm）就算小也转，为了各个浏览器都能放。
+- 一次只转一个，ffmpeg 用 `CHAT_VIDEO_TRANSCODE_THREADS` 个线程（默认 4，2026-12-28 前是 2），刚发的先转，用 `nice -n 10` 跑，服务器上别的服务优先。
   一分钟 1080p 大约要一两分钟；最多等视频长度的 5 倍（至少 10 分钟），超时算 `failed`。
 - 空间：每个转过的视频多存一份，大约一分钟 38 MB，不算进网盘空间。删消息、删会话、删网盘文件、删公司时播放版跟着删。
 - 网盘只给现在这一版转：传新版本、恢复旧版本时旧的播放版删掉、重新转；看旧版本放的是原片。聊天里的视频存进网盘时转好的播放版跟着复制；网盘的视频发到聊天会再转一次。
 - 日志：`video.play_done id= size= play_size= ms=`、`video.play_failed id= reason=`（不记文件名）。
   看排队：`SELECT play_state, count(*) FROM attachments WHERE play_state IS NOT NULL GROUP BY 1;`（网盘把 `attachments` 换成 `drive_items`）
-- 只对上线以后传的视频做，老视频不补。
+- 老视频由 V80 排进队补做（2026-12-28），部署后在后台一个个转。
 
 ## 安卓 App 的推送（Firebase 和华为）
 

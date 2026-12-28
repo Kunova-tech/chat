@@ -38,7 +38,7 @@
 
 | type | 什么时候发 | 发给谁 | conversationId / seq | data |
 | --- | --- | --- | --- | --- |
-| `message.created` | 新消息（包括引用回复，带 `replyTo` 预览）；转发来的消息带 `forwardedFrom`（`{ senderId, conversationId }`，显示「转发自」）；贴纸消息带 `sticker`（`body` 为空，通知文字是「贴纸 😂」）；引用了文件位置的带 `fileQuote`（ADR-0037）；圆形视频消息的附件带 `round: true`（`videoMs` 是时长，`body` 一般为空，通知文字是「📹 视频消息 0:12」） | 会话所有成员（包括发送人的其他设备） | 有 / 有 | 完整的 Message（同 openapi）。系统消息（小群改名 `renamed`，频道改名 `channel_renamed`、改说明 `topic_changed`、开关公告模式 `post_policy_changed`，有人加入 / 离开团队时默认频道里的 `member_joined` / `member_left`，带 `systemEvent.userId`，`senderId` 就是那个成员；建团队时一起加的人不写；置顶 `message_pinned` / 取消置顶 `message_unpinned`，带 `systemEvent.messageId`，`senderId` 是操作的人；小群里有人拉人进来 `group_members_added`，带 `systemEvent.userIds`（被拉进来的人），`senderId` 是拉人的人，
+| `message.created` | 新消息（包括引用回复，带 `replyTo` 预览）；转发来的消息带 `forwardedFrom`（`{ senderId, conversationId }`，显示「转发自」）；贴纸消息带 `sticker`（`body` 为空，通知文字是「贴纸 😂」）；引用了文件位置的带 `fileQuote`（ADR-0038）；圆形视频消息的附件带 `round: true`（`videoMs` 是时长，`body` 一般为空，通知文字是「📹 视频消息 0:12」） | 会话所有成员（包括发送人的其他设备） | 有 / 有 | 完整的 Message（同 openapi）。系统消息（小群改名 `renamed`，频道改名 `channel_renamed`、改说明 `topic_changed`、开关公告模式 `post_policy_changed`，有人加入 / 离开团队时默认频道里的 `member_joined` / `member_left`，带 `systemEvent.userId`，`senderId` 就是那个成员；建团队时一起加的人不写；置顶 `message_pinned` / 取消置顶 `message_unpinned`，带 `systemEvent.messageId`，`senderId` 是操作的人；小群里有人拉人进来 `group_members_added`，带 `systemEvent.userIds`（被拉进来的人），`senderId` 是拉人的人，
 推给包括新人在内的现在群里所有人；有人退出小群 `group_member_left`，`senderId` 是退出的人，推给剩下的人；
 小群里被移出 `group_member_removed`、成了群主 `group_owner_changed`、设为 / 取消管理员 `group_admin_added` / `group_admin_removed`，带 `systemEvent.userId`（被操作的人），`senderId` 是操作的人；
 锁定 / 解锁 `group_locked` / `group_unlocked`；日历里建了关联这个会话的事件 `meeting_scheduled`，带 `systemEvent.meeting`（事件 id、标题、时间），`senderId` 是组织者，聊天里显示成会议卡片；有人往频道文件库传了新文件或新版本 `file_updated`，带 `systemEvent.file`（文件 id、名字、第几版、说明），`senderId` 是传的人，频道关了「文件更新提醒」就没有，ADR-0029）也走这个事件：`systemEvent` 不为空、`body` 为空、`senderId` 是改的人；系统消息不触发 `notification` 和浏览器推送 |
@@ -52,7 +52,7 @@
 | `conversation.updated` | 自己在某台设备上置顶、取消置顶、调整置顶顺序、改了这个会话的通知级别 | 自己的所有设备 | 有 / 无 | 完整的 Conversation（以收件人的视角） |
 | `chats.order` | 自己在某台设备上给「最近」排了顺序（`PUT /api/chats/recent-order`），或者回到按时间排（`DELETE`，本来就没排过不发） | 自己的所有设备 | 无 / 无 | `{ "ids": [...] }`：「最近」现在从上到下的手动顺序，照这个把 `recentPosition` 编成 1..n、别的清空、列表里的取消置顶；空数组就是回到按时间排。`conversationId` 为 null |
 | `channels.order` | 自己在某台设备上给一个团队的「频道」排了顺序（`PUT /api/teams/{teamId}/channel-order`），或者回到默认顺序（`DELETE`，本来就没排过不发） | 自己的所有设备 | 无 / 无 | `{ "teamId": "…", "ids": [...] }`：这个团队的「频道」现在从上到下的手动顺序，照这个把这个团队列表里的 `recentPosition` 编成 1..n、别的清空、列表里的取消置顶；空数组就是回到默认顺序。`conversationId` 为 null |
-| `topics.order` | 自己在某台设备上给一个频道的话题排了顺序（`PUT /api/conversations/{channelId}/topic-order`） | 自己的所有设备 | 无 / 无 | `{ "channelId": "…", "ids": [...] }`：这个频道的话题现在从上到下的手动顺序，照这个把这个频道话题的 `recentPosition` 编成 1..n、别的清空。`conversationId` 为 null |
+| `topics.order` | 自己在某台设备上给一个频道的话题（或话题、工作组的子话题，`channelId` 是上一级）排了顺序（`PUT /api/conversations/{channelId}/topic-order`） | 自己的所有设备 | 无 / 无 | `{ "channelId": "…", "ids": [...] }`：这个频道的话题现在从上到下的手动顺序，照这个把这个频道话题的 `recentPosition` 编成 1..n、别的清空。`conversationId` 为 null |
 | `teams.order` | 自己在某台设备上给团队排了顺序（`PUT /api/teams/order`） | 自己的所有设备 | 无 / 无 | `{ "ids": [...] }`：团队现在从上到下的顺序，照这个排团队列表，不在里面的按原来的先后排在后面。`conversationId` 为 null |
 | `conversation.removed` | 自己在某台设备上「删除聊天」（`POST /api/conversations/{id}/remove`，只发给自己，之后有新消息会话会重新出现在 `GET /api/chats` 里）、离开会话、被移出私密频道、小群或工作组（离开频道时也离开它的所有工作组）、被移出团队（团队的所有频道，含私密频道）、频道被删除、团队被删除（每个频道）、小群被群主解散；退出、被移出频道时频道下面的话题一起，频道或话题被删时话题也各发一条 | 离开或被移出的人；频道或团队被删、小群解散时是所有成员 | 有 / 无 | 自己删除聊天：`{ "clearedSeq": 12 }`，清到哪；这台设备上已经有更新的消息时只清旧的、聊天留在列表里（服务器也会留着）。其他情况 `{}`，一律拿掉 |
 | `team.updated` | 有人进了团队（管理员加的，或者被拉进团队的某个频道）、有人被移出团队、团队改了名或换了图标、某人在团队里的角色变了（负责人或成员） | 团队现在的所有成员（含刚进来的人），除了换图标还有不在团队里的公司管理员（他们可能开着管理后台）。一次加几个人只推一条；角色没变不推 | 无 / 无 | `{ "teamId": "…" }`，前端据此重新拉团队列表（左栏出现新团队、新名字、「新建频道」按钮）和这个团队的成员名单 |
@@ -61,12 +61,12 @@
 | `conversation.group` | 小群换了群主（转让、群主退群自动转让）、设或取消了管理员、被移出的人是管理员、锁定或解锁 | 小群现在的所有成员 | 有 / 无 | `{ "ownerId": "…", "adminIds": [...], "managePolicy": "everyone" \| "admins" }`；群里没人了 `ownerId` 是 null |
 | `conversation.renamed` | 小群改名或清除名字（名字没变不发）。紧接着还有一条 `message.created`（系统消息） | 会话所有成员（包括改名的人的其他设备） | 有 / 无 | `{ "name": "项目组" }`，清除时 `name` 是 `null` |
 | `conversation.icon` | 小群、频道、话题的图片图标换了或删了（`PUT` / `DELETE /api/chats/{id}/icon`，频道和话题也可以 `/api/conversations/{id}/icon`；本来就没有图标时删不发）。不留系统消息 | 会话所有成员（包括换的人的其他设备） | 有 / 无 | `{ "iconUrl": "/api/chats/{id}/icon/{版本}" }`，删掉时 `iconUrl` 是 `null` |
-| `conversation.changed` | 负责人改了频道的名字、说明、公告模式或谁能开话题，或者换了频道的表情图标，或者改了话题的名字、图标、关闭 / 重新打开（`PATCH /api/conversations/{id}`，都没变不发），或者频道主转让了（`PUT /api/conversations/{id}/owner`，不留系统消息）。之前改名、说明、公告模式、关闭先有一条 `message.created`（系统消息） | 频道（话题）所有成员（包括改的人的其他设备） | 有 / 无 | `{ "name": "公告栏", "topic": "…", "postPolicy": "leaders", "topicIcon": null, "closed": false, "topicPolicy": "everyone", "createdBy": "…" }`，改完之后的全部几项；没有说明时 `topic` 是 `null`；`createdBy` 是现在的频道主（转让后是新的那位，客户端据此决定谁能「管理频道」）。频道改了名，客户端把它下面话题的 `parentName` 一起改 |
+| `conversation.changed` | 负责人改了频道的名字、说明、公告模式或谁能开话题，或者换了频道的表情图标，或者改了话题的名字、图标、关闭 / 重新打开（`PATCH /api/conversations/{id}`，都没变不发），或者频道主转让了（`PUT /api/conversations/{id}/owner`，不留系统消息）。之前改名、说明、公告模式、关闭先有一条 `message.created`（系统消息） | 频道（话题）所有成员（包括改的人的其他设备） | 有 / 无 | `{ "name": "公告栏", "topic": "…", "postPolicy": "leaders", "topicIcon": null, "closed": false, "topicPolicy": "everyone", "createdBy": "…" }`，改完之后的全部几项；没有说明时 `topic` 是 `null`；`createdBy` 是现在的频道主（转让后是新的那位，客户端据此决定谁能「管理频道」）。频道改了名，客户端把它下面话题的 `parentName`、`channelName` 一起改（子话题的 `channelId` 是这个频道的也改 `channelName`；话题、工作组改了名，改它的子话题的 `parentName`） |
 | `conversation.pins` | 会话的置顶消息变了：有人置顶或取消置顶（`PUT` / `DELETE /api/messages/{id}/pin`，状态没变不发；之前先有一条 `message.created` 系统消息 `message_pinned` / `message_unpinned`），或者置顶的消息被撤回（自动取消，不写系统消息，在 `message.updated` 之后发），或者置顶的消息被编辑（开头文字变了，在 `message.updated` 之后发） | 会话所有成员（包括操作的人的其他设备） | 有 / 无 | `{ "pinnedMessages": [{ "messageId", "seq", "senderId", "excerpt", "createdAt", "pinnedBy" }] }`，现在的全部置顶（最多 3 条，最新置顶的在前），空数组就是都没了；`excerpt` 是消息开头最多 100 字（没有文字用第一个附件的文件名） |
 | `presence.changed` | 有人的状态变了（变了才发；晚约 1 秒发，这期间来回变的合并成一条、推的是那时最新的状态，变回原样就不发；但断开又马上连上（刷新网页）变回原样的，约 2 秒时照样发一次现在的状态：刚好在那一下拉名单的人拿到的是断开时的样子，靠这条改回来）：有一个连接在用是 `online`，连接全都报了离开是 `away`，一个连接都没有是 `offline`；自己设了状态（PUT /api/me/presence）的人连着时是设的那个：`busy`、`dnd`、`brb`、`away`，设了「显示为离线」是 `offline` | 同公司在线的在职同事（不含他自己；别的公司的人收不到） | 无 / 无 | `{ "userId": "…", "online": true, "status": "away" }`，`online` 就是 `status` 不是 `offline`（离开也算在线，旧页面只看 `online`） |
 | `presence.chosen` | 我自己设的状态变了（PUT /api/me/presence），别的设备上的状态菜单跟着变 | 我自己所有的连接 | 无 / 无 | `{ "status": "dnd" }`，取值 `auto`、`busy`、`dnd`、`brb`、`away`、`offline` |
 | `user.updated` | 改名、换头像或改资料卡时发：管理员改了某人的名字（名字自己不能改）或部门、电话，或者在「部门」页改了他所在部门的名字、把他放进了别的部门，有人换了、删了头像照片（自己删或管理员删），或者自己改了电话 | 同公司在线的在职同事（不含他自己；别的公司的人收不到） | 无 / 无 | `{ "userId": "…", "displayName": "…", "avatarUrl": "/api/users/{userId}/avatar/{版本}", "department": { "id": "…", "nameZh": "财务部", "nameEn": "Finance" }, "phone": "…" }`，没有照片时 `avatarUrl` 是 `null`；资料卡两项没填时是 `null`（部门的中英文名没填的那个也是 `null`），账号已停用时 `phone` 是 `null` |
-| `notification` | 有一条该提醒你的新消息（规则同下面的「浏览器推送」：会话通知级别、频道只看 @、免打扰） | 要提醒的那个人的所有设备 | 有 / 无 | 同浏览器推送的内容，另加 `"mention": true/false` 和 `"noticeId"`（越来越大的号，断线后补拉用，见下面「桌面版用 `notification` 事件」） |
+| `notification` | 有一条该提醒你的新消息，或者有人编辑了消息（规则同下面的「浏览器推送」：会话通知级别、频道只看 @、免打扰） | 要提醒的那个人的所有设备 | 有 / 无 | 同浏览器推送的内容，另加 `"mention": true/false` 和 `"noticeId"`（越来越大的号，断线后补拉用，见下面「桌面版用 `notification` 事件」） |
 | `me.updated` | 自己在某台设备上改了语言、深浅色、聊天背景（含上传、删除自己的背景图片）或电话，换了或删了头像照片，或者管理员改了自己的名字、部门、电话（含改了自己所在部门的名字、在「部门」页把自己放进别的部门），删了自己的照片 | 自己的所有设备 | 无 / 无 | `{ "displayName": "…", "locale": "zh-CN", "theme": "dark", "wallpaper": "doodle", "wallpaperUrl": null, "avatarUrl": "…", "department": { "id": "…", "nameZh": "…", "nameEn": "…" }, "phone": "…" }`，没有照片时 `avatarUrl` 是 `null`，资料卡两项没填时是 `null`，没选过聊天背景时 `wallpaper` 是 `null`，没上传过背景图片时 `wallpaperUrl` 是 `null` |
 
 | `call.ringing` | 私聊、小群里有人发起通话（频道开会不发） | 除主叫外的成员（停用的账号不发）的所有设备 | 有 / 无 | `{ "callId": "…", "kind": "voice", "callerId": "…", "quiet": false }`；`quiet`：被叫在免打扰（或专注时间里选了不推送），来电窗口照样弹、不响铃 |
@@ -125,7 +125,10 @@ Message 里的 `attachments` 是这条消息的文件和图片（格式同 opena
 
 - `url`：频道是 `/t/{teamId}/c/{conversationId}`；私聊和小群不属于团队，是 `/chat/c/{conversationId}`。
 - `title`：发送人，频道加「 · #频道名」，小群加「 · 群名」，私聊只有名字。频道和小群里 @ 了收的人写「张伟 提到了你 · #综合」，
-  @频道 写「提到了所有人」，回复收的人的消息写「回复了你」（只写最前面的一样），按收的人的界面语言。
+  @all 写「提到了所有人」，回复收的人的消息写「回复了你」（只写最前面的一样），按收的人的界面语言。
+- 编辑了消息（内容或 @ 的人变了）也发一条，`title` 是「张伟 编辑了消息 · #综合」（私聊没有会话名），`body` 是改过以后的，
+  另带 `"edited": true`；`messageId` 和原来那条一样。规则和新消息一样，只有两处不同：自己删掉了那条（或清空过聊天记录）的人不发；
+  因为正看着会话没发的，之后不补发。不进「动态」。
 - `body`：正文前 140 个字（空白合并成一个空格）；只有文件时是「📎 N 个文件」（按收件人的语言）。
 - 同一个会话的通知用同一个 `tag`，新的替换旧的，不会堆一排。
 - `senderId`、`senderAvatarUrl`：发消息的人和他的头像照片地址（桌面版拿来当通知图标）；他没有照片时 `senderAvatarUrl` 是 `null`。
@@ -136,7 +139,7 @@ Message 里的 `attachments` 是这条消息的文件和图片（格式同 opena
   只有新消息的推送带，安卓原生推送不带。
 - 什么时候发：
   - 会话通知级别是「不通知」：不发。
-  - 频道：只有 @我 或 @频道 才发。
+  - 频道：只有 @我 或 @all 才发。
   - 私聊、小群：「所有消息」每条都发，「仅 @我」只在 @我 时发。
   - 免打扰里一律不发：每天的时段，或者选了的「全天」日子（两个开关互不相干，按收件人设置的时区算）。发送人自己不收。
 - 有一个正在看的窗口（获得焦点且可见）时，service worker 不弹通知，页面里已经能看到了；测试推送例外。

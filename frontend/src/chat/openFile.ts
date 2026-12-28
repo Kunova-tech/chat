@@ -1,4 +1,4 @@
-// 在聊天里打开文件（ADR-0037）：点气泡里的文件、点引用，右边（手机上整屏）打开。
+// 在聊天里打开文件（ADR-0038）：点气泡里的文件、点引用，右边（手机上整屏）打开。
 // 会话页（ConversationPage）用 FileOpener 给出「怎么打开」；不在会话页里（搜索结果这些）是 null，文件卡片照旧点了下载
 import { createContext } from 'react'
 import type { TFunction } from 'i18next'

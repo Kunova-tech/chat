@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from './client'
 
-/** 服务器读出来的 xlsx（GET /api/files/{id}/sheets，ADR-0037） */
+/** 服务器读出来的 xlsx（GET /api/files/{id}/sheets，ADR-0038） */
 export interface SheetStyle {
   b?: boolean
   bg?: string

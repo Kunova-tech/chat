@@ -32,6 +32,15 @@ export function claimSound(messageId: string, now = Date.now()): boolean {
   return true
 }
 
+/**
+ * 占用响铃时认哪一条。日历提醒没有 messageId，用 tag（calendar-事件 id）；
+ * 编辑的提醒和原来那条是同一个 messageId，加上通知的号，不然刚响过的那条编辑了就不响
+ */
+export function soundKey(notice: NotificationNotice): string {
+  const id = notice.messageId ?? notice.tag
+  return notice.edited ? `${id}:${notice.noticeId ?? ''}` : id
+}
+
 export interface SoundContext {
   /** 这个窗口在前台、看得见 */
   watching: boolean
@@ -53,8 +62,7 @@ export async function pageShouldSound(notice: NotificationNotice, ctx: SoundCont
 
 export async function playMessageSound(notice: NotificationNotice, ctx: SoundContext) {
   if (!(await pageShouldSound(notice, ctx))) return
-  // 日历提醒没有 messageId，用 tag（calendar-事件 id）
-  if (!claimSound(notice.messageId ?? notice.tag)) return
+  if (!claimSound(soundKey(notice))) return
   // 用解过锁的固定播放器放（iPhone 上新建的播放器会被拦，见 audioUnlock.ts）
   const audio = take('message', soundUrl('message', notice.sound ?? DEFAULT_MESSAGE_SOUND))
   if (!audio) return

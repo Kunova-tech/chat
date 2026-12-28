@@ -35,7 +35,7 @@ interface Props {
   onClose: () => void
 }
 
-/** 在聊天里打开的文件（ADR-0037）：上面是名字和按钮，中间是内容，下面是第几页（工作表）和「引用」。只能看不能改 */
+/** 在聊天里打开的文件（ADR-0038）：上面是名字和按钮，中间是内容，下面是第几页（工作表）和「引用」。只能看不能改 */
 export function FilePane({ conversationId, opened, members, phone, wide, alone, canQuote, onWide, onClose }: Props) {
   const { t, i18n } = useTranslation()
   const { file, source } = opened

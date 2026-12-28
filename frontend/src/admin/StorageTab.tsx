@@ -106,7 +106,16 @@ export function StorageTab({ split = false }: { split?: boolean }) {
         </table>
       )}
       {editing && (
-        <Dialog open title={t('admin.storage.adjustTitle', { name: editing.name })} onClose={() => setEditing(null)}>
+        <Dialog
+          open
+          title={t('admin.storage.adjustTitle', { name: editing.name })}
+          onClose={() => setEditing(null)}
+          actions={
+            <Button variant="quiet" onClick={() => setEditing(null)}>
+              {t('common.close')}
+            </Button>
+          }
+        >
           {editing.type === 'team' ? <TeamDriveQuotaSection teamId={editing.id} /> : <DriveQuotaSection userId={editing.id} />}
         </Dialog>
       )}

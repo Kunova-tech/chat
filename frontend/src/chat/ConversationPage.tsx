@@ -65,9 +65,9 @@ import { presenceLabel, useStatusOf } from './presence'
 import { DissolveGroupDialog } from './GroupInfoPage'
 import { GroupPeopleButton } from './GroupPeopleButton'
 import {
-  announcementBlocks, canManageChannel, canManageTopic, canOpenTopic, canOpenWorkgroup, topicsOf,
+  announcementBlocks, canManageChannel, canManageTopic, canOpenSubtopic, canOpenTopic, canOpenWorkgroup, isSubtopic, topicsOf,
 } from './listRules'
-import { useTopicActions } from './topicHooks'
+import { topicWords, useTopicActions } from './topicHooks'
 import { ChannelIcon } from './ChannelIcon'
 import { TopicDialog } from './topics'
 import { DeleteChannelDialog } from './DeleteChannelDialog'
@@ -108,7 +108,7 @@ export function ConversationPage() {
 function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const { t } = useTranslation()
   const me = useMe().data!
-  // 在旁边打开的文件（ADR-0037）：离开这个会话就关了。电脑上左边的会话列表收起来（styles/chat.css 的 .file-pane）
+  // 在旁边打开的文件（ADR-0038）：离开这个会话就关了。电脑上左边的会话列表收起来（styles/chat.css 的 .file-pane）
   const [opened, setOpened] = useState<OpenedFile | null>(null)
   const [wide, setWide] = useState(false)
   const openFile = useCallback<FileOpening['open']>((file, source, place) =>
@@ -146,17 +146,20 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const siblings = useConversationList(c.teamId).data
   const parent = c.parentId ? siblings?.find((x) => x.id === c.parentId) : undefined
   const isTopic = !!c.parentId
-  const manage = isTopic ? canManageTopic(c, parent, team, me) : canManageChannel(c, team, me)
+  // 子话题：parent 是上一级的话题、工作组，root 是最上面的频道
+  const isSub = isSubtopic(c)
+  const root = isSub ? siblings?.find((x) => x.id === c.channelId) : parent
+  const manage = isTopic ? canManageTopic(c, parent, team, me, root) : canManageChannel(c, team, me)
   // 公告模式只管频道本身（负责人和频道主能发，话题和工作组不跟）；关闭了的话题只有开它的人和能管频道的人能说话
-  const closedForMe = isTopic && !!c.closed && !manage
+  // 上一级的话题、工作组关闭了，里面的子话题也只有能管上一级的人能说话
+  const parentClosed = isSub && !!parent?.closed && !canManageTopic(parent, root, team, me)
+  const closedForMe = parentClosed || (isTopic && !!c.closed && !manage)
   const announcementOnly = announcementBlocks(c, team, me) || closedForMe
   const [editTopic, setEditTopic] = useState(false)
   // 从动态点开的（地址以 /activity 开头）：返回回到动态
   const fromActivity = useMatch('/activity/*') !== null
   // 话题返回点开它的那一页（比如手机「团队」页），没记下就回所属频道
   const location = useLocation()
-  // 上面那行「# 频道 的话题」写的是所属频道，点了就去所属频道（不管从哪一页点进来的：
-  // 电脑上从别的频道点左边的话题进来时，记下的是那个频道，不能跳过去）
   const channelPath = c.parentId ? `/t/${c.teamId}/c/${c.parentId}` : null
   const topicBack = c.parentId ? (topicBackOf(location.state) ?? channelPath) : null
   const home = fromActivity
@@ -204,7 +207,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const onlineCount = c.memberIds.filter((id) => ['online', 'busy', 'dnd'].includes(statusOf(id))).length
   // 话题的成员就是频道的成员：详情面板里的「添加」「全部成员」去所属频道的管理页
   const infoPath = c.parentId
-    ? `/t/${c.teamId}/c/${c.parentId}/info`
+    ? `/t/${c.teamId}/c/${c.channelId ?? c.parentId}/info`
     : c.type === 'channel' ? `/t/${c.teamId}/c/${c.id}/info` : c.type === 'group' ? `/chat/c/${c.id}/info` : null
 
   useEffect(() => rememberOpened(c.teamId, c.id), [c.teamId, c.id])
@@ -266,7 +269,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
     : c.type === 'dm'
       ? inactive ? t('chat.inactiveShort') : presenceLabel(status, t)
       : isTopic
-        ? `# ${c.parentName ?? ''}${t(c.workgroup ? 'workgroups.crumbSuffix' : 'topics.crumbSuffix')} · ${t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}`
+        ? `# ${isSub ? `${c.channelName ?? ''} › ${c.parentName ?? ''}` : `${c.parentName ?? ''}${t(c.workgroup ? 'workgroups.crumbSuffix' : 'topics.crumbSuffix')}`} · ${t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}`
         : `${c.type === 'channel' && team ? `${team.name} · ` : ''}${t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}`
 
   const place = team?.name ?? t('chats.title')
@@ -350,17 +353,6 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           )}
         </span>
         <div className="convo-head-text">
-          {channelPath && (
-            // 话题是频道的分支：上面一行写明是哪个频道的话题，点了回到频道
-            <Link to={channelPath} className="topic-crumb">
-              <span className="topic-crumb-channel"># {c.parentName}</span>
-              <span>{t(c.workgroup ? 'workgroups.crumbSuffix' : 'topics.crumbSuffix')}</span>
-              <span className="topic-crumb-count">
-                {' · '}
-                {t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}
-              </span>
-            </Link>
-          )}
           <h1 className="convo-title name-clip" title={headName}>
             {infoFor ? (
               <button type="button" className="convo-title-button" onClick={openInfo}>
@@ -371,7 +363,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
             )}
             {isTopic && c.closed && <span className="topic-closed-tag">{t('topics.closed')}</span>}
           </h1>
-          {/* 有说明时显示说明（太长省略，鼠标停上去看全文），没有时显示人数；话题上面已经有频道那一行，不再写 */}
+          {/* 有说明时显示说明（太长省略，鼠标停上去看全文），没有时显示人数；话题只写自己的名字，
+              不写所属频道和人数（用户 2026-12-28 定的：那一行点了会跳去频道，容易误点） */}
           {!isTopic && <p className="convo-sub" title={c.type !== 'dm' && c.topic ? c.topic : undefined}>
             {c.type !== 'self' && c.type !== 'dm' && c.topic ? c.topic : headSub}
           </p>}
@@ -445,7 +438,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       ) : announcementOnly ? (
         // 公告模式：只有负责人能发（服务器也会拒绝），别人还能看、点表情
         <p className="convo-inactive" role="status">
-          {closedForMe ? t(c.workgroup ? 'workgroups.closedNotice' : 'topics.closedNotice') : t('chat.leadersOnlyNotice')}
+          {parentClosed ? t('subtopics.parentClosedNotice', { name: parent?.name ?? '' }) : closedForMe ? t(`${topicWords(c)}.closedNotice`) : t('chat.leadersOnlyNotice')}
         </p>
       ) : (
         <Composer
@@ -536,10 +529,12 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   const siblings = useConversationList(c.teamId).data ?? []
   const parent = isTopic ? siblings.find((x) => x.id === c.parentId) : undefined
   const topicActions = useTopicActions(isTopic ? c : undefined, parent, canManage)
-  const topics = channel ? topicsOf(siblings, c.id) : []
+  // 频道下面的话题；话题、工作组下面的子话题
+  const topics = c.type === 'channel' && !isSubtopic(c) ? topicsOf(siblings, c.id) : []
+  const topicList = isTopic ? 'subtopics' : 'topics'
   // 话题里还没看的消息加起来：话题按钮角上的未读数
   const topicsUnread = topics.reduce((sum, x) => sum + x.unreadCount, 0)
-  const canOpen = channel && canOpenTopic(c, team, me ?? undefined)
+  const canOpen = channel ? canOpenTopic(c, team, me ?? undefined) : canOpenSubtopic(c, parent, team, me ?? undefined)
   const canOpenGroup = channel && canOpenWorkgroup(c, team, me ?? undefined)
   const [newTopic, setNewTopic] = useState(false)
   const [newWorkgroup, setNewWorkgroup] = useState(false)
@@ -586,7 +581,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   }))
   const otherItems: ConvoMenuItem[] = [
     ...(mobile ? [{ key: 'files', label: t('shared.menu'), icon: <FileIcon />, separated: true, onSelect: onFiles }] : []),
-    ...(canOpen ? [{ key: 'new-topic', label: t('topics.new'), icon: <PlusIcon />, separated: true, onSelect: () => setNewTopic(true) }] : []),
+    ...(canOpen ? [{ key: 'new-topic', label: t(`${topicList}.new`), icon: <PlusIcon />, separated: true, onSelect: () => setNewTopic(true) }] : []),
     ...workgroupItem,
     // 话题也能置顶：置顶了就出现在团队栏最上面的「置顶」里（没置顶的话题还是挂在频道下面）
     {
@@ -638,17 +633,17 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
       {canCall && !inProfile && <CallButtons conversation={c} canStart={canStartMeeting} compact />}
       {/* 手机上群成员在资料页的「成员」里，头部省一个位置 */}
       {c.type === 'group' && !inProfile && !onProfile && <GroupPeopleButton conversation={c} onAdd={() => setDialog('add')} />}
-      {channel && !inProfile && topics.length > 0 && (
-        // 这个频道的话题：点开一个列表（图标、名字、未读），选了就进去
+      {!inProfile && topics.length > 0 && (
+        // 这个频道的话题（话题、工作组里是子话题）：点开一个列表（图标、名字、未读），选了就进去
         <button
           ref={topicsButton}
           type="button"
           className="convo-people convo-topics"
-          title={t('topics.listTitle')}
+          title={t(`${topicList}.listTitle`)}
           aria-label={
             topicsUnread > 0
-              ? t('topics.listButtonUnread', { count: topics.length, unread: topicsUnread })
-              : t('topics.listButton', { count: topics.length })
+              ? t(`${topicList}.listButtonUnread`, { count: topics.length, unread: topicsUnread })
+              : t(`${topicList}.listButton`, { count: topics.length })
           }
           aria-haspopup="menu"
           aria-expanded={topicsAt !== null}
@@ -662,6 +657,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
           }}
         >
           <TopicsIcon />
+          {isTopic && !mobile && <span className="convo-topics-label">{t('subtopics.button', { count: topics.length })}</span>}
           {/* 角上的紫色数字只给未读（像别的未读数），不是话题有几个：以前显示话题数，用户以为有新消息 */}
           {topicsUnread > 0 && <span className="convo-people-count convo-topics-unread">{topicsUnread > 99 ? '99+' : topicsUnread}</span>}
         </button>
@@ -671,7 +667,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
           x={topicsAt.x}
           y={topicsAt.y}
           alignRight
-          label={t('topics.listTitle')}
+          label={t(`${topicList}.listTitle`)}
           items={[
             ...topics.map((x) => ({
               key: x.id,
@@ -680,7 +676,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
               onSelect: () => navigate(`/t/${x.teamId}/c/${x.id}`),
             })),
             ...(canOpen
-              ? [{ key: 'new-topic', label: t('topics.new'), icon: <PlusIcon />, separated: true, onSelect: () => setNewTopic(true) }]
+              ? [{ key: 'new-topic', label: t(`${topicList}.new`), icon: <PlusIcon />, separated: true, onSelect: () => setNewTopic(true) }]
               : []),
             ...workgroupItem,
           ]}

@@ -58,6 +58,10 @@ export function avatarOf(members: MemberMap, userId: string | undefined): string
   return (userId && members.get(userId)?.avatarUrl) || null
 }
 
+/** 频道下面的话题带上频道名「AIOS › 需求讨论」，子话题三段都写「Report › Marketing › 周报」；频道就是自己的名字 */
+export const channelPathName = (c: Pick<Conversation, 'name' | 'parentId' | 'parentName' | 'channelId' | 'channelName'>) =>
+  [c.parentId && c.channelId !== c.parentId ? c.channelName : null, c.parentName, c.name].filter(Boolean).join(' › ')
+
 /** 除了自己以外的成员 */
 export const othersIn = (c: Conversation, meId: string) => c.memberIds.filter((id) => id !== meId)
 
@@ -71,7 +75,7 @@ export function partnerInactive(c: Conversation, members: MemberMap, meId: strin
 /** 频道用名字；小群有名字用名字；私聊和没起名的小群用其他成员的名字 */
 export function conversationTitle(c: Conversation, members: MemberMap, meId: string, t: TFunction) {
   // 频道下面的话题带上频道名「AIOS › 需求讨论」：转发、搜索、标签页标题里都知道是哪个频道的分支
-  if (c.type === 'channel') return c.parentName ? `${c.parentName} › ${c.name ?? ''}` : (c.name ?? '')
+  if (c.type === 'channel') return channelPathName(c)
   if (c.type === 'group' && c.name) return c.name
   if (c.type === 'self') return t('chats.notes')
   const others = othersIn(c, meId)

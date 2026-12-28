@@ -9,7 +9,7 @@ import type { MediaSource } from './mediaSource'
 import { DesktopMediaBar, DesktopMediaFooter, MessageMediaBar, MessageMediaFooter, MessageVideoBar, VideoRail } from './MediaTools'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { ViewerVideo, type ViewerVideoHandle } from './VideoPlayer'
-import { ViewerVideoControls, type VideoControls } from './viewerVideoControls'
+import { BIG_SEEK, SEEK_AGAIN, ViewerVideoControls, isDoubleTap, tapSide, videoKeyDown, type VideoControls } from './viewerVideoControls'
 import { paneStyle, type PaneBounds } from './chatPane'
 import { fromMouse } from '../lib/pointer'
 import { useImageLoaded } from '../lib/useImageLoaded'
@@ -123,7 +123,8 @@ function zoomAroundIn(view: HTMLElement | null, z0: Zoom, s: number, m0: Point, 
 /**
  * 看大图（像相册：图片和视频排在一起）。原生 <dialog>：Esc 关闭、焦点不跑出去。
  * 左右键、两边的按钮、手指左右滑动切换（到头了回弹，不循环）；上下拖动关闭；双指缩放、双击放大、滚轮缩放，放大后拖动看细节。
- * 视频：点画面播放 / 暂停，下面自己的进度条，不能缩放；翻走就停。点开的那个是视频时直接开始播，翻到的视频要点一下才播。
+ * 视频：左右键不翻页，是倒退、快进（照 YouTube，见 videoKeyDown），翻页用两边的按钮或 Shift+N / Shift+P；手机上双击左右两边倒退、快进。
+ * 点画面播放 / 暂停，下面自己的进度条，不能缩放；翻走就停。点开的那个是视频时直接开始播，翻到的视频要点一下才播。
  * 当前这张的左右两张也画出来（看不见），滑过去时已经加载好了。
  * 图片上（和旁边黑的地方）点右键：复制图片、下载；Ctrl+C 也是复制。用它看图的地方（消息、「文件」页、会话文件、还没发的图）都有。
  * 默认看服务器上的文件；srcOf、tools 给了时也能看别的地址（比如输入框里还没发的照片，用本地预览），顶栏的按钮换成自己的。
@@ -178,6 +179,8 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   // 刚拖动过：松手后浏览器还会补一个 click，不能把它当成「点黑色区域关闭」
   const moved = useRef(false)
   const lastTap = useRef<{ t: number; p: Point } | null>(null)
+  // 刚双击视频的哪一边快进 / 倒退过
+  const seekTap = useRef<{ t: number; side: number } | null>(null)
   // 正在翻页的动画里：不接新的翻页
   const turning = useRef(false)
   const timer = useRef<number | undefined>(undefined)
@@ -435,25 +438,43 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
       if (shouldDismiss(dy, v.y)) onClose()
       else settle(0)
     } else if (!moved.current && e.type === 'pointerup') {
-      tap(g.start)
+      tap(g.start, e.pointerType)
     }
   }
 
   /** 双击（双点）：没放大时以点的地方为中心放大，放大了就还原 */
-  const tap = (p: Point) => {
+  const tap = (p: Point, pointer: string) => {
     // 视频：点画面（视频上、旁边黑的地方）只是藏起 / 叫出进度条，不暂停、不关闭；暂停只用进度条上的键
     if (isVideo) {
       if (document.elementFromPoint?.(p.x, p.y)?.closest('.viewer-scrub, .viewer-play, .viewer-reel-progress')) return
       moved.current = true
-      if (!immersive) return video.current?.tapScreen()
+      // 双击左边三分之一倒退、右边三分之一快进 10 秒，接着点同一边就接着走（电脑上的鼠标用按钮和键盘，点画面照旧）
+      const side = tapSide(p.x, stage.current?.getBoundingClientRect())
+      const again = seekTap.current
+      const seekSide = (at: number) => {
+        seekTap.current = { t: at, side }
+        videoCtl?.seekBy(side * BIG_SEEK)
+      }
+      if (again && again.side === side && performance.now() - again.t < SEEK_AGAIN) return seekSide(performance.now())
+      if (!immersive) {
+        const first = lastTap.current
+        const at = performance.now()
+        if (pointer === 'touch' && side !== 0 && isDoubleTap(first, { t: at, p })) {
+          lastTap.current = null
+          return seekSide(at)
+        }
+        lastTap.current = { t: at, p }
+        return video.current?.tapScreen()
+      }
       // 手机上（像 FB Reels）：控制藏着时点一下马上叫出来（不等）；出来时点一下播放 / 暂停，要等 260 毫秒看有没有第二下；
-      // 双击铺满 / 完整换一下
+      // 双击两边倒退 / 快进，双击中间铺满 / 完整换一下
       const before = lastTap.current
       const now = performance.now()
       window.clearTimeout(tapTimer.current)
-      if (before && now - before.t < 300 && distance(before.p, p) < 30) {
+      if (isDoubleTap(before, { t: now, p })) {
         lastTap.current = null
-        video.current?.toggleFill()
+        if (side !== 0) seekSide(now)
+        else video.current?.toggleFill()
       } else {
         lastTap.current = { t: now, p }
         if (videoCtl && !videoCtl.shown) videoCtl.keep()
@@ -520,16 +541,13 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
       onKeyDown={(e) => {
         // 右键菜单开着：按键归菜单，不在它底下翻图
         if (menu || !e.currentTarget.contains(e.target as Node)) return
-        // 进度条上的左右键是快进快退
+        const range = (e.target as HTMLElement).tagName === 'INPUT' && (e.target as HTMLInputElement).type === 'range'
         // 说明框里的左右键是挪光标；还空着时没得挪，照样翻图（打开时焦点就在那里）
         const { tagName, value } = e.target as HTMLTextAreaElement
         const page = e.key === 'ArrowRight' || e.key === 'ArrowLeft'
-        if (tagName === 'INPUT' || (tagName === 'TEXTAREA' && !(page && value === '' && !e.nativeEvent.isComposing))) return
-        // 空格：视频播放 / 暂停（焦点在按钮上时空格是按那个按钮）
-        if (e.key === ' ' && isVideo && videoCtl && (e.target as HTMLElement).tagName !== 'BUTTON') {
-          e.preventDefault()
-          videoCtl.toggle()
-        }
+        if ((tagName === 'INPUT' && !range) || (tagName === 'TEXTAREA' && !(page && value === '' && !e.nativeEvent.isComposing))) return
+        if (isVideo && videoCtl && tagName !== 'TEXTAREA' && videoKeyDown(e, e.target as Element, videoCtl, go)) return
+        if (range) return
         if (e.key === 'ArrowRight') go(1)
         if (e.key === 'ArrowLeft') go(-1)
         // 选着字时照旧复制字
@@ -638,12 +656,14 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
         </div>
         {/* 左右两个箭头只在电脑上有：手机外框里（窄屏，用手指的、拉窄的窗口都算）左右滑着换，箭头挡画面 */}
         {hasPrev && !mobile && (
-          <button type="button" className="viewer-nav is-prev" onClick={() => go(-1)} aria-label={t('common.previous')}>
+          <button type="button" className="viewer-nav is-prev" onClick={() => go(-1)} aria-label={t('common.previous')}
+            title={isVideo ? `${t('common.previous')} (Shift+P)` : undefined}>
             <ArrowLeftIcon />
           </button>
         )}
         {hasNext && !mobile && (
-          <button type="button" className="viewer-nav is-next" onClick={() => go(1)} aria-label={t('common.next')}>
+          <button type="button" className="viewer-nav is-next" onClick={() => go(1)} aria-label={t('common.next')}
+            title={isVideo ? `${t('common.next')} (Shift+N)` : undefined}>
             <ArrowLeftIcon />
           </button>
         )}

@@ -6,12 +6,13 @@ import { useMe } from '../api/account'
 import { conversationPath } from '../api/conversations'
 import { fileUrl, formatSize, playUrl, thumbnailUrl } from '../api/files'
 import type { Attachment, Conversation } from '../api/types'
-import { ChatIcon, ChevronDownIcon, DownloadIcon, FileIcon, LinkIcon, PlayIcon, SearchIcon } from '../ui/icons'
+import { ChatIcon, ChevronDownIcon, DownloadIcon, FileIcon, LinkIcon, PlayIcon, SearchIcon, TrashIcon } from '../ui/icons'
 import { ListEmpty } from '../ui/ListEmpty'
 import { SelectMenu } from '../ui/SelectMenu'
 import { FileBadgeIcon } from '../files/parts'
 import '../styles/files.css'
 import { SaveToDrive } from '../files/drive/SaveToDrive'
+import { DeleteSharedDialog } from './DeleteMessageDialog'
 import { EmojiText } from './EmojiImg'
 import { ImageViewer } from './ImageViewer'
 import { ChatPeople, isAudioFile, isVideoAttachment } from './imageGallery'
@@ -237,11 +238,36 @@ function DayGroups<T extends { createdAt: string }>({ list, days, children }: {
   ))
 }
 
+/**
+ * 「删除」：点了记下是哪条消息，弹窗问过再删（自己刚发的能为所有人撤回，别的只从自己这里删）。
+ * 返回 开始删、弹窗（放到页面里）
+ */
+function useDeleteShared(c: Conversation, link = false) {
+  const meId = useMe().data?.id
+  const [source, setSource] = useState<MediaSource | null>(null)
+  const start = (item: Pick<SharedFile, 'messageId' | 'seq' | 'senderId' | 'createdAt'>) =>
+    setSource({ conversationId: c.id, messageId: item.messageId, seq: item.seq, senderId: item.senderId, createdAt: item.createdAt })
+  const dialog = source && meId && (
+    <DeleteSharedDialog key={source.messageId} source={source} link={link} meId={meId} onClose={() => setSource(null)} />
+  )
+  return { start, dialog }
+}
+
+function DeleteButton({ name, className = '', onClick }: { name: string; className?: string; onClick: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <button type="button" className={`files-act ${className}`.trim()} aria-label={t('shared.deleteName', { name })} title={t('chat.delete')} onClick={onClick}>
+      <TrashIcon />
+    </button>
+  )
+}
+
 function MediaGrid({ conversation: c, members, filter }: ListProps) {
   const { t, i18n } = useTranslation()
   const meId = useMe().data?.id
   const files = useSharedFiles(c.id, true, 'media', filter)
   const oldestFirst = filter.order === 'oldest'
+  const remove = useDeleteShared(c)
   const [viewing, setViewing] = useState<{ id: string; opened: string } | null>(null)
   const list = useMemo(() => files.data?.pages.flatMap((p) => p.files) ?? [], [files.data])
   // 看图时按聊天里的顺序翻（旧的在前，往左滑是更新的），和在聊天里点开一样
@@ -267,7 +293,7 @@ function MediaGrid({ conversation: c, members, filter }: ListProps) {
             {group.map((f) => {
               const video = isVideoAttachment(asAttachment(f))
               return (
-                <li key={f.id}>
+                <li key={f.id} className="shared-tile-item">
                   <button
                     type="button"
                     className="shared-tile"
@@ -276,6 +302,8 @@ function MediaGrid({ conversation: c, members, filter }: ListProps) {
                   >
                     {video ? <VideoThumb file={f} /> : <MenuImage picture={filePicture(f.id)} src={f.thumbnail ? thumbnailUrl(f.id) : fileUrl(f.id)} loading="lazy" />}
                   </button>
+                  {/* 只有鼠标停上去才出来；手机上点开大图，在那里删 */}
+                  <DeleteButton name={f.fileName} className="shared-tile-delete" onClick={() => remove.start(f)} />
                   <p className="shared-caption">
                     <span className="shared-caption-name name-clip">{senderName(members, f.senderId, meId, t)}</span>
                     <time dateTime={f.createdAt}>{time(f.createdAt, i18n.language)}</time>
@@ -291,7 +319,8 @@ function MediaGrid({ conversation: c, members, filter }: ListProps) {
           {t(oldestFirst ? 'shared.newerMedia' : 'shared.moreMedia')}
         </button>
       )}
-      {viewing && (
+      {/* 正看着的被撤回、在别的设备上删了：关掉，不跳到别的图 */}
+      {viewing && album.some((a) => a.id === viewing.id) && (
         <ImageViewer
           images={album}
           currentId={viewing.id}
@@ -306,6 +335,7 @@ function MediaGrid({ conversation: c, members, filter }: ListProps) {
           sourceOf={sourceOf}
         />
       )}
+      {remove.dialog}
     </>
   )
 }
@@ -386,13 +416,14 @@ function AudioRow({ file: f, sender, lang }: { file: SharedFile; sender: string;
   )
 }
 
-/** 文件：一行一个。点一行打开（音频直接放，PDF 在页面里看，别的下载），右边是下载、存到我的文件、跳到那条消息 */
+/** 文件：一行一个。点一行打开（音频直接放，PDF 在页面里看，别的下载），右边是下载、存到我的文件、跳到那条消息、删除 */
 function FileRows({ conversation: c, members, filter }: ListProps) {
   const { t, i18n } = useTranslation()
   const meId = useMe().data?.id
   const files = useSharedFiles(c.id, true, 'files', filter)
   const jump = useJump(c)
   const opener = useContext(FileOpener)
+  const remove = useDeleteShared(c)
   const [viewing, setViewing] = useState<SharedFile | null>(null)
   const list = files.data?.pages.flatMap((p) => p.files) ?? []
   if (files.isPending) return null
@@ -443,6 +474,7 @@ function FileRows({ conversation: c, members, filter }: ListProps) {
                   <button type="button" className="files-act" aria-label={t('files.jump')} title={t('files.jump')} onClick={() => jump(f.messageId, f.seq)}>
                     <ChatIcon />
                   </button>
+                  <DeleteButton name={f.fileName} onClick={() => remove.start(f)} />
                 </span>
               </li>
             ))}
@@ -455,6 +487,7 @@ function FileRows({ conversation: c, members, filter }: ListProps) {
         </button>
       )}
       {viewing && <PdfViewer file={viewing} sender={senderName(members, viewing.senderId, meId, t)} onClose={() => setViewing(null)} />}
+      {remove.dialog}
     </>
   )
 }
@@ -475,6 +508,7 @@ function LinkCards({ conversation: c, members, filter }: ListProps) {
   const meId = useMe().data?.id
   const links = useSharedLinks(c.id, true, filter)
   const jump = useJump(c)
+  const remove = useDeleteShared(c, true)
   const list = links.data?.pages.flatMap((p) => p.links) ?? []
   if (links.isPending) return null
   if (list.length === 0) return <p className="convo-tab-empty">{t('shared.noLinks')}</p>
@@ -509,6 +543,7 @@ function LinkCards({ conversation: c, members, filter }: ListProps) {
                       )}
                     </button>
                   </span>
+                  <DeleteButton name={l.url} onClick={() => remove.start(l)} />
                 </li>
               )
             })}
@@ -520,6 +555,7 @@ function LinkCards({ conversation: c, members, filter }: ListProps) {
           {t(filter.order === 'oldest' ? 'shared.newerLinks' : 'shared.moreLinks')}
         </button>
       )}
+      {remove.dialog}
     </>
   )
 }

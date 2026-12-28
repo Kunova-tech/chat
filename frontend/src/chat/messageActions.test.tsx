@@ -715,8 +715,25 @@ describe('message actions: desktop toolbar and menu', () => {
       expect(label.querySelector('time')).toHaveAttribute('dateTime', editedAt)
       fireEvent.click(label)
       const dialog = screen.getByRole('dialog', { name: '编辑记录' })
-      const rows = within(dialog).getAllByRole('listitem').map((li) => li.textContent)
-      expect(rows).toEqual(['现在 · 编辑于 昨天 20:25第二版', '原文 · 发送于 昨天 20:20第一版'])
+      // 一页一版：先看现在的，往后翻是原文，到头就不动了；键盘左右键也能翻
+      const page = () => within(dialog).getAllByRole('article').map((el) => el.textContent)
+      const now = ['现在 · 编辑于 昨天 20:25第二版']
+      const original = ['原文 · 发送于 昨天 20:20第一版']
+      expect(page()).toEqual(now)
+      expect(within(dialog).getByText('1 / 2')).toBeInTheDocument()
+      const older = within(dialog).getByRole('button', { name: '更早一版' })
+      fireEvent.click(older)
+      expect(page()).toEqual(original)
+      expect(older).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(older)
+      expect(page()).toEqual(original)
+      fireEvent.keyDown(dialog, { key: 'ArrowLeft' })
+      expect(page()).toEqual(now)
+      // 关掉再打开：从现在这一版看起
+      fireEvent.click(older)
+      fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }))
+      fireEvent.click(label)
+      expect(page()).toEqual(now)
       expect(useEditHistory).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'm1' }), true)
     } finally {
       vi.useRealTimers()
@@ -728,6 +745,8 @@ describe('message actions: desktop toolbar and menu', () => {
     show(message({ editedAt: '2026-12-07T09:50:00Z' }))
     fireEvent.click(screen.getByRole('button', { name: /查看编辑记录/ }))
     expect(screen.getByText('更早的版本没有记录（这个功能上线前改的）。')).toBeInTheDocument()
+    // 只有一版：没有翻页
+    expect(screen.queryByRole('button', { name: '更早一版' })).not.toBeInTheDocument()
   })
 
   it('edit: moves editing to the composer and marks this message as being edited', () => {

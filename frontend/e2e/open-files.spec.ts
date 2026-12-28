@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { newDevice, newEmployee, signInThroughUi, startChatThroughUi } from './helpers'
 import { docx, pdf, xlsx } from './officeFiles'
 
-// 在聊天里打开文件、引用到聊天（ADR-0037）。Word 要有 docs 容器才能转：设 E2E_DOCS=1 才测
+// 在聊天里打开文件、引用到聊天（ADR-0038）。Word 要有 docs 容器才能转：设 E2E_DOCS=1 才测
 const shot = (page: Page, name: string) =>
   process.env.E2E_SHOTS ? page.screenshot({ path: `test-results/open-files-${name}.png` }) : undefined
 
