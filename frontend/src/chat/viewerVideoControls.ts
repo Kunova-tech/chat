@@ -66,6 +66,48 @@ export function videoShortcut(e: { key: string; repeat: boolean; ctrlKey: boolea
   return true
 }
 
+/**
+ * 看视频时按了一个键（聊天的看图、「文件」的预览共用）：空格、上面那些快捷键、Shift+N / Shift+P 翻到下一个 / 上一个。
+ * 管了就返回 true，外面不要再当成翻页。正在打字的框由外面先排除
+ */
+export function videoKeyDown(e: Pick<KeyboardEvent, 'key' | 'repeat' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'preventDefault'>,
+  target: Element, video: VideoControls, go: (dir: 1 | -1) => void): boolean {
+  // 空格：播放 / 暂停（焦点在按钮上时空格是按那个按钮；全屏时焦点还留在「全屏」键上，也算播放 / 暂停）
+  if (e.key === ' ') {
+    if (target.tagName === 'BUTTON' && !document.fullscreenElement) return false
+    e.preventDefault()
+    if (!e.repeat) video.toggle()
+    return true
+  }
+  // 用键盘走到音量条上：方向键、Home、End 就是调音量，交给它自己
+  if (target.classList.contains('viewer-volume') && /^(Arrow|Home|End)/.test(e.key)) return true
+  const letter = e.key.toLowerCase()
+  if (e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && (letter === 'n' || letter === 'p')) {
+    go(letter === 'n' ? 1 : -1)
+    return true
+  }
+  if (!videoShortcut(e, video)) return false
+  e.preventDefault()
+  return true
+}
+
+/** 双击两下最多隔多久、离多远；双击之后这么久以内再点同一边就接着快进（像 YouTube 连着点） */
+const DOUBLE_TAP = 300
+const DOUBLE_TAP_REACH = 30
+export const SEEK_AGAIN = 700
+
+/** 点在画面的哪一块：左边三分之一 -1（倒退）、右边三分之一 1（快进）、中间 0 */
+export function tapSide(x: number, box?: { left: number; width: number }): -1 | 0 | 1 {
+  const part = box?.width ? (x - box.left) / box.width : 0.5
+  return part < 1 / 3 ? -1 : part > 2 / 3 ? 1 : 0
+}
+
+export type Tap = { t: number; p: { x: number; y: number } }
+
+/** 这一下和上一下合起来算不算双击 */
+export const isDoubleTap = (before: Tap | null, now: Tap) =>
+  !!before && now.t - before.t < DOUBLE_TAP && Math.hypot(before.p.x - now.p.x, before.p.y - now.p.y) < DOUBLE_TAP_REACH
+
 const VOLUME_KEY = 'chat:video-volume'
 
 /** 上次调的音量（这台设备上记着，下一段视频照着放）；没调过是最大声 */

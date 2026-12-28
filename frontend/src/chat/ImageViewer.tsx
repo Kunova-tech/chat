@@ -9,7 +9,7 @@ import type { MediaSource } from './mediaSource'
 import { DesktopMediaBar, DesktopMediaFooter, MessageMediaBar, MessageMediaFooter, MessageVideoBar, VideoRail } from './MediaTools'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { ViewerVideo, type ViewerVideoHandle } from './VideoPlayer'
-import { BIG_SEEK, ViewerVideoControls, videoShortcut, type VideoControls } from './viewerVideoControls'
+import { BIG_SEEK, SEEK_AGAIN, ViewerVideoControls, isDoubleTap, tapSide, videoKeyDown, type VideoControls } from './viewerVideoControls'
 import { paneStyle, type PaneBounds } from './chatPane'
 import { fromMouse } from '../lib/pointer'
 import { useImageLoaded } from '../lib/useImageLoaded'
@@ -22,8 +22,6 @@ const GAP = 20
 const DURATION = 220
 /** 手机上点视频后等多久才算单击（播放 / 暂停）：这段时间里再点一下就是双击（铺满 / 完整） */
 const DOUBLE_TAP_WAIT = 260
-/** 双击快进之后，这么久以内再点同一边就接着快进（像 YouTube 连着点） */
-const SEEK_AGAIN = 700
 /** 双击放大到几倍 */
 const TAP_ZOOM = 2.5
 
@@ -125,7 +123,7 @@ function zoomAroundIn(view: HTMLElement | null, z0: Zoom, s: number, m0: Point, 
 /**
  * 看大图（像相册：图片和视频排在一起）。原生 <dialog>：Esc 关闭、焦点不跑出去。
  * 左右键、两边的按钮、手指左右滑动切换（到头了回弹，不循环）；上下拖动关闭；双指缩放、双击放大、滚轮缩放，放大后拖动看细节。
- * 视频：左右键不翻页，是倒退、快进（照 YouTube，见 videoShortcut），翻页用两边的按钮或 Shift+N / Shift+P；手机上双击左右两边倒退、快进。
+ * 视频：左右键不翻页，是倒退、快进（照 YouTube，见 videoKeyDown），翻页用两边的按钮或 Shift+N / Shift+P；手机上双击左右两边倒退、快进。
  * 点画面播放 / 暂停，下面自己的进度条，不能缩放；翻走就停。点开的那个是视频时直接开始播，翻到的视频要点一下才播。
  * 当前这张的左右两张也画出来（看不见），滑过去时已经加载好了。
  * 图片上（和旁边黑的地方）点右键：复制图片、下载；Ctrl+C 也是复制。用它看图的地方（消息、「文件」页、会话文件、还没发的图）都有。
@@ -451,9 +449,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
       if (document.elementFromPoint?.(p.x, p.y)?.closest('.viewer-scrub, .viewer-play, .viewer-reel-progress')) return
       moved.current = true
       // 双击左边三分之一倒退、右边三分之一快进 10 秒，接着点同一边就接着走（电脑上的鼠标用按钮和键盘，点画面照旧）
-      const r = stage.current?.getBoundingClientRect()
-      const part = r?.width ? (p.x - r.left) / r.width : 0.5
-      const side = part < 1 / 3 ? -1 : part > 2 / 3 ? 1 : 0
+      const side = tapSide(p.x, stage.current?.getBoundingClientRect())
       const again = seekTap.current
       const seekSide = (at: number) => {
         seekTap.current = { t: at, side }
@@ -463,7 +459,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
       if (!immersive) {
         const first = lastTap.current
         const at = performance.now()
-        if (pointer === 'touch' && side !== 0 && first && at - first.t < 300 && distance(first.p, p) < 30) {
+        if (pointer === 'touch' && side !== 0 && isDoubleTap(first, { t: at, p })) {
           lastTap.current = null
           return seekSide(at)
         }
@@ -475,7 +471,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
       const before = lastTap.current
       const now = performance.now()
       window.clearTimeout(tapTimer.current)
-      if (before && now - before.t < 300 && distance(before.p, p) < 30) {
+      if (isDoubleTap(before, { t: now, p })) {
         lastTap.current = null
         if (side !== 0) seekSide(now)
         else video.current?.toggleFill()
@@ -550,23 +546,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
         const { tagName, value } = e.target as HTMLTextAreaElement
         const page = e.key === 'ArrowRight' || e.key === 'ArrowLeft'
         if ((tagName === 'INPUT' && !range) || (tagName === 'TEXTAREA' && !(page && value === '' && !e.nativeEvent.isComposing))) return
-        // 空格：视频播放 / 暂停（焦点在按钮上时空格是按那个按钮）
-        // 全屏时焦点还留在「全屏」键上，也算播放 / 暂停
-        if (e.key === ' ' && isVideo && videoCtl && (tagName !== 'BUTTON' || document.fullscreenElement)) {
-          e.preventDefault()
-          if (!e.repeat) videoCtl.toggle()
-          return
-        }
-        if (isVideo && videoCtl && tagName !== 'TEXTAREA') {
-          // 用键盘走到音量条上：方向键、Home、End 就是调音量，交给它自己
-          if (range && (e.target as HTMLElement).classList.contains('viewer-volume') && /^(Arrow|Home|End)/.test(e.key)) return
-          if (e.shiftKey && e.key.toLowerCase() === 'n') return go(1)
-          if (e.shiftKey && e.key.toLowerCase() === 'p') return go(-1)
-          if (videoShortcut(e, videoCtl)) {
-            e.preventDefault()
-            return
-          }
-        }
+        if (isVideo && videoCtl && tagName !== 'TEXTAREA' && videoKeyDown(e, e.target as Element, videoCtl, go)) return
         if (range) return
         if (e.key === 'ArrowRight') go(1)
         if (e.key === 'ArrowLeft') go(-1)
