@@ -98,8 +98,8 @@ describe('viewer for a sent picture on a phone (like Messenger)', () => {
     expect(within(bar).getByRole('button', { name: 'Edit this picture and send it' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Download' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save to My files' })).toBeInTheDocument()
-    // 别人发的：没有删除
-    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+    // 别人发的也能删（只从自己这里）
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Forward' }))
     expect(forwardProps.current?.messages.map((m) => m.id)).toEqual(['m1'])
     expect(forwardProps.current?.attachmentId).toBe('a1')
@@ -294,8 +294,8 @@ describe('viewer for a sent picture on a computer (like WhatsApp Web)', () => {
       expect(within(tools).getByRole('button', { name })).toBeInTheDocument()
     }
     expect(within(tools).getByRole('link', { name: 'Download' })).toBeInTheDocument()
-    // 别人发的：没有删除；不在看图里打字回复
-    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+    // 别人发的也能删（只从自己这里）；不在看图里打字回复
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
     expect(screen.queryByRole('textbox', { name: 'Reply…' })).not.toBeInTheDocument()
     fireEvent.click(within(tools).getByRole('button', { name: 'Forward' }))
     expect(forwardProps.current?.attachmentId).toBe('a1')
