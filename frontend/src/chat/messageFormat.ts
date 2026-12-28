@@ -2,17 +2,18 @@ import type { TFunction } from 'i18next'
 import type { Message } from '../api/types'
 import { displayName, type MemberMap } from './names'
 
-/** 提醒频道里所有人的写法，两种界面语言一样 */
+/** 提醒频道里所有人的写法。从候选里选时中文界面写 @全部、英文写 @all（i18n 的 mentionAllName），手打哪个都算 */
 export const MENTION_ALL = '@all'
+const MENTION_ALL_ZH = ['@全部', '@所有人']
 
 /** 以前按界面语言写成 @频道、@channel：旧消息里还有，照样标出来、编辑时照样算 */
 export const OLD_MENTION_ALL_LABELS = ['@频道', '@channel']
 
-// 单独的 @all（大小写不分）：前后连着英文字母、数字的不算，比如 @Allen、me@all.com。不用后行断言，旧 iPhone 不认识
-const ALL_WORD = /(^|[^a-z0-9_.+/-])@all(?![a-z0-9_])/i
+// @全部、@所有人后面可以直接接字（@全部门 不算）；@all 要单独（大小写不分）：前后连着英文字母、数字的不算，比如 @Allen、me@all.com。不用后行断言，旧 iPhone 不认识
+const ALL_WORD = /(^|[^a-z0-9_.+/-])@(?:all(?![a-z0-9_])|全部(?!门)|所有人)/i
 
 /**
- * 正文是不是在 @ 所有人，是就返回用的写法。从候选里选的、自己手打的 @all 都算；
+ * 正文是不是在 @ 所有人，不是返回 null。从候选里选的、自己手打的 @全部、@all 都算；
  * picked 是选过的「@名字」，先去掉，名字叫「All Star」的人不会变成 @ 所有人。old 是编辑旧消息时原来的写法
  */
 export function mentionAllIn(body: string, picked: Iterable<string>, old: string | null): string | null {
@@ -67,7 +68,7 @@ export function tokenAt(body: string, at: number, token: Token) {
 }
 
 /**
- * 要标出来的 @：只有被 @ 的人自己看得到高亮（他的名字，或者 @all）。
+ * 要标出来的 @：只有被 @ 的人自己看得到高亮（他的名字，或者 @全部、@all）。
  * 发消息的人和其他人看到的是普通文字。
  */
 export function mentionTokens(
@@ -81,7 +82,7 @@ export function mentionTokens(
   if (m.mentionIds.includes(meId)) tokens.push({ text: `@${displayName(members, meId, t)}`, me: true })
   if (m.mentionsAll) {
     tokens.push({ text: MENTION_ALL, me: true, word: true })
-    for (const text of OLD_MENTION_ALL_LABELS) tokens.push({ text, me: true })
+    for (const text of [...MENTION_ALL_ZH, ...OLD_MENTION_ALL_LABELS]) tokens.push({ text, me: true })
   }
   return tokens
 }
