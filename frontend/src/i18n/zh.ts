@@ -461,11 +461,11 @@ export const zh = {
     saveEdit: '保存修改',
     saved: '草稿存好了，同事看不到。',
     edited: '改好了，版本号不变，不会再提醒大家。',
-    published: '{{version}} 发布了，大家的「动态」里会多一条。',
+    published: '{{version}} 发布了，大家会收到通知，「动态」里也多一条。',
     preview: '同事会看到',
     previewEmpty: '写了标题就会出现在这里',
     confirmTitle: '发布 {{version}}？',
-    confirm: '所有公司的同事都会在「动态」里收到一条。发布后还能改字，但不能收回。请确认这次更新已经上线。',
+    confirm: '所有公司的同事都会收到通知，「动态」里也多一条。发布后还能改字，但不能收回。请确认这次更新已经上线。',
     why: {
       first: '第一版',
       big: '大改版，加第一段',

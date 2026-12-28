@@ -5634,6 +5634,8 @@ button.group-member:hover {
 
 /* ---- 动态（activity/）：左栏或手机整页的列表 ---- */
 .activity-list {
+  /* 每条里给读屏软件的「未读」是绝对定位的：没有这一句会按整页定位，列表一长就把整页撑长，整页能被推上去 */
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;

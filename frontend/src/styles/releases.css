@@ -12,7 +12,6 @@
 
 .release {
   padding: 16px 0;
-  scroll-margin-top: 8px;
 }
 
 .release + .release {

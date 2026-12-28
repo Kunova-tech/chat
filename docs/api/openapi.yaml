@@ -4613,7 +4613,7 @@ paths:
       description: |
         版本号「大版本.功能.修复」：big 加第一段，有 new 的加第二段，只有 better、fixed 加第三段，后面的归零；第一版是 1.0.0。
         version 要和服务器算出来的一样（免得点两下、两个人同时发多出一版）。草稿跟着删掉。
-        所有公司里能登录的人（包括自己）「动态」里多一条 release，在线的收到 activity.created。不能收回。
+        所有公司里能登录的人（包括自己）「动态」里多一条 release，在线的收到 activity.created，手机和电脑弹通知（见 docs/events.md「更新内容」）。不能收回。
       requestBody:
         required: true
         content:

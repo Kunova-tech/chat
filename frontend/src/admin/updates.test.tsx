@@ -95,7 +95,7 @@ describe('writing updates', () => {
     expect(sent).toHaveLength(0)
     fireEvent.click(within(await screen.findByRole('dialog', { name: '发布 1.1.2？' })).getByRole('button', { name: '发布' }))
 
-    expect(await screen.findByText('1.1.2 发布了，大家的「动态」里会多一条。')).toBeInTheDocument()
+    expect(await screen.findByText('1.1.2 发布了，大家会收到通知，「动态」里也多一条。')).toBeInTheDocument()
     expect(sent).toHaveLength(1)
     expect(sent[0]).toMatchObject({ method: 'POST', body: { version: '1.1.2', big: false, items: [{ tag: 'fixed', title: '话题箭头更大' }] } })
   })

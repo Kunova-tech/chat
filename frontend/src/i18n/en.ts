@@ -465,11 +465,11 @@ export const en: Messages = {
     saveEdit: 'Save changes',
     saved: 'Draft saved. Only super admins can see it.',
     edited: 'Changes saved. The version stays the same and nobody is notified again.',
-    published: '{{version}} is published. Everyone gets it in Activity.',
+    published: '{{version}} is published. Everyone gets a notification and sees it in Activity.',
     preview: 'What people will see',
     previewEmpty: 'Add a title to see it here',
     confirmTitle: 'Publish {{version}}?',
-    confirm: 'Everyone in every company gets this in Activity. You can edit the text later, but you can’t take it back. Make sure the update is already live.',
+    confirm: 'Everyone in every company gets a notification and sees this in Activity. You can edit the text later, but you can’t take it back. Make sure the update is already live.',
     why: {
       first: 'First version',
       big: 'Major redesign: first number goes up',
