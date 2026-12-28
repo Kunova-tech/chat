@@ -7940,8 +7940,8 @@ button.camera-glass:disabled {
 .viewer-scrub {
   transition: opacity 0.25s ease;
   position: absolute;
-  left: max(56px, 50% - 320px);
-  right: max(56px, 50% - 320px);
+  left: max(56px, 50% - 380px);
+  right: max(56px, 50% - 380px);
   bottom: 28px;
   display: flex;
   align-items: center;
@@ -8028,6 +8028,110 @@ button.camera-glass:disabled {
   padding: 0 4px;
   font-size: var(--text-sm);
   font-weight: 600;
+}
+
+.viewer-scrub-toggle.is-seek svg {
+  width: 21px;
+  height: 21px;
+}
+
+/* 音量条：静音键右边短短一条 */
+.viewer-scrub input.viewer-volume {
+  flex: none;
+  width: 68px;
+  margin-left: -6px;
+}
+
+.viewer-reel-row .viewer-volume {
+  width: 96px;
+}
+
+/* 手机、平板用机身的音量键（iPhone 的网页也调不了音量），不放音量条 */
+@media (hover: none) and (pointer: coarse) {
+  .viewer-scrub input.viewer-volume,
+  .viewer-reel-row .viewer-volume {
+    display: none;
+  }
+}
+
+/* 看视频的地方窄（发图预览只盖聊天栏、手机）：先让出倒退 / 快进键（键盘、双击照样能用），进度条才有地方 */
+.viewer-slide.is-video {
+  container-type: inline-size;
+}
+
+@container (max-width: 680px) {
+  .viewer-scrub {
+    left: 12px;
+    right: 12px;
+    gap: 8px;
+  }
+
+  .viewer-scrub-toggle.is-seek {
+    display: none;
+  }
+}
+
+/* 快进、倒退、调音量时闪一下：倒退在左、快进在右、音量在上面正中（像 YouTube） */
+.viewer-flash {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  width: 104px;
+  height: 104px;
+  margin-top: -52px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.5);
+  color: #fff;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  animation: viewer-flash 0.8s ease forwards;
+}
+
+.viewer-flash svg {
+  width: 30px;
+  height: 30px;
+}
+
+.viewer-flash.is-back {
+  left: 12%;
+}
+
+.viewer-flash.is-forward {
+  right: 12%;
+}
+
+.viewer-flash.is-volume {
+  top: 96px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 96px;
+  height: 40px;
+  margin: 0 0 0 -48px;
+  border-radius: 999px;
+}
+
+.viewer-flash.is-volume svg {
+  width: 18px;
+  height: 18px;
+}
+
+@keyframes viewer-flash {
+  0%,
+  65% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
 }
 
 /* 手机上看消息里的图（is-immersive，像 WhatsApp）：舞台铺满整屏，图片、视频都铺满，顶栏和下面一块浮在上面；

@@ -253,7 +253,7 @@ describe('videos in the viewer', () => {
     expect(counter()).toHaveTextContent('2 / 3')
     await waitFor(() => expect(play).toHaveBeenCalled())
     pause.mockClear()
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'ArrowLeft' })
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'P', shiftKey: true })
     await waitFor(() => expect(counter()).toHaveTextContent('1 / 3'))
     // 停下是翻页之后的 effect 做的，比画面晚一点
     await waitFor(() => expect(pause).toHaveBeenCalled())
@@ -337,6 +337,108 @@ describe('videos in the viewer', () => {
     fireEvent.volumeChange(video)
     fireEvent.click(screen.getByRole('button', { name: 'Unmute' }))
     expect(video.muted).toBe(false)
+  })
+
+  /** 打开视频，并让它有 100 秒长（jsdom 不会真的加载） */
+  const openLong = (at = 50) => {
+    localStorage.clear()
+    renderAlbum()
+    fireEvent.click(screen.getByRole('button', { name: 'Play video: v.mp4' }))
+    const video = document.querySelector<HTMLVideoElement>('video[aria-label]')!
+    Object.defineProperty(video, 'duration', { configurable: true, value: 100 })
+    Object.defineProperty(video, 'currentTime', { configurable: true, writable: true, value: at })
+    fireEvent.durationChange(video)
+    return video
+  }
+  const press = (key: string, more = {}) => fireEvent.keyDown(screen.getByRole('dialog'), { key, ...more })
+
+  it('the volume slider sits in the bar; the level is kept for the next video, and dragging to 0 mutes', () => {
+    const video = openLong()
+    const slider = screen.getByRole('slider', { name: 'Volume' })
+    fireEvent.pointerDown(slider)
+    fireEvent.change(slider, { target: { value: '0.4' } })
+    expect(video.volume).toBe(0.4)
+    expect(localStorage.getItem('chat:video-volume')).toBe('0.4')
+    fireEvent.pointerDown(slider)
+    fireEvent.change(slider, { target: { value: '0.02' } })
+    fireEvent.change(slider, { target: { value: '0' } })
+    // 拖到没声音：喇叭变成静音；点一下回到拖之前的音量
+    fireEvent.click(screen.getByRole('button', { name: 'Unmute' }))
+    expect(video.volume).toBe(0.4)
+    expect(video.muted).toBe(false)
+  })
+
+  it('has back and forward 10 second buttons and the YouTube keys; the arrows do not page away from a video', () => {
+    const video = openLong()
+    fireEvent.click(screen.getByRole('button', { name: 'Forward 10 seconds' }))
+    expect(video.currentTime).toBe(60)
+    fireEvent.click(screen.getByRole('button', { name: 'Back 10 seconds' }))
+    expect(video.currentTime).toBe(50)
+    press('ArrowRight')
+    expect(video.currentTime).toBe(55)
+    press('ArrowLeft')
+    press('j')
+    expect(video.currentTime).toBe(40)
+    press('L')
+    expect(video.currentTime).toBe(50)
+    press('9')
+    expect(video.currentTime).toBe(90)
+    press('l')
+    press('l')
+    expect(video.currentTime).toBe(100)
+    press('Home')
+    expect(video.currentTime).toBe(0)
+    press('ArrowDown')
+    expect(video.volume).toBe(0.95)
+    press('m')
+    expect(video.muted).toBe(true)
+    press('>')
+    expect(video.playbackRate).toBe(1.5)
+    play.mockClear()
+    press('k')
+    expect(play).toHaveBeenCalledTimes(1)
+    // 刚拖过进度条，焦点还在上面：左右键照样 5 秒
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Playback position' }), { key: 'ArrowRight' })
+    expect(video.currentTime).toBe(5)
+    // Ctrl 组合键不管
+    press('l', { ctrlKey: true })
+    expect(video.currentTime).toBe(5)
+    expect(counter()).toHaveTextContent('2 / 3')
+  })
+
+  it('on a phone a double tap on the side seeks 10 seconds, and further taps keep going', () => {
+    stubViewport(true)
+    let clock = 10_000
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const video = openLong()
+      vi.spyOn(stage(), 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 390, height: 800 } as DOMRect)
+      const tapAt = (x: number) => act(() => drag([x, 300], [x, 300]))
+      play.mockClear()
+      tapAt(350)
+      clock += 100
+      tapAt(350)
+      expect(video.currentTime).toBe(60)
+      clock += 400
+      tapAt(350)
+      expect(video.currentTime).toBe(70)
+      expect(document.querySelector('.viewer-flash.is-forward')).toHaveTextContent('20 seconds')
+      clock += 2000
+      tapAt(30)
+      clock += 100
+      tapAt(30)
+      expect(video.currentTime).toBe(60)
+      act(() => {
+        vi.advanceTimersByTime(300)
+      })
+      expect(play).not.toHaveBeenCalled()
+      expect(video).not.toHaveClass('is-fill')
+    } finally {
+      vi.useRealTimers()
+      now.mockRestore()
+      vi.unstubAllGlobals()
+    }
   })
 
   it('on a phone it is like FB Reels: thin bar at the bottom, a tap pauses or plays, a double tap fills or fits', async () => {
@@ -579,7 +681,7 @@ describe('photo and video album in a message', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Play video: v1.mp4' }))
     expect(counter()).toHaveTextContent('4 / 10')
     for (let i = 5; i <= 10; i++) {
-      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'ArrowRight' })
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'N', shiftKey: true })
       await waitFor(() => expect(counter()).toHaveTextContent(`${i} / 10`))
     }
   })
