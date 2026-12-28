@@ -180,7 +180,8 @@ describe('image viewer', () => {
     fireEvent.click(next)
     await waitFor(() => expect(counter()).toHaveTextContent('3 / 3'))
     expect(next).not.toBeInTheDocument()
-    expect(screen.getByRole('dialog')).toHaveFocus()
+    // 焦点是翻页之后的 effect 接过来的，比画面晚一点
+    await waitFor(() => expect(screen.getByRole('dialog')).toHaveFocus())
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' })
     await waitFor(() => expect(counter()).toHaveTextContent('2 / 3'))
   })
