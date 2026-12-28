@@ -14,7 +14,7 @@ import '../styles/files.css'
 import { SaveToDrive } from '../files/drive/SaveToDrive'
 import { EmojiText } from './EmojiImg'
 import { ImageViewer } from './ImageViewer'
-import { ChatPeople, isVideoAttachment } from './imageGallery'
+import { ChatPeople, isAudioFile, isVideoAttachment } from './imageGallery'
 import { filePicture } from './imageMenu'
 import { messageWithAttachment, type MediaSource } from './mediaSource'
 import { MenuImage } from './MenuImage'
@@ -22,6 +22,7 @@ import { PdfViewer } from './PdfViewer'
 import { NO_FILTER, useSharedFiles, useSharedLinks, type SharedFile, type SharedFilter } from './detailsPanelState'
 import { time } from './messageFormat'
 import { displayName, type MemberMap } from './names'
+import { useAudioFile } from './useAudioFile'
 import { fixInfiniteDuration } from './videoDuration'
 import { formatClock } from './voice'
 
@@ -366,7 +367,25 @@ function FileName({ name }: { name: string }) {
 const MAX_PDF = 50 * 1024 * 1024
 const opensHere = (f: SharedFile) => f.mimeType === 'application/pdf' && f.size <= MAX_PDF
 
-/** 文件：一行一个。点一行打开（PDF 在页面里看，别的下载），右边是下载、存到我的文件、跳到那条消息 */
+/** 「文件」里的一个音频：点一行就放、再点暂停，放的时候下面多一条能拖的进度。播放和消息里的音频卡片是同一套 */
+function AudioRow({ file: f, sender, lang }: { file: SharedFile; sender: string; lang: string }) {
+  const { state, toggle, meta, label, glyph, bar } = useAudioFile(f, lang)
+  return (
+    <span className={`shared-audio is-${state}`}>
+      <button type="button" className="shared-file-open" aria-label={label} aria-busy={state === 'loading' || undefined} onClick={toggle}>
+        <span className="attachment-audio-play shared-audio-glyph">{glyph}</span>
+        <span className="shared-file-text">
+          <FileName name={f.fileName} />
+          <span className="shared-file-meta name-clip">{sender} · {meta}</span>
+        </span>
+        <time className="shared-file-time" dateTime={f.createdAt}>{time(f.createdAt, lang)}</time>
+      </button>
+      {bar}
+    </span>
+  )
+}
+
+/** 文件：一行一个。点一行打开（音频直接放，PDF 在页面里看，别的下载），右边是下载、存到我的文件、跳到那条消息 */
 function FileRows({ conversation: c, members, filter }: ListProps) {
   const { t, i18n } = useTranslation()
   const meId = useMe().data?.id
@@ -397,7 +416,9 @@ function FileRows({ conversation: c, members, filter }: ListProps) {
           <ul className="shared-files">
             {group.map((f) => (
               <li key={f.id} className="shared-file">
-                {opensHere(f) ? (
+                {isAudioFile(asAttachment(f)) ? (
+                  <AudioRow file={f} sender={senderName(members, f.senderId, meId, t)} lang={i18n.language} />
+                ) : opensHere(f) ? (
                   <button type="button" className="shared-file-open" aria-label={t('files.open', { name: f.fileName })} onClick={() => setViewing(f)}>
                     {row(f)}
                   </button>
@@ -407,7 +428,8 @@ function FileRows({ conversation: c, members, filter }: ListProps) {
                   </a>
                 )}
                 <span className="shared-file-actions">
-                  <a className="files-act shared-file-extra" href={fileUrl(f.id, true)} download={f.fileName} aria-label={t('files.download')} title={t('files.download')}>
+                  {/* 手机上点一行就是下载的，不用再放下载键；音频点了是播放，要留着 */}
+                  <a className={`files-act${isAudioFile(asAttachment(f)) ? '' : ' shared-file-extra'}`} href={fileUrl(f.id, true)} download={f.fileName} aria-label={t('files.download')} title={t('files.download')}>
                     <DownloadIcon />
                   </a>
                   <span className="shared-file-extra">

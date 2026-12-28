@@ -9650,6 +9650,29 @@ button.camera-glass:disabled {
   height: 36px;
 }
 
+/* 音频那一行：左边是播放键，放的时候下面多一条进度，和文字对齐 */
+.shared-audio {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.shared-audio .attachment-audio-bar {
+  margin: -8px 14px 8px 60px;
+}
+
+.shared-file-open:hover .shared-audio-glyph,
+.shared-audio.is-playing .shared-audio-glyph,
+.shared-audio.is-paused .shared-audio-glyph {
+  background: linear-gradient(135deg, var(--violet), var(--iris));
+  color: var(--on-accent);
+}
+
+.shared-audio.is-failed .shared-file-meta {
+  color: var(--danger);
+}
+
 /* 链接：小卡片铺满聊天栏，最窄 280，一行最多 4 张；手机一行一张 */
 .shared-cards {
   display: grid;

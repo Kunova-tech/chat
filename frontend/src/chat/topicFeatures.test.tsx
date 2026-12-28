@@ -67,7 +67,7 @@ function open(path: string, seed?: (server: Conversation[]) => void) {
     if (url === '/api/presence/status') return { status: 200, body: {} }
     if (u.pathname === '/api/conversations/tp1/files') {
       const kind = u.searchParams.get('kind')
-      const all = [file('f2', 'clip.mp4', 'video/mp4', 3), file('f1', 'photo.png', 'image/png', 2), file('f0', 'plan.pdf', 'application/pdf', 1)]
+      const all = [file('f2', 'clip.mp4', 'video/mp4', 3), file('f1', 'photo.png', 'image/png', 2), file('f0', 'plan.pdf', 'application/pdf', 1), file('s0', 'song.mp3', 'audio/mpeg', 1)]
       const q = u.searchParams.get('q') ?? ''
       const files = all.filter((f) => f.fileName.includes(q)).filter((f) =>
         kind === 'media' ? /^(image|video)\//.test(f.mimeType) : kind === 'files' ? !/^(image|video)\//.test(f.mimeType) : true)
@@ -87,6 +87,7 @@ function open(path: string, seed?: (server: Conversation[]) => void) {
         },
       }
     }
+    if (url === '/api/files/s0') return { status: 200, body: {} }
     if (u.pathname === '/api/conversations/tp1/links') {
       return {
         status: 200,
@@ -143,14 +144,20 @@ describe('topics have what channels have', () => {
     fireEvent.click(within(sections).getByRole('tab', { name: '文件' }))
     expect(await screen.findByText('plan.pdf')).toBeInTheDocument()
     // 文件也按天分组
-    expect(screen.getByRole('region', { name: /12月9日 1 个$/ })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: /12月9日 2 个$/ })).toBeInTheDocument()
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/files?kind=files&timeZone='))).toBe(true)
     // PDF 点了在页面里看；旁边能下载、跳到那条消息
     fireEvent.click(screen.getByRole('button', { name: '打开 plan.pdf' }))
     const viewer = await screen.findByRole('dialog', { name: /plan\.pdf/ })
     fireEvent.click(within(viewer).getByRole('button', { name: '关闭' }))
     expect(screen.queryByRole('dialog', { name: /plan\.pdf/ })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '下载' })).toHaveAttribute('href', '/api/files/f0?download=true')
+    expect(screen.getAllByRole('link', { name: '下载' })[0]).toHaveAttribute('href', '/api/files/f0?download=true')
+    // 音频点一行就在这里放，不是下载
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
+    URL.createObjectURL = vi.fn(() => 'blob:song')
+    fireEvent.click(screen.getByRole('button', { name: '播放 song.mp3' }))
+    await vi.waitFor(() => expect(play).toHaveBeenCalled())
+    expect(fetchMock.mock.calls.some(([url]) => String(url) === '/api/files/s0')).toBe(true)
     // 按文件名找，问的是服务器；找不到说一声，筛选还在
     fireEvent.change(screen.getByRole('searchbox', { name: '按文件名找' }), { target: { value: '没有的' } })
     expect(await screen.findByText('没有符合条件的文件。')).toBeInTheDocument()
