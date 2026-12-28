@@ -12,6 +12,16 @@ function canvas(width: number, height: number): HTMLCanvasElement {
   return c
 }
 
+/** 一段字画出来占多宽多高（原图像素） */
+export function textSize(text: string, size: number): { w: number; h: number } {
+  const lines = text.split('\n')
+  const ctx = canvas(1, 1).getContext('2d')
+  if (ctx) ctx.font = `600 ${size}px ${FONT_FAMILY}`
+  // 量不出来就按字数估
+  const width = (line: string) => ctx?.measureText(line)?.width ?? [...line].length * size * 0.6
+  return { w: Math.max(...lines.map(width)), h: lines.length * size * LINE_HEIGHT }
+}
+
 /** 整张图打成马赛克的样子：先缩小再不加平滑地放大。马赛克笔刷画到哪里，就露出这张图的哪里 */
 export function pixelate(source: CanvasImageSource, width: number, height: number): HTMLCanvasElement | null {
   const block = mosaicBlock(width, height)

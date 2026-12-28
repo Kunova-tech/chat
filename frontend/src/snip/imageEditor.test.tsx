@@ -137,6 +137,62 @@ describe('ImageEditor', () => {
     expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled()
   })
 
+  const drag = (on: Element, from: [number, number], to: [number, number], pointerType = 'touch') => {
+    fireEvent.pointerDown(on, { button: 0, clientX: from[0], clientY: from[1], pointerId: 1, pointerType })
+    fireEvent.pointerMove(on, { clientX: to[0], clientY: to[1], pointerId: 1, pointerType })
+    fireEvent.pointerUp(on, { pointerId: 1, pointerType })
+  }
+  const grips = () => [...document.querySelectorAll<HTMLElement>('.image-editor-grip')].map((g) => [parseFloat(g.style.left), parseFloat(g.style.top)])
+
+  it('a finger moves the box just drawn from inside, and resizes it by a corner', async () => {
+    const { canvas } = await openEditor()
+    drag(canvas, [100, 100], [300, 250])
+    expect(grips()).toEqual([[100, 100], [300, 100], [300, 250], [100, 250]])
+    drag(canvas, [200, 180], [240, 200])
+    expect(grips()).toEqual([[140, 120], [340, 120], [340, 270], [140, 270]])
+    drag(canvas, [340, 270], [400, 300])
+    expect(grips()).toContainEqual([140, 120])
+    expect(grips()).toContainEqual([400, 300])
+    // 画、挪、改大小各是一步
+    const undo = screen.getByRole('button', { name: 'Undo' })
+    fireEvent.click(undo)
+    fireEvent.click(undo)
+    expect(undo).toBeEnabled()
+    fireEvent.click(undo)
+    expect(undo).toBeDisabled()
+  })
+
+  it('a mouse still draws a new box inside the selected one', async () => {
+    const { canvas } = await openEditor()
+    drag(canvas, [100, 100], [400, 400], 'mouse')
+    drag(canvas, [200, 200], [300, 300], 'mouse')
+    expect(grips()[0]).toEqual([200, 200])
+  })
+
+  it('text can be dragged while typing and after; a tap opens it again', async () => {
+    const { canvas } = await openEditor()
+    fireEvent.click(screen.getByRole('button', { name: 'Text' }))
+    fireEvent.pointerDown(canvas, { button: 0, clientX: 100, clientY: 100, pointerId: 1, pointerType: 'touch' })
+    const typing = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Text on the image' })
+    fireEvent.change(typing(), { target: { value: 'hello' } })
+    drag(typing(), [110, 110], [160, 130])
+    expect([typing().style.left, typing().style.top]).toEqual(['150px', '120px'])
+    fireEvent.keyDown(typing(), { key: 'Enter' })
+
+    drag(canvas, [160, 130], [260, 230])
+    const chosen = document.querySelector<HTMLElement>('.image-editor-chosen')!
+    expect([chosen.style.left, chosen.style.top]).toEqual(['250px', '220px'])
+    expect(screen.queryByRole('textbox', { name: 'Text on the image' })).toBeNull()
+
+    // 点一下接着改，还在原来的地方；删光就没有这段字了
+    drag(canvas, [260, 230], [260, 230])
+    expect(typing()).toHaveValue('hello')
+    expect([typing().style.left, typing().style.top]).toEqual(['250px', '220px'])
+    fireEvent.change(typing(), { target: { value: '' } })
+    fireEvent.keyDown(typing(), { key: 'Enter' })
+    expect(document.querySelector('.image-editor-chosen')).toBeNull()
+  })
+
   it('crop has no colors; a crop alone counts as a change', async () => {
     const { canvas, onDone } = await openEditor()
     fireEvent.click(screen.getByRole('button', { name: 'Crop' }))
