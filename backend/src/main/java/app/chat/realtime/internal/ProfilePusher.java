@@ -15,7 +15,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 /**
- * 改名字、换头像、改资料卡（部门、电话）通知同公司的在职同事（别的公司的人收不到，ADR-0025）；改名字、语言、深浅色、头像、资料卡都通知自己的其他设备。
+ * 改名字、换头像、改资料卡（部门、电话）通知同公司的在职同事（别的公司的人收不到，ADR-0025）；改名字、语言、深浅色、聊天背景、头像、资料卡都通知自己的其他设备。
  * 事务提交后才推。
  */
 @Component
@@ -27,7 +27,7 @@ class ProfilePusher {
     }
 
     record MeUpdated(String displayName, String locale, String theme, String avatarUrl, Department department,
-                     String phone) {
+                     String phone, String wallpaper) {
     }
 
     private final UserDirectory users;
@@ -46,7 +46,7 @@ class ProfilePusher {
         pusher.push(List.of(event.userId()), RealtimeEvent.of("me.updated", null, null,
             new MeUpdated(event.displayName(), event.locale(), event.theme(), event.avatarUrl(),
                 field(details, UserSummary::department),
-                field(details, UserSummary::phone))));
+                field(details, UserSummary::phone), event.wallpaper())));
         if (event.nameChanged() || event.avatarChanged() || event.detailsChanged()) {
             // 只推给在线的同事：不在线的推了也收不到，人多时白白堵住推送通道
             var active = users.colleagueIds(event.userId());

@@ -84,7 +84,7 @@ class DepartmentService {
         // 部门名变了：部门里每个人的资料卡、自己的「个人资料」都跟着变
         for (var memberId : members) {
             users.findById(memberId).ifPresent(u -> events.publishEvent(new ProfileChanged(u.id(), u.displayName(),
-                u.locale(), u.theme(), false, AvatarService.url(u.id(), u.avatarKey()), false, true)));
+                u.locale(), u.theme(), u.wallpaper(), false, AvatarService.url(u.id(), u.avatarKey()), false, true)));
         }
         return row(companyId, id);
     }

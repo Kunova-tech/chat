@@ -424,11 +424,12 @@ class InteractionFlowTests extends IntegrationTest {
                 .isEqualTo("王芳芳");
 
             adminSocket.drain();
-            t.member().patch("/api/me", Map.of("theme", "light", "locale", "en"));
+            t.member().patch("/api/me", Map.of("theme", "light", "locale", "en", "wallpaper", "waves"));
             var me = otherSocket.withinOneSecond("me.updated");
             assertThat(me.path("data").path("theme").asString()).isEqualTo("light");
             assertThat(me.path("data").path("locale").asString()).isEqualTo("en");
-            // 深浅色和语言是个人的事，不通知同事
+            assertThat(me.path("data").path("wallpaper").asString()).isEqualTo("waves");
+            // 深浅色、语言和聊天背景是个人的事，不通知同事
             assertThat(adminSocket.await(e -> "user.updated".equals(e.path("type").asString()), 300)).isNull();
         }
     }

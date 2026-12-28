@@ -73,6 +73,7 @@ import { ClearHistoryDialog } from './ClearHistoryDialog'
 import { AddToGroupDialog } from './NewChatDialog'
 import { PersonCard } from './PersonCard'
 import { PinnedBanner } from './PinnedBanner'
+import { useWallpaper, wallpaperClass } from '../lib/wallpaper'
 import { ActiveCallBar } from '../calls/ActiveCallBar'
 import { CallButtons } from '../calls/CallButtons'
 
@@ -114,6 +115,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const inactive = partnerInactive(c, members, me.id)
   // 返回到哪：聊天回「聊天」；频道在电脑上回团队首页，手机外框里回「团队」页并展开这个团队
   const mobile = useMobileShell()
+  const wallpaper = useWallpaper()
   // 点标题：私聊看对方的资料卡，小群去群信息页（改名、成员，整页 /chat/c/:id/info），
   // 频道去管理频道页（设置、成员，整页 /t/:teamId/c/:id/info），话题打开改话题的弹窗
   const [info, setInfo] = useState(false)
@@ -300,7 +302,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
 
   return (
     <>
-    <div className={`convo${dragging ? ' is-dragging' : ''}`} {...drop}>
+    <div className={`convo${showPanel ? '' : wallpaperClass(wallpaper)}${dragging ? ' is-dragging' : ''}`} {...drop}>
       {dragging && (
         <div className="convo-drop" aria-hidden="true">
           <PaperclipIcon width={28} height={28} />

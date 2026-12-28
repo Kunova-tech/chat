@@ -87,7 +87,7 @@ export function ChannelFiles({ conversation: c, members, onlyFiles = false }: { 
       ) : onlyFiles ? (
         <FileRows conversation={c} members={members} kind="files" />
       ) : (
-        <SharedContent conversation={c} members={members} />
+        <SharedContent key={c.id} conversation={c} members={members} />
       )}
     </div>
   )
@@ -103,7 +103,7 @@ export function ConvoTabPanel({ conversation: c, tab, members, canPin = true }: 
 }) {
   return (
     <div className={`convo-tab-panel${tab === 'pins' ? ' is-pins' : ''}`} role="tabpanel">
-      {tab === 'files' && (c.type === 'channel' && !c.parentId ? <ChannelFiles conversation={c} members={members} /> : <SharedContent conversation={c} members={members} />)}
+      {tab === 'files' && (c.type === 'channel' && !c.parentId ? <ChannelFiles conversation={c} members={members} /> : <SharedContent key={c.id} conversation={c} members={members} />)}
       {tab === 'pins' && <PinsTab conversation={c} members={members} canPin={canPin} />}
       {tab === 'schedule' && <ScheduleTab conversation={c} />}
     </div>

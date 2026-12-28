@@ -1,9 +1,11 @@
 package app.chat.file.internal;
 
 import app.chat.file.internal.AttachmentService.Upload;
+import app.chat.shared.web.ApiException;
 import app.chat.shared.security.CurrentUser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import java.io.InputStream;
@@ -71,13 +73,32 @@ class FileController {
         return ResponseEntity.status(HttpStatus.CREATED).body(attachments.editVideo(attachmentId, user.id(), edit));
     }
 
-    /** 会话里发过的文件，新的在前；before 是上一页最后一个的 seq；kind=media 只要图片和视频，kind=files 只要别的文件 */
+    /**
+     * 会话里发过的文件，新的在前（order=oldest 旧的在前）；翻页：before（旧的在前时是 after）是上一页最后一个的 seq；
+     * kind=media 只要图片和视频，kind=files 只要别的文件；sender 只要这个人发的；给了 timeZone，第一页带上每天几个、谁发过
+     */
     @GetMapping("/api/conversations/{conversationId}/files")
     AttachmentService.SharedPage shared(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
                                         @RequestParam(required = false) Long before,
                                         @RequestParam(defaultValue = "30") int limit,
-                                        @RequestParam(required = false) String kind) {
-        return attachments.shared(conversationId, user.id(), before, limit, AttachmentRepository.SharedKind.parse(kind));
+                                        @RequestParam(required = false) String kind,
+                                        @RequestParam(required = false) Long after,
+                                        @RequestParam(defaultValue = "newest") String order,
+                                        @RequestParam(required = false) UUID sender,
+                                        @RequestParam(required = false) String timeZone) {
+        if (!order.equals("newest") && !order.equals("oldest")) {
+            throw ApiException.invalidField("order", "invalid", "order must be newest or oldest");
+        }
+        boolean oldestFirst = order.equals("oldest");
+        return attachments.shared(conversationId, user.id(),
+            new AttachmentRepository.SharedQuery(AttachmentRepository.SharedKind.parse(kind), sender, oldestFirst,
+                oldestFirst ? after : before),
+            limit, timeZone == null ? null : zone(timeZone));
+    }
+
+    /** 设备报的时区这里不认识（浏览器的时区表比服务器新）：按 UTC 数，不能让整页打不开 */
+    private static ZoneId zone(String name) {
+        return ZoneId.getAvailableZoneIds().contains(name) ? ZoneId.of(name) : ZoneId.of("UTC");
     }
 
     /** 几个附件打成一个 zip 下载（边打边下）：消息右键「全部下载」、多选后下载 */

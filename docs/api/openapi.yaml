@@ -2414,8 +2414,9 @@ paths:
     get:
       tags: [files]
       summary: |
-        会话里发过的文件和图片（会话头部的「文件」、右边详情面板用），新的在前。不含语音消息、撤回了的、
-        自己只对自己删掉的、清空聊天记录之前的。翻页：before 填上一页最后一个的 seq。
+        会话里发过的文件和图片（会话头部的「文件」、右边详情面板用），新的在前（order=oldest 旧的在前）。不含语音消息、撤回了的、
+        自己只对自己删掉的、清空聊天记录之前的。翻页：before（order=oldest 时是 after）填上一页最后一个的 seq。
+        一条消息里的几个总在同一页，所以一页可能比 limit 多几个。
         kind 分类（「文件」分页里的「媒体 / 文件」）：media 只要图片和视频，files 只要别的文件，不给是全部；total 也按分类算
       parameters:
         - name: before
@@ -2427,6 +2428,21 @@ paths:
         - name: kind
           in: query
           schema: { type: string, enum: [media, files] }
+        - name: order
+          in: query
+          schema: { type: string, enum: [newest, oldest], default: newest }
+        - name: after
+          in: query
+          description: order=oldest 时翻下一页用
+          schema: { type: integer, format: int64 }
+        - name: sender
+          in: query
+          description: 只要这个人发的；total、days 也只算这个人的
+          schema: { type: string, format: uuid }
+        - name: timeZone
+          in: query
+          description: 看的人的时区（例如 Asia/Kuala_Lumpur）。给了，第一页就带 days 和 senders；不认识的按 UTC 算
+          schema: { type: string }
       responses:
         "200":
           description: 一页文件
@@ -2437,7 +2453,20 @@ paths:
                 required: [files, hasMore]
                 properties:
                   hasMore: { type: boolean }
-                  total: { type: integer, nullable: true, description: 一共几个文件，只有第一页（没给 before）有 }
+                  total: { type: integer, nullable: true, description: 一共几个文件，只有第一页（没给 before、after）有 }
+                  days:
+                    type: [array, "null"]
+                    description: 每天一共几个，新的一天在前。只有第一页、给了 timeZone 时有
+                    items:
+                      type: object
+                      required: [date, count]
+                      properties:
+                        date: { type: string, format: date, description: timeZone 里的日期 }
+                        count: { type: integer }
+                  senders:
+                    type: [array, "null"]
+                    description: 这一类里谁发过，发得多的在前，不受 sender 影响。只有第一页、给了 timeZone 时有
+                    items: { type: string, format: uuid }
                   files:
                     type: array
                     items:
@@ -2455,9 +2484,9 @@ paths:
                         messageId: { type: string, format: uuid }
                         seq: { type: integer, format: int64, description: 所在消息的号，点了跳到那条消息 }
                         senderId: { type: string, format: uuid }
-                        createdAt: { type: string, format: date-time }
+                        createdAt: { type: string, format: date-time, description: 那条消息发出的时间 }
                         videoMs: { type: [integer, "null"], description: 视频的时长（毫秒），上传时截封面量的；老视频是 null }
-        "400": { description: validation_failed（kind 不认识） }
+        "400": { description: validation_failed（kind、order 不认识） }
         "403": { description: not_member（频道） }
         "404": { description: conversation_not_found（不存在，或不是成员的聊天） }
 
@@ -5094,6 +5123,7 @@ components:
       properties:
         locale: { type: string, enum: [zh-CN, en] }
         theme: { type: string, enum: [system, dark, light] }
+        wallpaper: { type: string, enum: [none, doodle, life, leaf, stars, waves, hive], description: 聊天背景；none 是不要图案 }
         phone:
           type: string
           maxLength: 32
@@ -5109,6 +5139,10 @@ components:
         displayName: { type: string }
         locale: { type: string, enum: [zh-CN, en] }
         theme: { type: string, enum: [system, dark, light] }
+        wallpaper:
+          type: [string, 'null']
+          enum: [none, doodle, life, leaf, stars, waves, hive, null]
+          description: 聊天背景，只有自己看得到。没选过是 null，前端用默认的 doodle
         policyAccepted:
           type: boolean
           description: 是否同意了当前版本的隐私政策。false 时前端先显示同意页

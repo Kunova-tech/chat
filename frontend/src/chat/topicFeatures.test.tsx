@@ -70,7 +70,19 @@ function open(path: string, seed?: (server: Conversation[]) => void) {
       const all = [file('f2', 'clip.mp4', 'video/mp4', 3), file('f1', 'photo.png', 'image/png', 2), file('f0', 'plan.pdf', 'application/pdf', 1)]
       const files = all.filter((f) =>
         kind === 'media' ? /^(image|video)\//.test(f.mimeType) : kind === 'files' ? !/^(image|video)\//.test(f.mimeType) : true)
-      return { status: 200, body: { files, hasMore: false, total: files.length } }
+      if (kind !== 'media') return { status: 200, body: { files, hasMore: false, total: files.length } }
+      // 媒体：f1 是另一个人前一天发的；那天一共 5 个，这一页只拉到 1 个
+      const media = files.map((f) => (f.id === 'f1' ? { ...f, senderId: 'u1', createdAt: '2025-12-08T08:00:00Z' } : f))
+      const sender = u.searchParams.get('sender')
+      const shown = media.filter((f) => !sender || f.senderId === sender)
+      if (u.searchParams.get('order') === 'oldest') shown.reverse()
+      return {
+        status: 200,
+        body: {
+          files: shown, hasMore: false, total: 6, senders: ['u1', 'u2'],
+          days: [{ date: '2026-12-09', count: 1 }, { date: '2025-12-08', count: 5 }],
+        },
+      }
     }
     if (u.pathname === '/api/conversations/tp1/links') {
       return {
@@ -134,6 +146,30 @@ describe('topics have what channels have', () => {
     expect(link).toHaveAttribute('href', 'https://docs.example.com/spec')
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
+  it('Media is grouped by day with sender and time, and can be filtered and sorted', async () => {
+    open('/t/t1/c/tp1?tab=files')
+    // 不是今年的带年份；数量是服务器数的那天总数，不是这一页拉到几个
+    const older = await screen.findByRole('region', { name: '2025年12月8日 5 个' })
+    expect(within(older).getByText('你')).toBeInTheDocument()
+    const headings = () => screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent).filter((x) => / 个$/.test(x ?? ''))
+    expect(headings()).toHaveLength(2)
+    expect(headings()[1]).toBe('2025年12月8日 5 个')
+    expect(screen.getByRole('tab', { name: /媒体\s*6/ })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /^顺序/ }))
+    fireEvent.click(screen.getByRole('option', { name: '旧的在前' }))
+    await vi.waitFor(() => expect(headings()[0]).toBe('2025年12月8日 5 个'))
+    // 旧的在前时，看大图也按时间翻：图片在前、视频在后
+    fireEvent.click(screen.getByRole('button', { name: '播放视频：clip.mp4' }))
+    expect(await screen.findByRole('status', { name: '第 2 个，共 2 个' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }))
+
+    fireEvent.click(screen.getByRole('button', { name: /^发送人/ }))
+    fireEvent.click(screen.getByRole('option', { name: '你' }))
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: '播放视频：clip.mp4' })).not.toBeInTheDocument())
+    expect(await screen.findByRole('button', { name: '查看大图：photo.png' })).toBeInTheDocument()
   })
 
   it('a topic can be pinned, and then shows in Pinned with its channel name', async () => {

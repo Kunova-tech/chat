@@ -32,7 +32,9 @@ record UserRow(
     String phone,
     boolean platformAdmin,
     /** 个人资料页的封面照片文件名（V67），没有是 null */
-    String coverKey
+    String coverKey,
+    /** 选的聊天背景（V77），没选过是 null */
+    String wallpaper
 ) {
 
     boolean verified() {

@@ -199,7 +199,7 @@ class AvatarService {
     /** 照片换了：同团队的人收到 user.updated，自己的其他设备收到 me.updated（带新地址，删掉了是 null）。 */
     private void changed(UUID userId) {
         var user = users.findById(userId).orElseThrow();
-        events.publishEvent(new ProfileChanged(user.id(), user.displayName(), user.locale(), user.theme(), false,
+        events.publishEvent(new ProfileChanged(user.id(), user.displayName(), user.locale(), user.theme(), user.wallpaper(), false,
             url(user.id(), user.avatarKey()), true, false));
     }
 
