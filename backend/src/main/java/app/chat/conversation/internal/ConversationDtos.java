@@ -141,13 +141,15 @@ final class ConversationDtos {
                         List<PinnedMessage> pinnedMessages, String iconUrl, UUID createdBy, long clearedSeq,
                         UUID ownerId, List<UUID> adminIds, String managePolicy, UUID parentId, String parentName,
                         String topicIcon, boolean closed, String topicPolicy, boolean workgroup,
-                        LastMessage lastMessage) {
+                        UUID channelId, String channelName, boolean parentWorkgroup, LastMessage lastMessage) {
 
         /**
          * pinnedMessages 只有单个会话的接口才带，会话列表里没有（为 null，不输出）。
          * ownerId（群主）、adminIds（群管理员）只对小群有意义，私聊和频道是 null 和空列表；managePolicy 私聊和频道总是 everyone。
          * parentId、parentName：频道下面的话题指向所属频道和它现在的名字，别的都是 null；topicIcon、closed 只对话题有意义，topicPolicy 只对频道有意义。
-         * workgroup：频道里的工作组（ADR-0035，也有 parentId），成员由频道主单独选；别的都是 false
+         * workgroup：频道里的工作组（ADR-0035，也有 parentId），成员由频道主单独选；别的都是 false。
+         * channelId、channelName：话题、工作组、子话题最上面的频道（ADR-0037），频道和聊天是 null；子话题的 parentId 是上一级的话题或工作组，
+         * 和 channelId 不一样。parentWorkgroup：是工作组里的子话题，只有工作组的人看得到
          */
         static Conversation of(ConversationRow row, List<UUID> memberIds) {
             return new Conversation(row.id(), row.teamId(), row.type(), row.name(), row.topic(), row.isPrivate(),
@@ -156,14 +158,16 @@ final class ConversationDtos {
                 memberIds == null ? List.of() : memberIds, row.postPolicy(), row.recentPosition(), null,
                 GroupIconStorage.url(row.id(), row.iconKey()), row.createdBy(), row.clearedSeq(),
                 row.ownerId(), row.adminIds(), row.managePolicy(), row.parentId(), row.parentName(), row.topicIcon(), row.closed(),
-                row.topicPolicy(), row.isWorkgroup(), LastMessage.of(row.lastMessage()));
+                row.topicPolicy(), row.isWorkgroup(), row.channelId(), row.channelName(), row.parentWorkgroup(),
+                LastMessage.of(row.lastMessage()));
         }
 
         Conversation withPins(List<PinnedMessage> pins) {
             return new Conversation(id, teamId, type, name, topic, isPrivate, isDefault, lastSeq, lastReadSeq,
                 unreadCount, mentionCount, pinned, pinPosition, notifyLevel, lastMessageAt, memberIds, postPolicy,
                 recentPosition, pins, iconUrl, createdBy, clearedSeq, ownerId, adminIds, managePolicy, parentId,
-                parentName, topicIcon, closed, topicPolicy, workgroup, lastMessage);
+                parentName, topicIcon, closed, topicPolicy, workgroup, channelId, channelName, parentWorkgroup,
+                lastMessage);
         }
     }
 

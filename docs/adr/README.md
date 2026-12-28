@@ -40,3 +40,4 @@
 | [0033](0033-mac-desktop-without-apple-account.md) | Mac 桌面版不用苹果开发者账号：同一个 Electron 外壳打 universal dmg（ad-hoc 签名、不公证），在 GitHub 的 Mac 机器上打包，不自动更新只提示去下载；截图第一版只有 Windows |
 | [0035](0035-channel-workgroups.md) | 频道里的「工作组」（Workgroups）：和话题一样挂在频道下面，但成员由频道主单独选，员工只看得到自己的工作组，频道主看得到全部 |
 | [0036](0036-data-on-the-device.md) | 存在用户设备上的聊天数据（本地缓存、发件箱）：存最近 30 个会话各 50 条，退出登录、被服务器请出去、换人登录时清掉 |
+| [0037](0037-subtopics.md) | 话题和工作组里的子话题：再多一层，成员跟着上一级走，工作组里的只有工作组的人看得到 |

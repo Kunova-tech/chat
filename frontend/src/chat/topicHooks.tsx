@@ -5,10 +5,15 @@ import { updateChannel, upsertConversation } from '../api/conversations'
 import type { Conversation } from '../api/types'
 import { LockIcon, PencilIcon, TrashIcon, UsersIcon } from '../ui/icons'
 import type { ConvoMenuItem } from './ConvoMenu'
+import { isSubtopic } from './listRules'
 import { DeleteTopicDialog, TopicDialog } from './topics'
 import { WorkgroupMembersDialog } from './workgroups'
 
 // 话题用的两个 hook（和 topics.tsx 的组件分开放，开发时热更新才正常）
+
+/** 这个话题用哪一套文字：工作组、子话题、话题 */
+export const topicWords = (topic: Conversation) =>
+  topic.workgroup ? ('workgroups' as const) : isSubtopic(topic) ? ('subtopics' as const) : ('topics' as const)
 
 /**
  * 话题的管理菜单项（左栏话题那一行的 ⋯、话题顶部的 ⋯ 共用）：编辑、关闭 / 重新打开、删除。
@@ -20,7 +25,7 @@ export function useTopicActions(topic: Conversation | undefined, parent: Convers
   const client = useQueryClient()
   const [dialog, setDialog] = useState<'edit' | 'delete' | 'members' | null>(null)
   if (!topic || (!canManage && !topic.workgroup)) return { items: [] as ConvoMenuItem[], dialogs: null as ReactNode }
-  const ns = topic.workgroup ? 'workgroups' : 'topics'
+  const ns = topicWords(topic)
   const toggleClosed = () =>
     void updateChannel(topic.id, { closed: !topic.closed })
       .then((updated) => upsertConversation(client, updated))
@@ -71,7 +76,7 @@ function readCollapsed(): string[] {
   }
 }
 
-/** 左栏里收起了话题的频道（这台设备记住，默认展开） */
+/** 左栏里收起了话题的频道、收起了子话题的话题和工作组（这台设备记住，默认展开） */
 export function useCollapsedTopics() {
   const [collapsed, setCollapsed] = useState<string[]>(readCollapsed)
   const toggle = (channelId: string) =>

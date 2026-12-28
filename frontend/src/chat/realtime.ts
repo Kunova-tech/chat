@@ -518,12 +518,16 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
         // 频道主转让了：新旧频道主能不能「管理」马上跟着变（老服务器不带这一项，保持原样）
         createdBy: createdBy === undefined ? c.createdBy : createdBy,
       }))
-      // 频道改了名：它的话题显示的「频道 › 话题」也跟着变
+      // 频道（或话题、工作组）改了名：下面的话题、子话题显示的「频道 › 话题」也跟着变
       for (const [key, list] of conversationLists(queryClient)) {
-        if (!list?.some((c) => c.parentId === event.conversationId)) continue
+        if (!list?.some((c) => c.parentId === event.conversationId || c.channelId === event.conversationId)) continue
         queryClient.setQueryData<Conversation[]>(
           key,
-          list.map((c) => (c.parentId === event.conversationId ? { ...c, parentName: name } : c)),
+          list.map((c) => {
+            const parent = c.parentId === event.conversationId
+            const root = c.channelId === event.conversationId
+            return parent || root ? { ...c, ...(parent ? { parentName: name } : {}), ...(root ? { channelName: name } : {}) } : c
+          }),
         )
       }
       return

@@ -10,7 +10,7 @@ import { Sheet } from '../ui/Sheet'
 import { ChannelIcon } from './ChannelIcon'
 import { ConversationAvatar } from './ConversationAvatar'
 import { ChatPeople } from './imageGallery'
-import { topicsOf } from './listRules'
+import { isSubtopic, topicsOf } from './listRules'
 import type { MemberMap } from './names'
 import { SharedSection } from './SharedContent'
 import { useSharedFiles } from './detailsPanelState'
@@ -48,7 +48,9 @@ export function ConversationProfile({ conversation: c, members, title, sub, back
   const client = useQueryClient()
   const meId = useMe().data?.id ?? ''
   const people = useMemo(() => (meId ? { members, meId } : null), [members, meId])
-  const channelRoot = c.type === 'channel' && !c.parentId
+  // 频道下面有话题，话题、工作组下面有子话题；子话题下面没有了
+  const channelRoot = c.type === 'channel' && !isSubtopic(c)
+  const topicsLabel = t(c.parentId ? 'subtopics.listTitle' : 'topics.listTitle')
   const isChannelLike = c.type === 'channel'
   const siblings = useConversationList(channelRoot ? c.teamId : null).data
   const topics = channelRoot ? topicsOf(siblings ?? [], c.id) : []
@@ -123,7 +125,7 @@ export function ConversationProfile({ conversation: c, members, title, sub, back
               {topics.length > 0 && (
                 <button type="button" className="cinfo-row" onClick={() => setSheet('topics')}>
                   <span className="cinfo-row-icon is-topics"><TopicsIcon /></span>
-                  <span className="cinfo-row-label">{t('chat.profile.topics')}</span>
+                  <span className="cinfo-row-label">{t(c.parentId ? 'subtopics.plural' : 'chat.profile.topics')}</span>
                   <span className="cinfo-row-value">{topics.length}</span>
                   <ChevronRightIcon className="cinfo-row-chevron" />
                 </button>
@@ -177,8 +179,8 @@ export function ConversationProfile({ conversation: c, members, title, sub, back
         </Sheet>
       )}
       {topics.length > 0 && (
-        <Sheet open={sheet === 'topics'} onClose={() => setSheet(null)} side="bottom" label={t('topics.listTitle')}>
-          <p className="sheet-title">{t('topics.listTitle')}</p>
+        <Sheet open={sheet === 'topics'} onClose={() => setSheet(null)} side="bottom" label={topicsLabel}>
+          <p className="sheet-title">{topicsLabel}</p>
           <div className="me-list">
             {topics.map((x) => (
               <button

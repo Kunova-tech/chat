@@ -11620,3 +11620,74 @@ label.workgroup-candidate:hover {
   border-radius: 9px;
   line-height: 18px;
 }
+
+/*
+ * 话题、工作组下面的子话题（ADR-0037）：缩进一格，左边一条细线对着上一级图标的中间；没选图标的不画 #。
+ * 上一级那一行右边有箭头收起、展开；鼠标移上去再出来 ⋯ 和「＋」。一行里从右到左：箭头、＋、⋯
+ */
+.convo-list ul.topic-branch.is-sub,
+.team-channels.convo-list ul.topic-branch.is-sub {
+  margin: 1px 0 3px 21px;
+  padding-left: 8px;
+  border-left: 1.5px solid var(--line-strong);
+}
+
+.convo-list ul.topic-branch.is-sub > li {
+  padding-left: 0;
+}
+
+.topic-branch > li.has-subs > .topic-item {
+  padding-right: 34px;
+}
+
+.topic-branch > li > :is(.topic-toggle, .topic-add, .convo-more) {
+  top: 16px;
+  height: 26px;
+}
+
+.topic-branch > li.has-subs > .topic-add,
+.topic-branch > li.has-subs:not(.can-add) > .convo-more,
+.topic-branch > li.can-add:not(.has-subs) > .convo-more {
+  right: 34px;
+}
+
+.topic-branch > li.has-subs.can-add > .convo-more {
+  right: 64px;
+}
+
+.topic-branch > li > .topic-add {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.topic-branch > li:hover:not(:has(.topic-branch:hover)) > .topic-add,
+.topic-branch > li:has(> .topic-item:focus-visible) > .topic-add,
+.topic-branch > li:has(> .convo-more:is(:focus-visible, [aria-expanded='true'])) > .topic-add,
+.topic-branch > li > .topic-add:focus-visible {
+  opacity: 1;
+}
+
+/* 子话题的顶部：「# Report › Marketing」两段各自是链接 */
+.topic-crumb-link {
+  min-width: 0;
+  overflow: hidden;
+  color: inherit;
+  text-overflow: ellipsis;
+}
+
+/* 放不下时先缩人数，频道名和上一级的名字留着 */
+.topic-crumb-link ~ .topic-crumb-count {
+  flex-shrink: 100;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topic-crumb-link:hover {
+  color: var(--mist);
+}
+
+/* 话题、工作组顶部的「子话题 2」 */
+.convo-topics-label {
+  white-space: nowrap;
+}

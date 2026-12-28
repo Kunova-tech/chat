@@ -277,13 +277,13 @@ class ConversationService implements ChannelPosting {
     }
 
     /**
-     * 这个频道的话题按这个顺序排（只影响自己，左栏频道下面的顺序）。不在频道里 404；不是频道（聊天、话题）400 not_a_channel；
+     * 这个频道的话题（或者话题、工作组的子话题）按这个顺序排（只影响自己，左栏里的顺序）。不在里面 404；聊天、子话题 400 not_a_channel；
      * 重复 400；每个都要是这个频道里我在的话题，不然 404。通知自己的所有设备（topics.order）。
      */
     @Transactional
     void setTopicOrder(UUID userId, UUID channelId, List<UUID> ids) {
         var channel = requireMember(channelId, userId);
-        if (!"channel".equals(channel.type()) || channel.isTopic()) {
+        if (!channel.isChannel() || channel.isSubtopic()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_channel", "Only a channel's topics can be ordered");
         }
         if (new java.util.HashSet<>(ids).size() != ids.size()) {
@@ -925,7 +925,7 @@ class ConversationService implements ChannelPosting {
                 .filter(ConversationRow::member).map(parent -> canManageChannel(parent, userId)).orElse(false);
         }
         if (row.isTopic()) {
-            // 话题：开它的人，或者能管所属频道的人
+            // 话题：开它的人，或者能管所属频道的人。子话题：开它的人，或者能管上一级的话题、工作组的人
             return userId.equals(row.createdBy()) || conversations.find(row.parentId(), userId)
                 .filter(ConversationRow::member).map(parent -> canManageChannel(parent, userId)).orElse(false);
         }
@@ -984,7 +984,12 @@ class ConversationService implements ChannelPosting {
         if (conversation.isTopic()) {
             // 话题和工作组不跟频道的公告模式（公告模式只管频道本身那一页：老板在频道里发公告，
             // 大家在话题、工作组里各自发，2026-12-16 用户定的）；关闭了的只有能管它的人能发
-            if (conversations.find(conversation.parentId(), userId).isEmpty()) {
+            var parent = conversations.find(conversation.parentId(), userId).orElse(null);
+            if (parent == null) {
+                return false;
+            }
+            // 上一级的话题、工作组关闭了，里面的子话题也只有能管上一级的人能发
+            if (parent.isTopic() && parent.closed() && !canManageChannel(parent, userId)) {
                 return false;
             }
             return !conversation.closed() || canManageChannel(conversation, userId);
@@ -1032,17 +1037,30 @@ class ConversationService implements ChannelPosting {
 
     /**
      * 在频道下面开话题。要是频道成员（不然 404 / 403）；频道设成只有管理的人能开时，别人 403。
-     * 话题下面不能再开（400 not_a_channel）。名字 1–64 个字，同一个频道里不能重名（409 topic_name_taken）；
-     * icon 是一个表情或空。频道的成员都进这个话题，各自收到 conversation.added。
+     * channelId 是话题或工作组时开的是子话题（ADR-0037）：话题里谁能开跟频道的设置，工作组里的人都能开；
+     * 上一级关闭了只有能管它的人能开（403）。子话题下面不能再开（400 not_a_channel）。
+     * 名字 1–64 个字，同一级里不能重名（409 topic_name_taken）；icon 是一个表情或空。
+     * 上一级的成员都进来，各自收到 conversation.added。
      */
     @Transactional
     Conversation createTopic(UUID channelId, UUID userId, String name, String icon) {
         var channel = requireMember(channelId, userId);
-        if (!channel.isChannel() || channel.isTopic()) {
+        if (!channel.isChannel() || channel.isSubtopic()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_channel", "Topics live in channels");
         }
-        if ("managers".equals(channel.topicPolicy()) && !canManageChannel(channel, userId)) {
+        // 开着的时候锁住上一级：同时有人被移出，名单不会是旧的
+        conversations.lock(channelId);
+        if (!conversations.isMember(channelId, userId)) {
+            throw notFound();
+        }
+        if (channel.isTopic() && channel.closed() && !canManageChannel(channel, userId)) {
             throw ApiException.forbidden();
+        }
+        if (!channel.isWorkgroup()) {
+            var top = channel.isTopic() ? requireMember(channel.parentId(), userId) : channel;
+            if ("managers".equals(top.topicPolicy()) && !canManageChannel(top, userId)) {
+                throw ApiException.forbidden();
+            }
         }
         var id = insertTopic(channel, name, icon, userId, false);
         var members = conversations.memberIds(channelId);
@@ -1106,6 +1124,7 @@ class ConversationService implements ChannelPosting {
     /** 拉人进工作组：只有频道主（403），只能拉这个频道里的人（400 not_channel_member）。 */
     private Conversation addToWorkgroup(ConversationRow row, UUID userId, Collection<UUID> wanted) {
         requireChannelManager(row, userId);
+        conversations.lock(row.id());
         requireChannelMembers(row.parentId(), wanted);
         var added = wanted.stream()
             .filter(member -> conversations.addMember(row.id(), row.teamId(), member))
@@ -1113,6 +1132,7 @@ class ConversationService implements ChannelPosting {
         if (!added.isEmpty()) {
             announceAdded(row.id(), added);
             announceMembers(row.id(), added);
+            topicsJoined(row.id(), row.teamId(), added);
         }
         return get(row.id(), userId);
     }
@@ -1123,8 +1143,10 @@ class ConversationService implements ChannelPosting {
         if (channelManagers(row.parentId()).contains(targetId)) {
             throw new ApiException(HttpStatus.CONFLICT, "is_owner", "The channel owner is in every workgroup");
         }
+        conversations.lock(row.id());
         if (conversations.removeMember(row.id(), targetId)) {
             announceRemoved(row.id(), targetId);
+            topicsLeft(row.id(), targetId);
         }
     }
 
@@ -1154,6 +1176,7 @@ class ConversationService implements ChannelPosting {
         if (workgroups.isEmpty()) {
             return;
         }
+        conversations.lockTopics(channelId);
         var managers = channelManagers(channelId);
         for (var workgroupId : workgroups) {
             var teamId = conversations.teamOf(workgroupId).orElse(null);
@@ -1161,6 +1184,7 @@ class ConversationService implements ChannelPosting {
             if (!added.isEmpty()) {
                 announceAdded(workgroupId, added);
                 announceMembers(workgroupId, added);
+                topicsJoined(workgroupId, teamId, added);
             }
         }
     }
@@ -1172,8 +1196,12 @@ class ConversationService implements ChannelPosting {
         }
     }
 
-    /** 有人进了频道：也进它的所有话题（工作组不自动进，由频道主拉）。 */
+    /**
+     * 有人进了频道：也进它的所有话题和话题里的子话题（工作组不自动进，由频道主拉）。
+     * channelId 是工作组时：进它的子话题。
+     */
     private void topicsJoined(UUID channelId, UUID teamId, Collection<UUID> userIds) {
+        conversations.lockTopics(channelId);
         for (var topicId : conversations.plainTopicIds(channelId)) {
             var added = userIds.stream().filter(user -> conversations.addMember(topicId, teamId, user)).toList();
             if (!added.isEmpty()) {
@@ -1183,8 +1211,9 @@ class ConversationService implements ChannelPosting {
         }
     }
 
-    /** 有人离开了频道：也离开它的所有话题和工作组。 */
+    /** 有人离开了频道（或工作组）：也离开下面所有的话题、工作组和子话题。 */
     private void topicsLeft(UUID channelId, UUID userId) {
+        conversations.lockTopics(channelId);
         for (var topicId : conversations.topicIds(channelId)) {
             if (conversations.removeMember(topicId, userId)) {
                 announceRemoved(topicId, userId);

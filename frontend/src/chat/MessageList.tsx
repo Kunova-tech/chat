@@ -25,6 +25,7 @@ import { IMAGE_MARK, bodyToSend, isInlineImage } from './inlineImages'
 import { centerInList, flashMessage } from './flash'
 import { Bubble, MessageItem, Quote } from './MessageItem'
 import { useMessageStore, type PendingMessage } from './messageStore'
+import { isSubtopic } from './listRules'
 import { displayName, type MemberMap } from './names'
 import { ChannelIcon } from './ChannelIcon'
 import { readReceiptsFor, type Receipt } from './readReceipts'
@@ -621,7 +622,7 @@ function Intro(props: { conversation: Conversation; title: string; meId: string;
       <h2 className="convo-intro-title">{c.parentId ? c.name : title}</h2>
       <p className="convo-intro-text">
         {c.parentId
-          ? t(c.workgroup ? 'workgroups.intro' : c.createdBy ? 'topics.intro' : 'topics.introNoOpener', {
+          ? t(isSubtopic(c) ? (c.parentWorkgroup ? 'subtopics.introWorkgroup' : 'subtopics.intro') : c.workgroup ? 'workgroups.intro' : c.createdBy ? 'topics.intro' : 'topics.introNoOpener', {
               channel: c.parentName ?? '',
               name: c.createdBy ? displayName(members, c.createdBy, t) : '',
               count: c.memberIds.length,

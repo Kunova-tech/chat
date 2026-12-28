@@ -52,16 +52,18 @@ import {
   canCreateChannel,
   canManageChannel,
   canManageTopic,
+  canOpenSubtopic,
   canOpenTopic,
   canOpenWorkgroup,
   CHAT_FILTERS,
   isManuallyOrdered,
   sortChannels,
   sortRecent,
+  allUnder,
   topicsOf,
   type ChatFilter,
 } from './listRules'
-import { useCollapsedTopics, useTopicActions } from './topicHooks'
+import { topicWords, useCollapsedTopics, useTopicActions } from './topicHooks'
 import { ChannelIcon } from './ChannelIcon'
 import { TopicDialog } from './topics'
 import { NewChatDialog } from './NewChatDialog'
@@ -214,9 +216,11 @@ function useTopicsState(team: Team, all: Conversation[]): TopicsState {
 /**
  * 频道下面的话题：可以拖着排顺序（只影响自己，只在这个频道里面挪），和频道一样鼠标拖、手指长按拖、键盘空格拿起。
  * 自己有一份拖动区域，和频道、置顶的拖动分开：话题拖不出自己的频道。
- * 下面不放「新话题」一行（占地方）：开话题用频道的 ⋯、顶部的「话题」按钮
+ * 下面不放「新话题」一行（占地方）：开话题用频道的 ⋯、顶部的「话题」按钮。
+ * 话题、工作组下面的子话题（ADR-0037）也用它：channel 是上一级，root 是最上面的频道，缩进一格、左边一条细线。
+ * 手指长按没动就松开：打开那一行的菜单（和频道、聊天一样）
  */
-function TopicBranch({ channel, topics }: { channel: Conversation; topics: Conversation[] }) {
+function TopicBranch({ channel, topics, root }: { channel: Conversation; topics: Conversation[]; root?: Conversation }) {
   const { t } = useTranslation()
   const client = useQueryClient()
   const [failed, setFailed] = useState(false)
@@ -228,6 +232,8 @@ function TopicBranch({ channel, topics }: { channel: Conversation; topics: Conve
       keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter'] },
     }),
   )
+  const maxMove = useRef({ x: 0, y: 0 })
+  const [menuRequest, setMenuRequest] = useState<DndState['menuRequest']>(null)
   const ids = topics.map((x) => x.id)
   const nameOf = (id: UniqueIdentifier) => topics.find((x) => x.id === id)?.name ?? ''
   const announcements: Announcements = {
@@ -239,6 +245,8 @@ function TopicBranch({ channel, topics }: { channel: Conversation; topics: Conve
   }
   const onDragEnd = ({ active, over, activatorEvent }: DragEndEvent) => {
     swallowNextClick(activatorEvent)
+    const point = longPressPoint(activatorEvent, maxMove.current)
+    if (point) return setMenuRequest({ id: String(active.id), ...point })
     if (!over || over.id === active.id) return
     const from = ids.indexOf(String(active.id))
     const to = ids.indexOf(String(over.id))
@@ -257,16 +265,32 @@ function TopicBranch({ channel, topics }: { channel: Conversation; topics: Conve
     })
   }
   return (
-    <ul className="topic-branch" aria-label={t('topics.listLabel', { channel: channel.name ?? '' })}>
+    <ul
+      className={`topic-branch${root ? ' is-sub' : ''}`}
+      aria-label={t(root ? 'subtopics.listLabel' : 'topics.listLabel', { channel: channel.name ?? '' })}
+    >
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
         accessibility={{ announcements, screenReaderInstructions: { draggable: t('chat.pinDrag.instructions') } }}
+        onDragStart={({ activatorEvent }) => {
+          maxMove.current = { x: 0, y: 0 }
+          if (typeof TouchEvent !== 'undefined' && activatorEvent instanceof TouchEvent) haptic('press')
+        }}
+        onDragMove={({ delta }) => {
+          maxMove.current = { x: Math.max(maxMove.current.x, Math.abs(delta.x)), y: Math.max(maxMove.current.y, Math.abs(delta.y)) }
+        }}
         onDragEnd={onDragEnd}
       >
         <SortableContext items={ids} strategy={verticalListSortingStrategy}>
           {topics.map((topic) => (
-            <TopicRow key={topic.id} topic={topic} channel={channel} />
+            <TopicRow
+              key={topic.id}
+              topic={topic}
+              channel={channel}
+              root={root}
+              menuRequest={menuRequest?.id === topic.id ? menuRequest : null}
+            />
           ))}
         </SortableContext>
       </DndContext>
@@ -279,7 +303,15 @@ function TopicBranch({ channel, topics }: { channel: Conversation; topics: Conve
   )
 }
 
-function TopicRow({ topic, channel }: { topic: Conversation; channel: Conversation }) {
+function TopicRow({ topic, channel, root, menuRequest: request }: {
+  topic: Conversation
+  /** 上一级：话题、工作组的是频道，子话题的是话题或工作组 */
+  channel: Conversation
+  /** 子话题最上面的频道；别的没有 */
+  root?: Conversation
+  /** 手指长按没动就松开：请这一行把菜单打开（每次是新对象） */
+  menuRequest: DndState['menuRequest']
+}) {
   const { t } = useTranslation()
   const me = useMe().data
   const state = useContext(TopicsContext)
@@ -287,7 +319,24 @@ function TopicRow({ topic, channel }: { topic: Conversation; channel: Conversati
   const more = useRef<HTMLButtonElement>(null)
   const backState = useTopicBackState()
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
-  const manage = canManageTopic(topic, channel, state?.team, me ?? undefined)
+  const [seen, setSeen] = useState(request)
+  if (request !== seen) {
+    setSeen(request)
+    if (request) setMenu({ x: request.x, y: request.y })
+  }
+  const manage = canManageTopic(topic, channel, state?.team, me ?? undefined, root)
+  const subs = state && !root ? topicsOf(state.all, topic.id) : []
+  const canOpen = canOpenSubtopic(topic, channel, state?.team, me ?? undefined)
+  const [newTopic, setNewTopic] = useState<boolean | null>(null)
+  const collapsed = subs.length > 0 && !!state?.isCollapsed(topic.id)
+  // 收起时子话题的未读、@ 加到这一行上，不会漏看
+  const shown = collapsed
+    ? {
+        ...topic,
+        unreadCount: topic.unreadCount + subs.reduce((n, x) => n + x.unreadCount, 0),
+        mentionCount: topic.mentionCount + subs.reduce((n, x) => n + x.mentionCount, 0),
+      }
+    : topic
   const client = useQueryClient()
   const topicActions = useTopicActions(topic, channel, manage)
   const dialogs = topicActions.dialogs
@@ -302,9 +351,10 @@ function TopicRow({ topic, channel }: { topic: Conversation; channel: Conversati
           .then((updated) => upsertConversation(client, updated))
           .catch(() => undefined),
     },
+    ...(canOpen ? [{ key: 'new-subtopic', label: t('subtopics.new'), icon: <PlusIcon />, onSelect: () => setNewTopic(true) }] : []),
     ...topicActions.items,
   ]
-  const unread = topic.unreadCount > 0
+  const unread = shown.unreadCount > 0
   const muted = topic.notifyLevel === 'none'
   const showMore = !mobile && items.length > 0
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -318,7 +368,10 @@ function TopicRow({ topic, channel }: { topic: Conversation; channel: Conversati
     <li
       ref={setNodeRef}
       style={{ transform: `${CSS.Transform.toString(shift) ?? ''}${isDragging ? ' scale(1.02)' : ''}` || undefined, transition }}
-      className={`${showMore ? 'has-more' : ''}${isDragging ? ' is-dragging' : ''}` || undefined}
+      className={
+        `${showMore ? 'has-more' : ''}${isDragging ? ' is-dragging' : ''}${subs.length > 0 ? ' has-subs' : ''}${canOpen && !mobile ? ' can-add' : ''}` ||
+        undefined
+      }
     >
       <NavLink
         ref={setActivatorNodeRef}
@@ -328,19 +381,24 @@ function TopicRow({ topic, channel }: { topic: Conversation; channel: Conversati
         {...attributes}
         role={undefined}
         {...listeners}
-        className={`topic-item${unread ? ' is-unread' : ''}${topic.mentionCount > 0 ? ' needs-you' : ''}${topic.closed ? ' is-closed' : ''}`}
+        className={`topic-item${unread ? ' is-unread' : ''}${shown.mentionCount > 0 ? ' needs-you' : ''}${topic.closed ? ' is-closed' : ''}`}
         onContextMenu={(e) => {
           if (items.length === 0) return
           e.preventDefault()
+          // 手指长按已经拿起来了：等松手再决定是排顺序还是开菜单
+          if (isDragging) return
           setMenu({ x: e.clientX, y: e.clientY })
         }}
       >
-        <span className="topic-icon" aria-hidden="true">
-          <ChannelIcon conversation={topic} />
-        </span>
+        {/* 子话题没选图标就不画 #，省出位置给名字 */}
+        {(!root || topic.topicIcon || topic.iconUrl) && (
+          <span className="topic-icon" aria-hidden="true">
+            <ChannelIcon conversation={topic} />
+          </span>
+        )}
         <span className="topic-name name-clip" title={topic.name ?? ''}>
           {topic.name}
-          <span className="visually-hidden">{t(topic.workgroup ? 'workgroups.inChannel' : 'topics.inChannel', { channel: channel.name ?? '' })}</span>
+          <span className="visually-hidden">{t(`${topicWords(topic)}.inChannel`, { channel: channel.name ?? '' })}</span>
         </span>
         {topic.closed && (
           <span className="topic-closed" title={t('topics.closed')}>
@@ -354,15 +412,39 @@ function TopicRow({ topic, channel }: { topic: Conversation; channel: Conversati
             <span className="visually-hidden">{t('chat.muted')}</span>
           </span>
         )}
-        <ChannelBadge conversation={topic} />
+        <ChannelBadge conversation={shown} />
       </NavLink>
+      {subs.length > 0 && (
+        <button
+          type="button"
+          className={`topic-toggle${collapsed ? '' : ' is-open'}`}
+          aria-expanded={!collapsed}
+          aria-label={t(collapsed ? 'subtopics.expand' : 'subtopics.collapse', { channel: topic.name ?? '' })}
+          title={t(collapsed ? 'subtopics.expand' : 'subtopics.collapse', { channel: topic.name ?? '' })}
+          onClick={() => state?.toggle(topic.id)}
+        >
+          <ChevronDownIcon width={14} height={14} />
+        </button>
+      )}
+      {canOpen && !mobile && (
+        <button
+          type="button"
+          className="topic-add"
+          title={t('subtopics.new')}
+          aria-label={t('subtopics.addIn', { channel: topic.name ?? '' })}
+          aria-haspopup="dialog"
+          onClick={() => setNewTopic(true)}
+        >
+          <PlusIcon width={15} height={15} />
+        </button>
+      )}
       {showMore && (
         <button
           ref={more}
           type="button"
           className="convo-more"
           title={t('topics.actions')}
-          aria-label={t(topic.workgroup ? 'workgroups.actionsFor' : 'topics.actionsFor', { name: topic.name ?? '' })}
+          aria-label={t(`${topicWords(topic)}.actionsFor`, { name: topic.name ?? '' })}
           aria-haspopup="menu"
           aria-expanded={menu !== null}
           onPointerDown={(e) => menu && e.stopPropagation()}
@@ -388,6 +470,8 @@ function TopicRow({ topic, channel }: { topic: Conversation; channel: Conversati
           }}
         />
       )}
+      {subs.length > 0 && !collapsed && <TopicBranch channel={topic} topics={subs} root={channel} />}
+      {canOpen && newTopic !== null && <TopicDialog channel={topic} open={newTopic} onClose={() => setNewTopic(false)} />}
       {dialogs}
     </li>
   )
@@ -1212,11 +1296,12 @@ const RowBody = memo(function RowBody({
   const canOpen = !!topicState && canOpenTopic(c, topicState.team, me)
   const canOpenGroup = !!topicState && canOpenWorkgroup(c, topicState.team, me)
   const collapsed = topics.length > 0 && !!topicState?.isCollapsed(c.id)
+  const under = collapsed ? allUnder(topicState?.all ?? [], c.id) : []
   const shown = collapsed
     ? {
         ...c,
-        unreadCount: c.unreadCount + topics.reduce((n, x) => n + x.unreadCount, 0),
-        mentionCount: c.mentionCount + topics.reduce((n, x) => n + x.mentionCount, 0),
+        unreadCount: c.unreadCount + under.reduce((n, x) => n + x.unreadCount, 0),
+        mentionCount: c.mentionCount + under.reduce((n, x) => n + x.mentionCount, 0),
       }
     : c
 

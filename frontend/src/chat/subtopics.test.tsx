@@ -1,0 +1,139 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Conversation, Team } from '../api/types'
+import i18n from '../i18n'
+import { stubViewport } from '../test/media'
+import { renderAt } from '../test/render'
+import { canManageTopic, canOpenSubtopic } from './listRules'
+import { conversationTitle } from './names'
+
+// 话题、工作组里的子话题（ADR-0037）：列表缩进、收起时未读加到上一级、新建、顶部、谁能开谁能管
+
+const conv = (id: string, name: string, patch: Partial<Conversation> = {}): Conversation => ({
+  id, teamId: 't1', type: 'channel', name, topic: null, isPrivate: true, isDefault: false, lastSeq: 1, lastReadSeq: 1,
+  unreadCount: 0, lastMessageAt: null, memberIds: ['u1', 'u2'], mentionCount: 0, pinned: false, pinPosition: null,
+  recentPosition: null, notifyLevel: 'all', postPolicy: 'everyone', createdBy: 'boss', ...patch,
+})
+const under = { parentId: 'c1', parentName: 'Report', channelId: 'c1', channelName: 'Report' }
+const inGroup = { parentId: 'w1', parentName: 'Marketing', channelId: 'c1', channelName: 'Report', parentWorkgroup: true }
+const report = conv('c1', 'Report')
+const marketing = conv('w1', 'Marketing', { ...under, workgroup: true })
+const weekly = conv('s1', '周报', { ...inGroup, unreadCount: 3, lastSeq: 4 })
+const ads = conv('s2', '素材', { ...inGroup, unreadCount: 2, lastSeq: 3 })
+const event = conv('p1', '活动', under)
+
+function open(path: string, patch: (server: Conversation[]) => void = () => undefined) {
+  const server = [report, marketing, weekly, ads, event].map((c) => ({ ...c }))
+  patch(server)
+  return renderAt(path, (url, init) => {
+    const method = init?.method ?? 'GET'
+    if (url === '/api/me') {
+      return {
+        status: 200,
+        body: {
+          id: 'u1', email: 'ana@kunzz.example', displayName: 'Ana', companyName: 'K', role: 'employee', locale: 'zh-CN',
+          theme: 'system', policyAccepted: true, avatarUrl: null,
+        },
+      }
+    }
+    if (url === '/api/auth/csrf') return { status: 204 }
+    if (url === '/api/privacy/policy') return { status: 200, body: { version: '2026-12-05.2' } }
+    if (url === '/api/teams') return { status: 200, body: [{ id: 't1', name: 'IT', role: 'member', memberCount: 2 }] }
+    if (url === '/api/conversations/w1/topics' && method === 'POST') {
+      return { status: 201, body: conv('s3', (JSON.parse(init!.body as string) as { name: string }).name, inGroup) }
+    }
+    if (url.startsWith('/api/teams/t1/conversations')) return { status: 200, body: server }
+    if (url.startsWith('/api/teams/t1/members') || url === '/api/chats') return { status: 200, body: [] }
+    if (url === '/api/presence/status') return { status: 200, body: {} }
+    if (url.includes('/messages') && method === 'GET') return { status: 200, body: { messages: [], hasMore: false, syncSeq: 1 } }
+    const one = server.find((c) => url === `/api/conversations/${c.id}`)
+    return one ? { status: 200, body: one } : { status: 404, body: { code: 'unknown' } }
+  })
+}
+
+const row = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>('.topic-item')].find((a) => a.querySelector('.topic-name')?.firstChild?.textContent === name)
+
+describe('子话题', () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('zh')
+    localStorage.clear()
+    stubViewport(false)
+    HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '')
+    }
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('挂在工作组下面；收起后未读加到工作组上，收起频道时也算进去', async () => {
+    open('/t/t1/c/c1')
+    const branch = await screen.findByRole('list', { name: '「Marketing」的子话题' })
+    expect(within(branch).getAllByRole('link')).toHaveLength(2)
+    // 频道下面那一级只有工作组和话题
+    expect(row('Marketing')?.closest('ul')).not.toBe(branch)
+    expect(row('Marketing')?.querySelector('.convo-badge')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: '收起「Marketing」的子话题' }))
+    expect(screen.queryByRole('list', { name: '「Marketing」的子话题' })).not.toBeInTheDocument()
+    expect(row('Marketing')?.querySelector('.convo-badge')?.textContent).toMatch(/^5/)
+
+    fireEvent.click(screen.getByRole('button', { name: '收起 # Report 的话题' }))
+    const channelRow = document.querySelector('.team-channels .is-heading .convo-item')
+    expect(channelRow?.querySelector('.convo-badge')?.textContent).toMatch(/^5/)
+  })
+
+  it('工作组里的普通成员点「＋」新建子话题，只填名字', async () => {
+    const { fetchMock } = open('/t/t1/c/c1')
+    fireEvent.click(await screen.findByRole('button', { name: '在「Marketing」里新建子话题' }))
+    const dialog = await screen.findByRole('dialog', { name: '在「Marketing」里新建子话题' })
+    expect(dialog).toHaveTextContent('频道里的其他人看不到')
+    fireEvent.change(within(dialog).getByLabelText('子话题名'), { target: { value: '预算' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '新建子话题' }))
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find(([url]) => String(url) === '/api/conversations/w1/topics')
+      expect(JSON.parse((call![1] as RequestInit).body as string)).toEqual({ name: '预算' })
+    })
+  })
+
+  it('打开子话题：顶部写着频道和工作组，各自点得回去；上一级关闭了不能发言', async () => {
+    open('/t/t1/c/s1', (server) => {
+      server[1].closed = true
+      // 自己开的子话题，上一级关了也一样不能发
+      server[2].createdBy = 'u1'
+    })
+    const head = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('.convo-head .topic-crumb')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    expect(within(head).getByRole('link', { name: '# Report' })).toHaveAttribute('href', '/t/t1/c/c1')
+    expect(within(head).getByRole('link', { name: 'Marketing' })).toHaveAttribute('href', '/t/t1/c/w1')
+    expect(await screen.findByText('「Marketing」已关闭，里面的子话题也不能发言。')).toBeInTheDocument()
+  })
+
+  it('谁能开、谁能管，和服务器一样；名字三段都写', () => {
+    const team = { id: 't1', name: 'IT', role: 'member' } as Team
+    const amy = { id: 'amy', role: 'employee' }
+    const boss = { id: 'boss', role: 'employee' }
+    // 工作组里的人都能开；话题跟频道的设置；关闭了只有能管的人能开；子话题里不能再开
+    const managersOnly = { ...report, topicPolicy: 'managers' as const }
+    expect(canOpenSubtopic(marketing, managersOnly, team, amy)).toBe(true)
+    expect(canOpenSubtopic(event, report, team, amy)).toBe(true)
+    expect(canOpenSubtopic(event, managersOnly, team, amy)).toBe(false)
+    expect(canOpenSubtopic({ ...marketing, closed: true }, report, team, amy)).toBe(false)
+    expect(canOpenSubtopic({ ...marketing, closed: true }, report, team, boss)).toBe(true)
+    expect(canOpenSubtopic(weekly, marketing, team, boss)).toBe(false)
+    // 开它的人、频道主能管；工作组的开启人转让频道以后不能
+    const amys = { ...weekly, createdBy: 'amy' }
+    expect(canManageTopic(amys, marketing, team, amy, report)).toBe(true)
+    expect(canManageTopic(amys, marketing, team, boss, report)).toBe(true)
+    expect(canManageTopic(weekly, marketing, team, amy, report)).toBe(false)
+    expect(canManageTopic(amys, marketing, team, boss, { ...report, createdBy: 'cara' })).toBe(false)
+    // 开上一级话题的人也能管里面的子话题
+    const venue = conv('s9', '场地', { ...under, parentId: 'p1', parentName: '活动' })
+    expect(canManageTopic(venue, { ...event, createdBy: 'amy' }, team, amy, report)).toBe(true)
+
+    expect(conversationTitle(weekly, new Map(), 'u1', i18n.t)).toBe('Report › Marketing › 周报')
+    expect(conversationTitle(marketing, new Map(), 'u1', i18n.t)).toBe('Report › Marketing')
+  })
+})

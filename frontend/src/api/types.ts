@@ -147,6 +147,14 @@ export interface Conversation {
   topicPolicy?: TopicPolicy
   /** 频道里的工作组（ADR-0035，也有 parentId）：成员由频道主单独选，只有选进来的人看得到。老服务器没有这个字段 */
   workgroup?: boolean
+  /**
+   * 话题、工作组、子话题最上面的频道和它的名字（ADR-0037）。子话题的 parentId 是上一级的话题或工作组，和 channelId 不一样。
+   * 频道和聊天是 null，老服务器没有
+   */
+  channelId?: string | null
+  channelName?: string | null
+  /** 是工作组里的子话题：只有这个工作组的人看得到 */
+  parentWorkgroup?: boolean
 }
 
 export type ManagePolicy = 'everyone' | 'admins'
