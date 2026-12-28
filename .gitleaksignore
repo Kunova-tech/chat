@@ -7,3 +7,5 @@ a68eb329815f126a7717fab3d776e084086823b8:backend/src/test/java/app/chat/notifica
 # PEM 和 FCM 那个一样，是测试运行时用 KeyPairGenerator 临时生成的私钥，代码里只有 BEGIN/END 两行
 a490e34f36841d5a6cfb2d5cd45b6ceb76082b83:backend/src/test/java/app/chat/notification/internal/ApnsGatewayTests.java:generic-api-key:42
 a490e34f36841d5a6cfb2d5cd45b6ceb76082b83:backend/src/test/java/app/chat/notification/internal/ApnsGatewayTests.java:private-key:95
+# FakeOffice 的 SECRET：测试里假的文档服务器用的密钥，编的，哪里都没在用
+f030fe603d9314bf43f9e422b077dbcd2a7ba75c:backend/src/test/java/app/chat/support/FakeOffice.java:generic-api-key:13
