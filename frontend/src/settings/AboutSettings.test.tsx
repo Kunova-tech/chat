@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -24,14 +25,22 @@ describe('about page', () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(WINDOWS)
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => new Response(LATEST, { status: 200, headers: { 'content-type': 'text/yaml' } })),
+      vi.fn(async (url: string) =>
+        String(url).endsWith('/api/releases')
+          ? new Response(JSON.stringify([{ id: 'r1', version: '1.2.0', publishedAt: '2026-12-28T00:00:00Z', items: [] }]))
+          : new Response(LATEST, { status: 200, headers: { 'content-type': 'text/yaml' } }),
+      ),
     )
     render(
-      <MemoryRouter>
-        <AboutSettings />
-      </MemoryRouter>,
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <AboutSettings />
+        </MemoryRouter>
+      </QueryClientProvider>,
     )
     expect(screen.getByText(appVersion.commit)).toBeInTheDocument()
+    // 版本号是最近发布的那一版，点了看更新内容
+    expect(await screen.findByRole('link', { name: '1.2.0 · 看更新内容' })).toHaveAttribute('href', '/activity/updates')
     expect(screen.getByRole('button', { name: '检查更新' })).toBeInTheDocument()
     // 下载 Windows 版在「关于」里，不在通知设置里
     expect(await screen.findByText('Windows 桌面版')).toBeInTheDocument()

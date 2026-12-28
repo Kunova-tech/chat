@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useMe } from '../api/account'
@@ -19,6 +19,7 @@ import { ChatPeople, isAudioFile, isVideoAttachment } from './imageGallery'
 import { filePicture } from './imageMenu'
 import { messageWithAttachment, type MediaSource } from './mediaSource'
 import { MenuImage } from './MenuImage'
+import { FileOpener, openedAs } from './openFile'
 import { PdfViewer } from './PdfViewer'
 import { NO_FILTER, useSharedFiles, useSharedLinks, type SharedFile, type SharedFilter } from './detailsPanelState'
 import { time } from './messageFormat'
@@ -421,6 +422,7 @@ function FileRows({ conversation: c, members, filter }: ListProps) {
   const meId = useMe().data?.id
   const files = useSharedFiles(c.id, true, 'files', filter)
   const jump = useJump(c)
+  const opener = useContext(FileOpener)
   const remove = useDeleteShared(c)
   const [viewing, setViewing] = useState<SharedFile | null>(null)
   const list = files.data?.pages.flatMap((p) => p.files) ?? []
@@ -428,6 +430,9 @@ function FileRows({ conversation: c, members, filter }: ListProps) {
   if (list.length === 0) {
     return <ListEmpty icon={filter.q ? <SearchIcon /> : <FileIcon />}>{t(filter.q ? 'files.noMatch' : 'details.noFiles')}</ListEmpty>
   }
+  // 会话页里和气泡里的文件一样，在旁边打开；手机上的资料页没有，只有 PDF 能看
+  const openHere = (f: SharedFile) =>
+    opener ? opener.open(asAttachment(f), { messageId: f.messageId, seq: f.seq, senderId: f.senderId, sentAt: f.createdAt }) : setViewing(f)
   const row = (f: SharedFile) => (
     <>
       <FileBadgeIcon file={f} />
@@ -449,8 +454,8 @@ function FileRows({ conversation: c, members, filter }: ListProps) {
               <li key={f.id} className="shared-file">
                 {isAudioFile(asAttachment(f)) ? (
                   <AudioRow file={f} sender={senderName(members, f.senderId, meId, t)} lang={i18n.language} />
-                ) : opensHere(f) ? (
-                  <button type="button" className="shared-file-open" aria-label={t('files.open', { name: f.fileName })} onClick={() => setViewing(f)}>
+                ) : (opener ? openedAs(asAttachment(f)) !== null : opensHere(f)) ? (
+                  <button type="button" className="shared-file-open" aria-label={t('files.open', { name: f.fileName })} onClick={() => openHere(f)}>
                     {row(f)}
                   </button>
                 ) : (

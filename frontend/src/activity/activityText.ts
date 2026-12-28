@@ -13,6 +13,7 @@ export function activityPath(item: ActivityItem, mobile: boolean): string | null
   if (item.event) return `/calendar?event=${item.event.id}`
   if (item.kind === 'file_comment' && item.file) return `/files?open=${item.file.id}&panel=comments`
   if (item.file) return item.file.folder ? `/files/drive/${item.file.id}` : '/files/shared'
+  if (item.release) return `/activity/updates?v=${item.release.id}`
   if (item.team) return mobile ? `/teams?open=${item.team.id}` : `/t/${item.team.id}`
   return null
 }
@@ -20,6 +21,7 @@ export function activityPath(item: ActivityItem, mobile: boolean): string | null
 /** 第一行：谁（被加进团队的那条是团队名）。像 Teams 一样名字单独一行，名字再长也只截名字 */
 export function activityWho(item: ActivityItem, t: TFunction): string {
   if (item.kind === 'team_added') return item.team?.name ?? t('activity.unknownPerson')
+  if (item.kind === 'release') return t('app.name')
   return item.actor?.displayName ?? t('activity.unknownPerson')
 }
 
@@ -40,11 +42,18 @@ export function activityAction(item: ActivityItem, where: string | null, t: TFun
       return t(item.file?.folder ? 'activity.folderShared' : 'activity.fileShared')
     case 'file_comment':
       return t('activity.fileComment')
+    case 'release':
+      return t('activity.release', { version: item.release?.version ?? '' })
   }
 }
 
-/** 第三行：消息开头（撤回了、只有附件的有固定的话）；邀请是开始时间 */
-export function activityDetail(item: ActivityItem, when: (iso: string, allDay: boolean) => string, t: TFunction): string {
+/** 第三行：消息开头（撤回了、只有附件的有固定的话）；邀请是开始时间；更新内容是第一条的标题（按界面语言）和还有几项 */
+export function activityDetail(
+  item: ActivityItem,
+  when: (iso: string, allDay: boolean) => string,
+  t: TFunction,
+  lang = 'zh',
+): string {
   if (item.message) {
     if (item.message.deleted) return t('activity.recalled')
     if (item.message.sticker) return stickerLabel({ emoji: item.message.preview || null }, t)
@@ -57,5 +66,10 @@ export function activityDetail(item: ActivityItem, when: (iso: string, allDay: b
   }
   if (item.event) return when(item.event.startsAt, item.event.allDay)
   if (item.file) return item.file.name
+  if (item.release) {
+    const { title, titleEn, count } = item.release
+    const first = (lang.startsWith('en') && titleEn) || title
+    return count > 1 ? t('activity.releaseMore', { title: first, count: count - 1 }) : first
+  }
   return ''
 }

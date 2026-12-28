@@ -20,6 +20,7 @@ import {
   cancelQueued, deleteQueued, isShownQueued, orderForBody, retryQueued, useAttachmentDrafts, type AttachmentDraft, type QueuedSend,
 } from './attachmentDrafts'
 import { AttachmentList, type UploadState } from './Attachments'
+import { FileQuoteCard } from './FileQuoteCard'
 import { ChatPeople, ImageGallery, isMediaAttachment } from './imageGallery'
 import { IMAGE_MARK, bodyToSend, isInlineImage } from './inlineImages'
 import { centerInList, flashMessage } from './flash'
@@ -56,9 +57,11 @@ interface Props {
   canPost?: boolean
   /** 一直标着的那条（从「动态」点开的消息） */
   highlightId?: string
+  /** 打开的文件把聊天整个盖住了：这时候来的消息不算看到了，不报已读，通知照样来 */
+  covered?: boolean
 }
 
-export function MessageList({ conversation: c, title, members, canPost = true, highlightId }: Props) {
+export function MessageList({ conversation: c, title, members, canPost = true, highlightId, covered = false }: Props) {
   const { t } = useTranslation()
   const client = useQueryClient()
   const me = useMe().data!
@@ -101,7 +104,8 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
   const seenTail = useRef('')
   const positioned = useRef(false)
   const loadingOlder = useRef(false)
-  const [active, setActive] = useState(isActive)
+  const [inFront, setActive] = useState(isActive)
+  const active = inFront && !covered
 
   /** 滚到最底下，并记住滚到了哪里 */
   const stick = (el: HTMLElement) => {
@@ -296,7 +300,7 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
   }, [c.id, active])
 
   // 告诉服务器我正看着这个会话：别的设备上就不弹它的通知
-  useEffect(() => showConversation(c.id), [c.id])
+  useEffect(() => (covered ? undefined : showConversation(c.id)), [c.id, covered])
 
   // 在看这个会话、动态里有未读：别人给我点的表情（回应）也算读了。表情不会让会话多出新消息，上面的已读管不到它。
   // 未读数变了（又来了一条）再发一次；看别的会话的未读不会被动到，服务器只清这个会话的
@@ -591,11 +595,13 @@ export function PendingRow({ conversationId, clientMsgId, members }: { conversat
       </button>
     </p>
   )
-  const bare = body === '' && ((!replyToId && attachments.length > 0) || !!sticker)
+  const fileQuote = p ? p.fileQuote : q!.fileQuote
+  const bare = body === '' && ((!replyToId && !fileQuote && attachments.length > 0) || !!sticker)
   return (
     <Bubble mine grouped={false} author={me.displayName} authorId={me.id} createdAt={p?.createdAt ?? q!.createdAt} lang={i18n.language}
       below={status} dim bare={bare} sticker={!!sticker} stamp={phone ? stampPlace(bare, !!sticker, attachments) : undefined}>
       {replyToId && <Quote conversationId={conversationId} replyToId={replyToId} preview={preview} members={members} />}
+      {fileQuote && <FileQuoteCard quote={fileQuote} />}
       {sticker && <StickerMessage sticker={sticker} interactive={false} />}
       {!body.includes(IMAGE_MARK) && body}
       <AttachmentList attachments={attachments} body={body} renderText={(text) => text} uploads={upload?.uploads} />

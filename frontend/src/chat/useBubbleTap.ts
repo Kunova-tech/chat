@@ -9,7 +9,7 @@ const LATE_CLICK_MS = 500
 /** 气泡里自己有用处的东西，点它们做它们自己的事 */
 export const TAP_OWNERS = 'button, a, input, audio, video'
 /** 点了会打开的：图片、视频、圆形视频消息、贴纸、文件（音频卡片的播放键不算）。它们也能双击，所以要等一下才打开 */
-const OPENERS = '.attachment-image, .attachment-video-open, .round-video-button, .msg-sticker, a.attachment-file'
+const OPENERS = '.attachment-image, .attachment-video-open, .round-video-button, .msg-sticker, a.attachment-file, .attachment-file-open'
 
 /** 这一下归它自己管（链接、播放键……），不看是不是双击 */
 const ownTap = (target: Element) => !!target.closest(TAP_OWNERS) && !target.closest(OPENERS)

@@ -6,17 +6,18 @@ import { useDepartments, useEmployees } from '../api/admin'
 import { useAdminTeams } from '../api/teams'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { Button } from '../ui/Button'
-import { BuildingIcon, FolderIcon, GlobeIcon, PlusIcon, UserIcon, UsersIcon } from '../ui/icons'
+import { BuildingIcon, FolderIcon, GiftIcon, GlobeIcon, PlusIcon, UserIcon, UsersIcon } from '../ui/icons'
 import { CompaniesTab } from '../platform/PlatformPage'
 import { DepartmentsTab } from './DepartmentsTab'
 import { EmployeesTab } from './EmployeesTab'
 import { StorageTab } from './StorageTab'
 import { TeamsTab } from './TeamsTab'
+import { UpdatesTab } from './UpdatesTab'
 import '../styles/admin.css'
 
 /** 自己公司的分页（公司管理员） */
 const COMPANY_TABS = ['employees', 'departments', 'teams', 'storage'] as const
-type Tab = (typeof COMPANY_TABS)[number] | 'companies'
+type Tab = (typeof COMPANY_TABS)[number] | 'companies' | 'updates'
 
 const TAB_ICONS: Record<Tab, ReactNode> = {
   employees: <UserIcon />,
@@ -24,6 +25,7 @@ const TAB_ICONS: Record<Tab, ReactNode> = {
   teams: <UsersIcon />,
   storage: <FolderIcon />,
   companies: <GlobeIcon />,
+  updates: <GiftIcon />,
 }
 
 /**
@@ -33,7 +35,8 @@ const TAB_ICONS: Record<Tab, ReactNode> = {
  * 员工页是名单加详情（EmployeesTab 的 split）。手机上还是一行分页加数字卡片、员工表。
  * 新人不能自己申请，都在员工页由管理员添加（以前的「申请」页去掉了）。
  * 超级管理员多一个「所有公司」（?tab=companies，原来单独的「公司」页），电脑上在左栏一条分隔线下面：上面的分页只管自己公司，
- * 它管的是所有公司，分开放免得搞混。只是超级管理员、不是公司管理员的人只有这一项（自己公司的数据也不去查，查了是 404）
+ * 它管的是所有公司，分开放免得搞混。「更新内容」（?tab=updates）也在那下面。
+ * 只是超级管理员、不是公司管理员的人只有这两项（自己公司的数据也不去查，查了是 404）
  */
 export function AdminPage() {
   const { t } = useTranslation()
@@ -43,7 +46,7 @@ export function AdminPage() {
   const companyAdmin = me?.role === 'superadmin'
   const platformAdmin = me?.platformAdmin === true
   const ownTabs: readonly Tab[] = companyAdmin ? COMPANY_TABS : []
-  const tabs: Tab[] = [...ownTabs, ...(platformAdmin ? (['companies'] as const) : [])]
+  const tabs: Tab[] = [...ownTabs, ...(platformAdmin ? (['companies', 'updates'] as const) : [])]
   const tab: Tab = tabs.find((x) => x === asked) ?? tabs[0] ?? 'employees'
   const employees = useEmployees(companyAdmin).data
   const counts: Record<Tab, number | undefined> = {
@@ -52,6 +55,7 @@ export function AdminPage() {
     teams: useAdminTeams(companyAdmin).data?.length,
     storage: undefined,
     companies: undefined,
+    updates: undefined,
   }
   const [adding, setAdding] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -73,12 +77,14 @@ export function AdminPage() {
   }, [tab, mobile, counts.employees, counts.departments, counts.teams])
   const addLabel =
     tab === 'teams' ? t('admin.teams.create') : tab === 'departments' ? t('admin.departments.create') : t('admin.employees.add')
-  const hasAdd = tab !== 'storage' && tab !== 'companies'
+  const hasAdd = tab !== 'storage' && tab !== 'companies' && tab !== 'updates'
   const add = () => (tab === 'employees' ? setAdding(true) : setCreating(true))
 
   const content =
     tab === 'companies' ? (
       <CompaniesTab split={!mobile} />
+    ) : tab === 'updates' ? (
+      <UpdatesTab />
     ) : tab === 'storage' ? (
       <StorageTab split={!mobile} />
     ) : tab === 'teams' ? (

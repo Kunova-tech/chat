@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useContext, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { fileUrl, formatSize, thumbnailUrl } from '../api/files'
-import type { Attachment } from '../api/types'
+import type { Attachment, Message } from '../api/types'
 import { DownloadIcon, FileIcon } from '../ui/icons'
 import { startAttachmentDrag } from './dragAttachment'
 import { ImageGallery, isAudioFile, isMediaAttachment } from './imageGallery'
@@ -13,6 +13,7 @@ import { VideoPlayer } from './VideoPlayer'
 import { VoicePlayer } from './VoicePlayer'
 import { AudioFile } from './AudioFile'
 import { RoundVideo } from './RoundVideo'
+import { FileOpener, openedAs } from './openFile'
 
 /** 文件类型的简短标记，显示在文件图标上：PDF、ZIP、DOCX… */
 function extension(name: string) {
@@ -41,7 +42,9 @@ const keyOf = (a: Attachment) => localPreview(a.id)?.key ?? a.id
  * 正文里记了图片位置（图文穿插，见 inlineImages.ts）时，传 body 和 renderText：字和前几张图按顺序排，剩下的附件照旧排在下面。
  * uploads：还在上传的那条消息（附件的 id 是草稿的 key），图片、视频用本机预览，上面画进度，文件卡片写百分比，点不开
  */
-export function AttachmentList({ attachments, body, renderText, uploads }: {
+export function AttachmentList({ attachments, body, renderText, uploads, source }: {
+  /** 这些附件是哪条消息里的：有它，PDF、Word、Excel、PPT 点了在聊天里打开；没有就是下载 */
+  source?: Pick<Message, 'id' | 'seq' | 'senderId' | 'createdAt'>
   attachments: Attachment[]
   body?: string
   renderText?: (text: string) => ReactNode
@@ -114,7 +117,7 @@ export function AttachmentList({ attachments, body, renderText, uploads }: {
       )}
       {rest.length > 0 && (
         <AttachmentBlock voices={voices} rounds={rounds} media={media} files={files} lang={i18n.language}
-          imageButton={(a) => imageButton(a, false)} onOpen={open} uploads={uploads} />
+          imageButton={(a) => imageButton(a, false)} onOpen={open} uploads={uploads} source={source} />
       )}
       {viewing !== null && (
         // 看图窗口里的点击不要冒到消息上（点消息会选中它）
@@ -130,7 +133,8 @@ export function AttachmentList({ attachments, body, renderText, uploads }: {
 /** 相册里最多露出几格：再多的不画，最后一格盖上「+N」，点开在看图里接着翻 */
 export const ALBUM_TILES = 4
 
-function AttachmentBlock({ voices, rounds, media, files, lang, imageButton, onOpen, uploads }: {
+function AttachmentBlock({ voices, rounds, media, files, lang, imageButton, onOpen, uploads, source }: {
+  source?: Pick<Message, 'id' | 'seq' | 'senderId' | 'createdAt'>
   voices: Attachment[]
   rounds: Attachment[]
   media: Attachment[]
@@ -141,6 +145,7 @@ function AttachmentBlock({ voices, rounds, media, files, lang, imageButton, onOp
   uploads?: Map<string, UploadState>
 }) {
   const { t } = useTranslation()
+  const opener = useContext(FileOpener)
   // 一条消息里发了几首歌：一首放完接着放下一首（记着该谁放）
   const [autoPlay, setAutoPlay] = useState<string | null>(null)
   const autoPlayed = useCallback(() => setAutoPlay(null), [])
@@ -196,17 +201,25 @@ function AttachmentBlock({ voices, rounds, media, files, lang, imageButton, onOp
               onEnded={() => setAutoPlay(playable[track + 1]?.id ?? null)} />
           )
         }
+        if (!upload && opener && source && openedAs(a)) {
+          // 点卡片在旁边打开，右边的小圆键才是下载
+          return (
+            <div key={keyOf(a)} data-attachment-id={a.id} className={`attachment-file is-openable${opener.openId === a.id ? ' is-open' : ''}`}>
+              <button type="button" className="attachment-file-open" aria-label={t('files.open', { name: a.fileName })} title={a.fileName}
+                onClick={() => opener.open(a, { messageId: source.id, seq: source.seq, senderId: source.senderId, sentAt: source.createdAt })}>
+                <FileFace file={a} lang={lang} />
+              </button>
+              <a className="attachment-file-get" href={fileUrl(a.id, true)} download={a.fileName} title={t('chat.download')}
+                aria-label={t('shared.downloadName', { name: a.fileName })}>
+                <DownloadIcon className="attachment-file-download" />
+              </a>
+            </div>
+          )
+        }
         return (
           <a key={keyOf(a)} data-attachment-id={upload ? undefined : a.id} className={`attachment-file${upload ? ' is-uploading' : ''}`} href={upload ? undefined : fileUrl(a.id, true)}
             download={upload ? undefined : a.fileName} title={upload ? undefined : t('chat.download')}>
-            <span className="attachment-file-icon" aria-hidden="true">
-              <FileIcon width={26} height={26} />
-              <span className="attachment-file-ext">{extension(a.fileName)}</span>
-            </span>
-            <span className="attachment-file-text">
-              <span className="attachment-file-name">{a.fileName}</span>
-              <span className="attachment-file-size">{formatSize(a.size, lang)}</span>
-            </span>
+            <FileFace file={a} lang={lang} />
             {upload ? (
               <span className={`attachment-file-progress${upload.failed ? ' is-failed' : ''}`} role="progressbar"
                 aria-label={a.fileName} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(upload)}>
@@ -219,6 +232,22 @@ function AttachmentBlock({ voices, rounds, media, files, lang, imageButton, onOp
         )
       })}
     </div>
+  )
+}
+
+/** 文件卡片左边：图标、名字、多大 */
+function FileFace({ file, lang }: { file: Attachment; lang: string }) {
+  return (
+    <>
+      <span className="attachment-file-icon" aria-hidden="true">
+        <FileIcon width={26} height={26} />
+        <span className="attachment-file-ext">{extension(file.fileName)}</span>
+      </span>
+      <span className="attachment-file-text">
+        <span className="attachment-file-name">{file.fileName}</span>
+        <span className="attachment-file-size">{formatSize(file.size, lang)}</span>
+      </span>
+    </>
   )
 }
 

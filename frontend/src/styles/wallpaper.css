@@ -7,6 +7,8 @@
 
 .wallpaper.is-doodle {
   --wall: #0d1529;
+  /* 垫在输入框后面的底（.composer-box）：背景最下面那一段模糊以后的颜色，没写就用 --wall */
+  --wall-low: #061b3b;
   --wall-base: linear-gradient(#0d1529, #0d1529);
   --wall-pic: url('./wallpapers/doodle-dark.svg');
   --wall-size: 528px 580.8px;
@@ -14,6 +16,7 @@
 
 :root[data-theme='light'] .wallpaper.is-doodle {
   --wall: #e5e4f9;
+  --wall-low: #e5e4f9;
   --wall-base: linear-gradient(#e5e4f9, #e5e4f9);
   --wall-pic: url('./wallpapers/doodle-light.svg');
 }
@@ -21,6 +24,7 @@
 /* 星空分四层（从上到下）：远山贴着底边、一个月亮、星座、银河的柔光；最底下是天空的渐变 */
 .wallpaper.is-stars {
   --wall: #17154a;
+  --wall-low: linear-gradient(#341f6e, #100f50);
   --wall-base: linear-gradient(180deg, #080d2a, #141347 45%, #2a1c5c 75%, #4a2a6b);
   --wall-pic: url('./wallpapers/stars-dark.svg');
   --wall-hills: url('./wallpapers/stars-hills-dark.svg');
@@ -36,6 +40,7 @@
 
 :root[data-theme='light'] .wallpaper.is-stars {
   --wall: #e8dffa;
+  --wall-low: linear-gradient(#fbe4ef, #cfcbff);
   --wall-base: linear-gradient(180deg, #d9e2fd, #e6defa 45%, #f6e0ee 75%, #ffe9dc);
   --wall-pic: url('./wallpapers/stars-light.svg');
   --wall-hills: url('./wallpapers/stars-hills-light.svg');
