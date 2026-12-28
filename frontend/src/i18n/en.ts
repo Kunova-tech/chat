@@ -1120,7 +1120,6 @@ export const en: Messages = {
     groupDissolveConfirm: 'Delete',
     reactedBy: '{{names}} reacted with {{emoji}}',
     mentionSomeone: 'Mention someone',
-    mentionAllName: 'channel',
     mentionAllHint: 'Notify everyone in this channel',
     composerHintChannel: 'Enter to send, Shift + Enter for a new line, @ to mention someone',
     attach: 'Add files',

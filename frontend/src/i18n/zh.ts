@@ -1108,7 +1108,6 @@ export const zh = {
     groupDissolveConfirm: '解散',
     reactedBy: '{{names}} 回应了 {{emoji}}',
     mentionSomeone: '@ 某人',
-    mentionAllName: '频道',
     mentionAllHint: '通知频道里的所有人',
     composerHintChannel: '回车发送，Shift + 回车换行，输入 @ 提到某人',
     attach: '添加文件',
