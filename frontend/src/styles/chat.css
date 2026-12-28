@@ -11719,14 +11719,19 @@ label.workgroup-candidate:hover {
 }
 
 /*
- * 话题、工作组下面的子话题（ADR-0037）：缩进一格，左边一条细线对着上一级图标的中间；没选图标的不画 #。
+ * 话题、工作组下面的子话题（ADR-0037）：不画线（用户 2026-12-28 定的），字比上一级的名字再往右一格，
+ * 底色和别的行一样宽；没选图标的不画 #。
  * 上一级那一行右边有箭头收起、展开；鼠标移上去再出来 ⋯，在箭头左边
  */
 .convo-list ul.topic-branch.is-sub,
 .team-channels.convo-list ul.topic-branch.is-sub {
-  margin: 1px 0 3px 21px;
-  padding-left: 8px;
-  border-left: 1.5px solid var(--line-strong);
+  margin: 1px 0 3px;
+  padding-left: 0;
+  border-left: 0;
+}
+
+.convo-list ul.topic-branch.is-sub .topic-item {
+  padding-left: 62px;
 }
 
 .convo-list ul.topic-branch.is-sub > li {

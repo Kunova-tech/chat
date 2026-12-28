@@ -217,7 +217,7 @@ function useTopicsState(team: Team, all: Conversation[]): TopicsState {
  * 频道下面的话题：可以拖着排顺序（只影响自己，只在这个频道里面挪），和频道一样鼠标拖、手指长按拖、键盘空格拿起。
  * 自己有一份拖动区域，和频道、置顶的拖动分开：话题拖不出自己的频道。
  * 下面不放「新话题」一行（占地方）：开话题用频道的 ⋯、顶部的「话题」按钮。
- * 话题、工作组下面的子话题（ADR-0037）也用它：channel 是上一级，root 是最上面的频道，缩进一格、左边一条细线。
+ * 话题、工作组下面的子话题（ADR-0037）也用它：channel 是上一级，root 是最上面的频道，缩进一格。
  * 手指长按没动就松开：打开那一行的菜单（和频道、聊天一样）
  */
 function TopicBranch({ channel, topics, root }: { channel: Conversation; topics: Conversation[]; root?: Conversation }) {
