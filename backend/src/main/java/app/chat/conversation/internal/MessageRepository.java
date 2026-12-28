@@ -288,18 +288,41 @@ class MessageRepository {
     }
 
     /**
-     * 正文里有网址的消息（viewer 看得到、没撤回的普通消息），按 seq 降序；before 有值时只要更早的（翻页）。
+     * 正文里有网址的消息（viewer 看得到、没撤回的普通消息），按 seq 排；cursor 有值时接着它往后翻。
      * 先用 ILIKE 粗筛，真正的网址由 {@link Links} 找
      */
-    List<MessageRow> withLinks(UUID conversationId, UUID viewer, long cleared, Long before, int limit) {
+    List<MessageRow> withLinks(UUID conversationId, UUID viewer, long cleared, LinkQuery query, int limit) {
         return jdbc.sql(SELECT + """
                  WHERE conversation_id = :c AND deleted_at IS NULL AND system_event IS NULL AND call_info IS NULL
                    AND body ILIKE '%http%'
-                   AND (CAST(:before AS bigint) IS NULL OR seq < :before)
-                """ + VISIBLE + " ORDER BY seq DESC LIMIT :limit")
+                   AND (CAST(:sender AS uuid) IS NULL OR sender_id = :sender)
+                   AND (CAST(:cursor AS bigint) IS NULL OR seq
+                """ + (query.oldestFirst() ? ">" : "<") + " :cursor)" + VISIBLE
+                + " ORDER BY seq " + (query.oldestFirst() ? "ASC" : "DESC") + " LIMIT :limit")
             .param("c", conversationId).param("viewer", viewer).param("cleared", cleared)
-            .param("before", before).param("limit", limit)
+            .param("sender", query.sender()).param("cursor", query.cursor()).param("limit", limit)
             .query(MessageRepository::map).list();
+    }
+
+    /** sender 有值时只要这个人发的；oldestFirst 旧的在前；cursor 是上一页看到哪条消息了 */
+    record LinkQuery(UUID sender, boolean oldestFirst, Long cursor) {
+    }
+
+    /** 数链接用：谁、什么时候、正文 */
+    record LinkBody(UUID senderId, Instant createdAt, String body) {
+    }
+
+    /** 上面那些消息（不分页、不筛人），只拿数链接要用的几列 */
+    List<LinkBody> linkBodies(UUID conversationId, UUID viewer, long cleared) {
+        return jdbc.sql("""
+                SELECT sender_id, created_at, body FROM messages
+                 WHERE conversation_id = :c AND deleted_at IS NULL AND system_event IS NULL AND call_info IS NULL
+                   AND body ILIKE '%http%'
+                """ + VISIBLE)
+            .param("c", conversationId).param("viewer", viewer).param("cleared", cleared)
+            .query((rs, i) -> new LinkBody(rs.getObject("sender_id", UUID.class),
+                rs.getObject("created_at", OffsetDateTime.class).toInstant(), rs.getString("body")))
+            .list();
     }
 
     /** 断线补齐：updated_seq 在 (after, upTo] 之间、viewer 看得到的消息，按 updated_seq 升序。 */

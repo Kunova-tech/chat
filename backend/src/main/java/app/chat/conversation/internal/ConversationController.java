@@ -19,6 +19,8 @@ import app.chat.conversation.internal.ConversationDtos.RenameRequest;
 import app.chat.conversation.internal.ConversationDtos.SendRequest;
 import app.chat.conversation.internal.ConversationDtos.UnreadRequest;
 import app.chat.shared.security.CurrentUser;
+import app.chat.shared.tally.SharedTally;
+import app.chat.shared.web.ApiException;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
@@ -217,12 +219,25 @@ class ConversationController {
         return messages.list(conversationId, user.id(), before, after, limit);
     }
 
-    /** 会话里发过的网址（「链接」分页），新的在前；before 是上一页最后一个的 seq */
+    /**
+     * 会话里发过的网址（「链接」分页），新的在前（order=oldest 旧的在前）；翻页：before（旧的在前时是 after）填上一页的 nextSeq；
+     * sender 只要这个人发的；给了 timeZone，第一页带上一共几个、每天几个、谁发过
+     */
     @GetMapping("/api/conversations/{conversationId}/links")
     ConversationDtos.LinkPage links(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
                                     @RequestParam(required = false) Long before,
-                                    @RequestParam(required = false) Integer limit) {
-        return messages.links(conversationId, user.id(), before, limit);
+                                    @RequestParam(required = false) Integer limit,
+                                    @RequestParam(required = false) Long after,
+                                    @RequestParam(defaultValue = "newest") String order,
+                                    @RequestParam(required = false) UUID sender,
+                                    @RequestParam(required = false) String timeZone) {
+        if (!order.equals("newest") && !order.equals("oldest")) {
+            throw ApiException.invalidField("order", "invalid", "order must be newest or oldest");
+        }
+        boolean oldestFirst = order.equals("oldest");
+        return messages.links(conversationId, user.id(),
+            new MessageRepository.LinkQuery(sender, oldestFirst, oldestFirst ? after : before), limit,
+            SharedTally.zone(timeZone));
     }
 
     @PostMapping("/api/conversations/{conversationId}/messages")

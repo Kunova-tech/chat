@@ -1,11 +1,11 @@
 package app.chat.file.internal;
 
 import app.chat.file.internal.AttachmentService.Upload;
+import app.chat.shared.tally.SharedTally;
 import app.chat.shared.web.ApiException;
 import app.chat.shared.security.CurrentUser;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import java.io.InputStream;
@@ -93,12 +93,7 @@ class FileController {
         return attachments.shared(conversationId, user.id(),
             new AttachmentRepository.SharedQuery(AttachmentRepository.SharedKind.parse(kind), sender, oldestFirst,
                 oldestFirst ? after : before),
-            limit, timeZone == null ? null : zone(timeZone));
-    }
-
-    /** 设备报的时区这里不认识（浏览器的时区表比服务器新）：按 UTC 数，不能让整页打不开 */
-    private static ZoneId zone(String name) {
-        return ZoneId.getAvailableZoneIds().contains(name) ? ZoneId.of(name) : ZoneId.of("UTC");
+            limit, SharedTally.zone(timeZone));
     }
 
     /** 几个附件打成一个 zip 下载（边打边下）：消息右键「全部下载」、多选后下载 */

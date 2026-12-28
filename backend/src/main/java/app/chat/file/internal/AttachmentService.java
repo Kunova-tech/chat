@@ -7,6 +7,7 @@ import app.chat.file.FileTooLargeException;
 import app.chat.file.internal.AttachmentRepository.AttachmentRow;
 import app.chat.shared.image.Images;
 import app.chat.shared.ratelimit.RateLimiter;
+import app.chat.shared.tally.SharedTally;
 import app.chat.shared.web.ApiException;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -379,15 +380,11 @@ class AttachmentService implements MessageAttachments {
                       boolean thumbnail, UUID messageId, long seq, UUID senderId, Instant createdAt, Integer videoMs) {
     }
 
-    /** 某一天（看的人的时区）一共几个，不管翻到第几页 */
-    record SharedDay(String date, long count) {
-    }
-
     /**
      * total 是一共几个文件，只在第一页算，往后翻是 null。days（每天几个，新的在前）、senders（这一类里谁发过，发得多的在前，
      * 不受 sender 筛选影响）也只在第一页有，而且要给了时区
      */
-    record SharedPage(List<SharedFile> files, boolean hasMore, Long total, List<SharedDay> days, List<UUID> senders) {
+    record SharedPage(List<SharedFile> files, boolean hasMore, Long total, List<SharedTally.Day> days, List<UUID> senders) {
     }
 
     static final int SHARED_MAX = 100;
@@ -423,22 +420,11 @@ class AttachmentService implements MessageAttachments {
             return new SharedPage(files, hasMore,
                 attachments.countShared(conversationId, userId, query.kind(), query.sender()), null, null);
         }
-        long total = 0;
-        var days = new java.util.TreeMap<java.time.LocalDate, Long>(java.util.Comparator.reverseOrder());
-        var senders = new java.util.HashMap<UUID, Long>();
+        var tally = new SharedTally(zone, query.sender());
         for (var c : attachments.countSharedByQuarter(conversationId, userId, query.kind())) {
-            senders.merge(c.senderId(), c.count(), Long::sum);
-            if (query.sender() == null || query.sender().equals(c.senderId())) {
-                total += c.count();
-                days.merge(c.quarter().atZone(zone).toLocalDate(), c.count(), Long::sum);
-            }
+            tally.add(c.senderId(), c.quarter(), c.count());
         }
-        return new SharedPage(files, hasMore, total,
-            days.entrySet().stream().map(d -> new SharedDay(d.getKey().toString(), d.getValue())).toList(),
-            senders.entrySet().stream()
-                .sorted(java.util.Map.Entry.<UUID, Long>comparingByValue().reversed()
-                    .thenComparing(java.util.Map.Entry.comparingByKey()))
-                .map(java.util.Map.Entry::getKey).toList());
+        return new SharedPage(files, hasMore, tally.total(), tally.days(), tally.senders());
     }
 
     /**

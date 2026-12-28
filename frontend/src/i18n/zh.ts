@@ -626,6 +626,8 @@ export const zh = {
     noLinks: '还没有发过链接',
     moreMedia: '更早的图片和视频',
     newerMedia: '更新的图片和视频',
+    newerFiles: '更新的文件',
+    newerLinks: '更新的链接',
     you: '你',
     anyone: '所有人',
     sentBy: '发送人',

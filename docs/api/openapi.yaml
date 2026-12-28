@@ -2533,9 +2533,9 @@ paths:
     get:
       tags: [messages]
       summary: |
-        会话里发过的网址（「文件」分页里的「链接」），新的在前。只认 http:// 和 https:// 开头的，同一条消息里重复的只算一个；
+        会话里发过的网址（「文件」分页里的「链接」），新的在前（order=oldest 旧的在前）。只认 http:// 和 https:// 开头的，同一条消息里重复的只算一个；
         不含撤回了的、自己只对自己删掉的、清空聊天记录之前的。按消息翻页：limit 是消息条数，一条消息里的几个网址总在同一页，
-        before 填上一页最后一个的 seq。不是成员和读消息一样
+        before（order=oldest 时是 after）填上一页的 nextSeq。不是成员和读消息一样
       parameters:
         - name: before
           in: query
@@ -2543,6 +2543,21 @@ paths:
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 100, default: 30 }
+        - name: order
+          in: query
+          schema: { type: string, enum: [newest, oldest], default: newest }
+        - name: after
+          in: query
+          description: order=oldest 时翻下一页用
+          schema: { type: integer, format: int64 }
+        - name: sender
+          in: query
+          description: 只要这个人发的；total、days 也只算这个人的
+          schema: { type: string, format: uuid }
+        - name: timeZone
+          in: query
+          description: 看的人的时区。给了，第一页就带 total、days 和 senders；不认识的按 UTC 算
+          schema: { type: string }
       responses:
         "200":
           description: 一页链接
@@ -2553,6 +2568,21 @@ paths:
                 required: [links, hasMore]
                 properties:
                   hasMore: { type: boolean }
+                  nextSeq: { type: [integer, "null"], format: int64, description: 还有下一页时，这一页看到哪条消息了 }
+                  total: { type: [integer, "null"], description: 一共几个网址。只有第一页、给了 timeZone 时有 }
+                  days:
+                    type: [array, "null"]
+                    description: 每天一共几个，新的一天在前。只有第一页、给了 timeZone 时有
+                    items:
+                      type: object
+                      required: [date, count]
+                      properties:
+                        date: { type: string, format: date, description: timeZone 里的日期 }
+                        count: { type: integer }
+                  senders:
+                    type: [array, "null"]
+                    description: 谁发过，发得多的在前，不受 sender 影响。只有第一页、给了 timeZone 时有
+                    items: { type: string, format: uuid }
                   links:
                     type: array
                     items:
@@ -2565,6 +2595,7 @@ paths:
                         senderId: { type: string, format: uuid }
                         createdAt: { type: string, format: date-time }
                         excerpt: { type: string, description: 那条消息的开头（最多 100 个字） }
+        "400": { description: validation_failed（order 不认识） }
         "404": { description: conversation_not_found }
 
   /api/files:

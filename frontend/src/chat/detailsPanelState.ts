@@ -27,28 +27,28 @@ interface SharedPage {
   hasMore: boolean
   /** 一共几个，只有第一页有 */
   total?: number | null
-  /** 每天一共几个（按这台设备的时区），只有「媒体」的第一页有 */
+  /** 每天一共几个（按这台设备的时区），只有「媒体」「文件」的第一页有 */
   days?: { date: string; count: number }[] | null
-  /** 谁发过，不受 sender 筛选影响，只有「媒体」的第一页有 */
+  /** 谁发过，不受 sender 筛选影响，只有「媒体」「文件」的第一页有 */
   senders?: string[] | null
 }
 
 /** 「文件」分页里的分类：全部（头部的数字、详情面板）、媒体（图片和视频）、文件（别的） */
 export type SharedKind = 'all' | 'media' | 'files'
 
-/** 「媒体」上面的筛选和排序；sender 是空的就是所有人 */
-export interface MediaFilter {
+/** 「媒体」「文件」「链接」上面的筛选和排序；sender 是空的就是所有人 */
+export interface SharedFilter {
   sender: string
   order: 'newest' | 'oldest'
 }
 
-export const NO_FILTER: MediaFilter = { sender: '', order: 'newest' }
+export const NO_FILTER: SharedFilter = { sender: '', order: 'newest' }
 
-export const sharedFilesKey = (conversationId: string, kind: SharedKind = 'all', filter: MediaFilter = NO_FILTER) =>
+export const sharedFilesKey = (conversationId: string, kind: SharedKind = 'all', filter: SharedFilter = NO_FILTER) =>
   ['conversations', conversationId, 'files', kind, filter.order, filter.sender] as const
 
 /** 会话里的文件，一页 30 个，往前翻（旧的在前时往后翻） */
-export function useSharedFiles(conversationId: string, enabled = true, kind: SharedKind = 'all', filter: MediaFilter = NO_FILTER) {
+export function useSharedFiles(conversationId: string, enabled = true, kind: SharedKind = 'all', filter: SharedFilter = NO_FILTER) {
   return useInfiniteQuery({
     queryKey: sharedFilesKey(conversationId, kind, filter),
     queryFn: ({ pageParam }) => {
@@ -57,7 +57,7 @@ export function useSharedFiles(conversationId: string, enabled = true, kind: Sha
       if (kind !== 'all') query.set('kind', kind)
       if (filter.order === 'oldest') query.set('order', 'oldest')
       if (filter.sender) query.set('sender', filter.sender)
-      if (kind === 'media') query.set('timeZone', deviceTimeZone())
+      if (kind !== 'all') query.set('timeZone', deviceTimeZone())
       const qs = query.toString()
       return api<SharedPage>(`/api/conversations/${conversationId}/files${qs ? `?${qs}` : ''}`)
     },
@@ -78,16 +78,26 @@ export interface SharedLink {
   excerpt: string
 }
 
-/** 会话里发过的网址，新的在前，按消息一页 30 条往前翻 */
-export function useSharedLinks(conversationId: string, enabled = true) {
+interface LinksPage extends Pick<SharedPage, 'total' | 'days' | 'senders'> {
+  links: SharedLink[]
+  hasMore: boolean
+  /** 还有下一页时，这一页看到哪条消息了 */
+  nextSeq?: number | null
+}
+
+/** 会话里发过的网址，按消息一页 30 条往后翻 */
+export function useSharedLinks(conversationId: string, enabled = true, filter: SharedFilter = NO_FILTER) {
   return useInfiniteQuery({
-    queryKey: ['conversations', conversationId, 'links'] as const,
-    queryFn: ({ pageParam }) =>
-      api<{ links: SharedLink[]; hasMore: boolean }>(
-        `/api/conversations/${conversationId}/links${pageParam ? `?before=${pageParam}` : ''}`,
-      ),
+    queryKey: ['conversations', conversationId, 'links', filter.order, filter.sender] as const,
+    queryFn: ({ pageParam }) => {
+      const query = new URLSearchParams({ timeZone: deviceTimeZone() })
+      if (pageParam) query.set(filter.order === 'oldest' ? 'after' : 'before', String(pageParam))
+      if (filter.order === 'oldest') query.set('order', 'oldest')
+      if (filter.sender) query.set('sender', filter.sender)
+      return api<LinksPage>(`/api/conversations/${conversationId}/links?${query}`)
+    },
     initialPageParam: null as number | null,
-    getNextPageParam: (last) => (last.hasMore ? (last.links.at(-1)?.seq ?? null) : null),
+    getNextPageParam: (last) => (last.hasMore ? (last.nextSeq ?? last.links.at(-1)?.seq ?? null) : null),
     enabled,
   })
 }

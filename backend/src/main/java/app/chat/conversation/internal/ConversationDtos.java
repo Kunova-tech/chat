@@ -5,6 +5,7 @@ import app.chat.conversation.MessageAttachments.Attachment;
 import app.chat.conversation.internal.ConversationRepository.ConversationRow;
 import app.chat.conversation.internal.MessageRepository.MessageRow;
 import app.chat.conversation.internal.MessageRepository.Reaction;
+import app.chat.shared.tally.SharedTally;
 import app.chat.shared.web.ApiException;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.constraints.NotBlank;
@@ -476,7 +477,8 @@ final class ConversationDtos {
     }
 
     /** 一页链接，新的在前。翻页：before 填这一页最后一个的 seq */
-    record LinkPage(List<SharedLink> links, boolean hasMore) {
+    record LinkPage(List<SharedLink> links, boolean hasMore, Long nextSeq, Long total, List<SharedTally.Day> days,
+                    List<UUID> senders) {
     }
 
     /** 只对自己删除几条消息（可以是别人的、撤回了的、系统消息）：最多 100 条，要在同一个会话里 */
