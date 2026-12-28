@@ -2106,7 +2106,7 @@ export const zh = {
     theme: '主题',
     themeNames: { dark: '夜间', light: '浅色', system: '跟随系统' },
     wallpaper: '聊天背景',
-    wallpapers: { doodle: '办公涂鸦', life: '轻松生活', leaf: '绿叶', stars: '星空', waves: '海浪', hive: '蜂巢', none: '不要图案' },
+    wallpapers: { doodle: '办公涂鸦', stars: '星空', none: '不要图案' },
     wallpaperHint: '消息后面的图案，只有你自己看得到。',
     display: '显示',
     language: '语言',

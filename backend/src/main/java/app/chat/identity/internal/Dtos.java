@@ -110,7 +110,7 @@ final class Dtos {
     record UpdateMeRequest(
         @Pattern(regexp = "zh-CN|en") String locale,
         @Pattern(regexp = "system|dark|light") String theme,
-        @Pattern(regexp = "none|doodle|life|leaf|stars|waves|hive") String wallpaper,
+        @Pattern(regexp = "none|doodle|stars") String wallpaper,
         @Size(max = 32) @Pattern(regexp = PHONE_RULE) String phone) {
 
         UpdateMeRequest {

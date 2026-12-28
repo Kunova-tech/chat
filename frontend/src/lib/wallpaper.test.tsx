@@ -5,19 +5,19 @@ import { applyWallpaper, useWallpaper, wallpaperClass } from './wallpaper'
 
 afterEach(() => applyWallpaper(null))
 
-it('聊天背景跟着账号走：没选过、不认识的用默认，老服务器没有这个字段就不动', () => {
+it('聊天背景跟着账号走：没选过、不认识的（去掉了的「海浪」）用默认，老服务器没有这个字段就不动', () => {
   const { result } = renderHook(() => useWallpaper())
   const account = { locale: 'zh-CN', theme: 'dark' } as const
   expect(result.current).toBe('doodle')
 
-  act(() => applyAccountPreferences({ ...account, wallpaper: 'waves' }))
-  expect(result.current).toBe('waves')
-  expect(localStorage.getItem('wallpaper')).toContain('waves')
+  act(() => applyAccountPreferences({ ...account, wallpaper: 'stars' }))
+  expect(result.current).toBe('stars')
+  expect(localStorage.getItem('wallpaper')).toContain('stars')
 
   act(() => applyAccountPreferences(account))
-  expect(result.current).toBe('waves')
+  expect(result.current).toBe('stars')
 
-  act(() => applyAccountPreferences({ ...account, wallpaper: 'from-the-future' }))
+  act(() => applyAccountPreferences({ ...account, wallpaper: 'waves' }))
   expect(result.current).toBe('doodle')
 
   // 换成一个没选过的人登录：不留着上一个人的
@@ -28,5 +28,5 @@ it('聊天背景跟着账号走：没选过、不认识的用默认，老服务�
 
 it('不要图案时不挂类', () => {
   expect(wallpaperClass('none')).toBe('')
-  expect(wallpaperClass('leaf')).toBe(' wallpaper is-leaf')
+  expect(wallpaperClass('stars')).toBe(' wallpaper is-stars')
 })

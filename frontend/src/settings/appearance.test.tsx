@@ -65,7 +65,7 @@ describe('外观设置', () => {
     try {
       show()
       const group = within(screen.getByRole('radiogroup', { name: '聊天背景' }))
-      expect(group.getAllByRole('radio')).toHaveLength(7)
+      expect(group.getAllByRole('radio')).toHaveLength(3)
       expect(group.getByRole('radio', { name: '办公涂鸦' })).toBeChecked()
 
       fireEvent.click(group.getByRole('radio', { name: '星空' }))
