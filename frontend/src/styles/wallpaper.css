@@ -1,4 +1,4 @@
-/* 聊天背景（lib/wallpaper.ts，设置 → 外观）：六套图案，每套浅色、夜间各一张，由 scripts/make-wallpapers.mjs 画。
+/* 聊天背景（lib/wallpaper.ts，设置 → 外观）：两套图案，每套浅色、夜间各一张，由 scripts/make-wallpapers.mjs 画。
    --wall 是这套的底色（一个颜色，给要和背景同色的边用），--wall-base 是真正铺的底（可以是渐变），--wall-pic 是图案 */
 .wallpaper {
   /* 渐变撑满，图案平铺；挂在不滚动的那一层上，翻消息时背景不动 */
@@ -9,39 +9,13 @@
   --wall: #0d1529;
   --wall-base: linear-gradient(#0d1529, #0d1529);
   --wall-pic: url('./wallpapers/doodle-dark.svg');
-  --wall-size: 378px 378px;
+  --wall-size: 528px 580.8px;
 }
 
 :root[data-theme='light'] .wallpaper.is-doodle {
-  --wall: #e4e5f9;
-  --wall-base: linear-gradient(160deg, #e9e6fa, #dfe4f8);
+  --wall: #e5e4f9;
+  --wall-base: linear-gradient(#e5e4f9, #e5e4f9);
   --wall-pic: url('./wallpapers/doodle-light.svg');
-}
-
-.wallpaper.is-life {
-  --wall: #1a1420;
-  --wall-base: linear-gradient(#1a1420, #1a1420);
-  --wall-pic: url('./wallpapers/life-dark.svg');
-  --wall-size: 360px 360px;
-}
-
-:root[data-theme='light'] .wallpaper.is-life {
-  --wall: #f9eae4;
-  --wall-base: linear-gradient(160deg, #fbeee3, #f7e6e4);
-  --wall-pic: url('./wallpapers/life-light.svg');
-}
-
-.wallpaper.is-leaf {
-  --wall: #0b1a1c;
-  --wall-base: linear-gradient(#0b1a1c, #0b1a1c);
-  --wall-pic: url('./wallpapers/leaf-dark.svg');
-  --wall-size: 348px 348px;
-}
-
-:root[data-theme='light'] .wallpaper.is-leaf {
-  --wall: #dfeee9;
-  --wall-base: linear-gradient(160deg, #e3f1ea, #dbece8);
-  --wall-pic: url('./wallpapers/leaf-light.svg');
 }
 
 /* 星空分四层（从上到下）：远山贴着底边、一个月亮、星座、银河的柔光；最底下是天空的渐变 */
@@ -67,32 +41,6 @@
   --wall-hills: url('./wallpapers/stars-hills-light.svg');
   --wall-moon: url('./wallpapers/stars-moon-light.svg');
   --wall-milky: url('./wallpapers/stars-milky-light.svg');
-}
-
-.wallpaper.is-waves {
-  --wall: #0c1930;
-  --wall-base: linear-gradient(#0c1930, #0c1930);
-  --wall-pic: url('./wallpapers/waves-dark.svg');
-  --wall-size: 120px 60px;
-}
-
-:root[data-theme='light'] .wallpaper.is-waves {
-  --wall: #e2ebf6;
-  --wall-base: linear-gradient(#e2ebf6, #e2ebf6);
-  --wall-pic: url('./wallpapers/waves-light.svg');
-}
-
-.wallpaper.is-hive {
-  --wall: #10172a;
-  --wall-base: linear-gradient(#10172a, #10172a);
-  --wall-pic: url('./wallpapers/hive-dark.svg');
-  --wall-size: 96px 166.28px;
-}
-
-:root[data-theme='light'] .wallpaper.is-hive {
-  --wall: #e8eaf2;
-  --wall-base: linear-gradient(160deg, #eceef5, #e3e6f0);
-  --wall-pic: url('./wallpapers/hive-light.svg');
 }
 
 /* ---- 有图案时，直接写在背景上的东西要看得清 ---- */
@@ -183,7 +131,7 @@
 /* ---- 设置里挑背景 ---- */
 .wall-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 10px;
 }
@@ -199,26 +147,18 @@
   border-radius: 10px;
 }
 
-/* 小图里图案缩小一些，看得出是什么 */
-.wall-card-preview.wallpaper {
-  background-size: auto 210px, auto;
+/* 大图案太大，缩一半左右才看得到几个 */
+.wall-card-preview.wallpaper.is-doodle {
+  background-size: 300px 330px, auto;
 }
 
 /* 四层一起缩小 */
 .wall-card-preview.wallpaper.is-stars {
   background-size: 440px 71px, 68px, 440px 406px, 100% 100%, auto;
-  background-position: 0 100%, 80px -4px, 0 0, 0 0, 0 0;
+  background-position: 0 100%, right -4px top -4px, 0 0, 0 0, 0 0;
 }
 
-.wall-card-preview.wallpaper.is-waves {
-  background-size: 76px 38px, auto;
-}
-
-.wall-card-preview.wallpaper.is-hive {
-  background-size: 52px auto, auto;
-}
-
-/* 「不要图案」：和真的一样，淡淡的一点渐变（var(--shell) 是整页大的，缩在小图里会变成一块深紫） */
+.wall-card-preview.wall-card-preview/* 「不要图案」：和真的一样，淡淡的一点渐变（var(--shell) 是整页大的，缩在小图里会变成一块深紫） */
 .wall-card-preview:not(.wallpaper) {
   background: linear-gradient(170deg, #14163a, #0a1122 55%);
 }

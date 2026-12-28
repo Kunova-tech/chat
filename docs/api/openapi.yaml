@@ -5123,7 +5123,7 @@ components:
       properties:
         locale: { type: string, enum: [zh-CN, en] }
         theme: { type: string, enum: [system, dark, light] }
-        wallpaper: { type: string, enum: [none, doodle, life, leaf, stars, waves, hive], description: 聊天背景；none 是不要图案 }
+        wallpaper: { type: string, enum: [none, doodle, stars], description: 聊天背景；none 是不要图案 }
         phone:
           type: string
           maxLength: 32
@@ -5141,7 +5141,7 @@ components:
         theme: { type: string, enum: [system, dark, light] }
         wallpaper:
           type: [string, 'null']
-          enum: [none, doodle, life, leaf, stars, waves, hive, null]
+          enum: [none, doodle, stars, null]
           description: 聊天背景，只有自己看得到。没选过是 null，前端用默认的 doodle
         policyAccepted:
           type: boolean

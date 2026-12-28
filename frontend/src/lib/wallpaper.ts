@@ -2,10 +2,10 @@ import { useSyncExternalStore } from 'react'
 import { readStored, writeStored } from './storage'
 
 /**
- * 聊天背景（设置 → 外观）：消息后面铺的图案，六套，或者不要图案。每人自己选，只有自己看得到。
+ * 聊天背景（设置 → 外观）：消息后面铺的图案，两套，或者不要图案。每人自己选，只有自己看得到。
  * 跟着账号走（Me.wallpaper），本机也记一份，打开时不用等账号。样子在 styles/wallpaper.css，图案由 scripts/make-wallpapers.mjs 画
  */
-export const WALLPAPERS = ['doodle', 'life', 'leaf', 'stars', 'waves', 'hive', 'none'] as const
+export const WALLPAPERS = ['doodle', 'stars', 'none'] as const
 export type Wallpaper = (typeof WALLPAPERS)[number]
 
 /** 没选过的人用这一套 */

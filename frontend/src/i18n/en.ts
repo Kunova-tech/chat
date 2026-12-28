@@ -2108,7 +2108,7 @@ export const en: Messages = {
     theme: 'Theme',
     themeNames: { dark: 'Night', light: 'Light', system: 'Match system' },
     wallpaper: 'Chat background',
-    wallpapers: { doodle: 'Office doodles', life: 'Easy living', leaf: 'Leaves', stars: 'Starry sky', waves: 'Waves', hive: 'Honeycomb', none: 'No pattern' },
+    wallpapers: { doodle: 'Office doodles', stars: 'Starry sky', none: 'No pattern' },
     wallpaperHint: 'The pattern behind your messages. Only you see it.',
     display: 'Display',
     language: 'Language',
