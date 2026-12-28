@@ -805,6 +805,61 @@ class FileFlowTests extends IntegrationTest {
     }
 
     @Test
+    void conversationFilesCanBeFilteredSortedAndCountedByDay() throws Exception {
+        var t = team();
+        var dm = dm(t);
+        var url = "/api/conversations/" + dm + "/files?kind=media";
+        // 管理员一条消息三张，成员一条一张
+        var ids = new java.util.ArrayList<String>();
+        for (var name : List.of("a.png", "b.png", "c.png")) {
+            ids.add(upload(t.admin(), dm, name, "image/png", png(40, 30)).path("id").asString());
+        }
+        var album = sendWith(t.admin(), dm, "", ids.toArray(String[]::new));
+        sendWith(t.member(), dm, "", upload(t.member(), dm, "d.png", "image/png", png(40, 30)).path("id").asString());
+
+        // 一条消息的几张不会被分页切开：下一页从这条消息之后接着翻，切开了剩下的就看不到了
+        var first = t.admin().get(url + "&limit=2").json();
+        assertThat(names(first)).containsExactly("d.png", "a.png", "b.png", "c.png");
+        assertThat(first.path("hasMore").asBoolean()).isFalse();
+
+        // 旧的在前，after 往后翻
+        var oldest = t.admin().get(url + "&order=oldest&limit=1").json();
+        assertThat(names(oldest)).containsExactly("a.png", "b.png", "c.png");
+        assertThat(oldest.path("hasMore").asBoolean()).isTrue();
+        var rest = t.admin().get(url + "&order=oldest&limit=1&after=" + album.path("seq").asLong()).json();
+        assertThat(names(rest)).containsExactly("d.png");
+        assertThat(rest.path("hasMore").asBoolean()).isFalse();
+        assertThat(rest.path("total").isNull()).isTrue();
+
+        // 只看成员发的：每天几个跟着筛选，谁发过不跟着（换个人筛还要选得到）
+        var mine = t.admin().get(url + "&timeZone=Asia/Kuala_Lumpur&sender=" + t.memberId()).json();
+        assertThat(names(mine)).containsExactly("d.png");
+        assertThat(mine.path("total").asLong()).isEqualTo(1);
+        assertThat(mine.path("days").size()).isEqualTo(1);
+        assertThat(mine.path("days").get(0).path("count").asLong()).isEqualTo(1);
+        assertThat(mine.path("senders").size()).isEqualTo(2);
+        assertThat(mine.path("senders").get(1).asString()).isEqualTo(t.memberId());
+
+        // 同一张图在不同时区算不同的一天
+        for (var zone : List.of("Pacific/Kiritimati", "Pacific/Pago_Pago")) {
+            var page = t.admin().get(url + "&timeZone=" + zone).json();
+            var day = java.time.Instant.parse(page.path("files").get(0).path("createdAt").asString())
+                .atZone(java.time.ZoneId.of(zone)).toLocalDate().toString();
+            assertThat(page.path("days").get(0).path("date").asString()).isEqualTo(day);
+        }
+
+        assertThat(t.admin().get(url + "&order=nope").status()).isEqualTo(400);
+        assertThat(t.admin().get(url + "&timeZone=Mars/Base").status()).isEqualTo(200);
+        assertThat(t.admin().get(url).json().path("days").isNull()).isTrue();
+    }
+
+    private static List<String> names(JsonNode page) {
+        var names = new java.util.ArrayList<String>();
+        page.path("files").forEach(f -> names.add(f.path("fileName").asString()));
+        return names;
+    }
+
+    @Test
     void linksListsEveryWebAddressSentInTheConversationNewestFirst() {
         var t = team();
         var dm = dm(t);

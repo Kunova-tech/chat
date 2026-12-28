@@ -14,6 +14,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -378,28 +379,66 @@ class AttachmentService implements MessageAttachments {
                       boolean thumbnail, UUID messageId, long seq, UUID senderId, Instant createdAt, Integer videoMs) {
     }
 
-    /** total 是一共几个文件，只在第一页（没给 before）算，往后翻是 null */
-    record SharedPage(List<SharedFile> files, boolean hasMore, Long total) {
+    /** 某一天（看的人的时区）一共几个，不管翻到第几页 */
+    record SharedDay(String date, long count) {
+    }
+
+    /**
+     * total 是一共几个文件，只在第一页算，往后翻是 null。days（每天几个，新的在前）、senders（这一类里谁发过，发得多的在前，
+     * 不受 sender 筛选影响）也只在第一页有，而且要给了时区
+     */
+    record SharedPage(List<SharedFile> files, boolean hasMore, Long total, List<SharedDay> days, List<UUID> senders) {
     }
 
     static final int SHARED_MAX = 100;
+    /** 一条消息最多几个附件（ConversationDtos 里的 attachmentIds） */
+    private static final int MAX_PER_MESSAGE = 10;
 
-    /** 这个会话里发过的文件和图片，新的在前（不含语音消息）。不是成员和下载一样：聊天 404，频道 403 */
-    SharedPage shared(UUID conversationId, UUID userId, Long beforeSeq, int limit, AttachmentRepository.SharedKind kind) {
+    /**
+     * 这个会话里发过的文件和图片（不含语音消息）。不是成员和下载一样：聊天 404，频道 403。
+     * 翻页按消息的 seq，所以一条消息里的几个总在同一页（这一页会比 limit 多几个），不然下一页会跳过剩下的
+     */
+    SharedPage shared(UUID conversationId, UUID userId, AttachmentRepository.SharedQuery query, int limit, ZoneId zone) {
         var type = access.typeOf(conversationId).orElseThrow(() ->
             new ApiException(HttpStatus.NOT_FOUND, "conversation_not_found", "Conversation not found"));
         if (!access.isMember(conversationId, userId)) {
             throw notMember(conversationId, userId, type);
         }
         int size = Math.clamp(limit, 1, SHARED_MAX);
-        var rows = attachments.shared(conversationId, userId, beforeSeq, size + 1, kind);
-        var files = rows.stream().limit(size).map(r -> {
+        var rows = attachments.shared(conversationId, userId, query, size + MAX_PER_MESSAGE);
+        int end = Math.min(size, rows.size());
+        while (end > 0 && end < rows.size() && rows.get(end).seq() == rows.get(end - 1).seq()) {
+            end++;
+        }
+        var files = rows.subList(0, end).stream().map(r -> {
             var a = r.attachment();
             return new SharedFile(a.id(), a.fileName(), a.mimeType(), a.size(), a.width(), a.height(), a.image(),
-                a.thumbKey() != null || a.image(), r.messageId(), r.seq(), r.senderId(), a.createdAt(), a.videoMs());
+                a.thumbKey() != null || a.image(), r.messageId(), r.seq(), r.senderId(), r.sentAt(), a.videoMs());
         }).toList();
-        Long total = beforeSeq == null ? attachments.countShared(conversationId, userId, kind) : null;
-        return new SharedPage(files, rows.size() > size, total);
+        boolean hasMore = rows.size() > end;
+        if (query.cursor() != null) {
+            return new SharedPage(files, hasMore, null, null, null);
+        }
+        if (zone == null) {
+            return new SharedPage(files, hasMore,
+                attachments.countShared(conversationId, userId, query.kind(), query.sender()), null, null);
+        }
+        long total = 0;
+        var days = new java.util.TreeMap<java.time.LocalDate, Long>(java.util.Comparator.reverseOrder());
+        var senders = new java.util.HashMap<UUID, Long>();
+        for (var c : attachments.countSharedByQuarter(conversationId, userId, query.kind())) {
+            senders.merge(c.senderId(), c.count(), Long::sum);
+            if (query.sender() == null || query.sender().equals(c.senderId())) {
+                total += c.count();
+                days.merge(c.quarter().atZone(zone).toLocalDate(), c.count(), Long::sum);
+            }
+        }
+        return new SharedPage(files, hasMore, total,
+            days.entrySet().stream().map(d -> new SharedDay(d.getKey().toString(), d.getValue())).toList(),
+            senders.entrySet().stream()
+                .sorted(java.util.Map.Entry.<UUID, Long>comparingByValue().reversed()
+                    .thenComparing(java.util.Map.Entry.comparingByKey()))
+                .map(java.util.Map.Entry::getKey).toList());
     }
 
     /**

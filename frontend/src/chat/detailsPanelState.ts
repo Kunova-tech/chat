@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
+import { deviceTimeZone } from '../api/calendar'
 import { api } from '../api/client'
 import { readStored, writeStored } from '../lib/storage'
 
@@ -26,22 +27,37 @@ interface SharedPage {
   hasMore: boolean
   /** 一共几个，只有第一页有 */
   total?: number | null
+  /** 每天一共几个（按这台设备的时区），只有「媒体」的第一页有 */
+  days?: { date: string; count: number }[] | null
+  /** 谁发过，不受 sender 筛选影响，只有「媒体」的第一页有 */
+  senders?: string[] | null
 }
 
 /** 「文件」分页里的分类：全部（头部的数字、详情面板）、媒体（图片和视频）、文件（别的） */
 export type SharedKind = 'all' | 'media' | 'files'
 
-export const sharedFilesKey = (conversationId: string, kind: SharedKind = 'all') =>
-  ['conversations', conversationId, 'files', kind] as const
+/** 「媒体」上面的筛选和排序；sender 是空的就是所有人 */
+export interface MediaFilter {
+  sender: string
+  order: 'newest' | 'oldest'
+}
 
-/** 会话里的文件，一页 30 个，往前翻 */
-export function useSharedFiles(conversationId: string, enabled = true, kind: SharedKind = 'all') {
+export const NO_FILTER: MediaFilter = { sender: '', order: 'newest' }
+
+export const sharedFilesKey = (conversationId: string, kind: SharedKind = 'all', filter: MediaFilter = NO_FILTER) =>
+  ['conversations', conversationId, 'files', kind, filter.order, filter.sender] as const
+
+/** 会话里的文件，一页 30 个，往前翻（旧的在前时往后翻） */
+export function useSharedFiles(conversationId: string, enabled = true, kind: SharedKind = 'all', filter: MediaFilter = NO_FILTER) {
   return useInfiniteQuery({
-    queryKey: sharedFilesKey(conversationId, kind),
+    queryKey: sharedFilesKey(conversationId, kind, filter),
     queryFn: ({ pageParam }) => {
       const query = new URLSearchParams()
-      if (pageParam) query.set('before', String(pageParam))
+      if (pageParam) query.set(filter.order === 'oldest' ? 'after' : 'before', String(pageParam))
       if (kind !== 'all') query.set('kind', kind)
+      if (filter.order === 'oldest') query.set('order', 'oldest')
+      if (filter.sender) query.set('sender', filter.sender)
+      if (kind === 'media') query.set('timeZone', deviceTimeZone())
       const qs = query.toString()
       return api<SharedPage>(`/api/conversations/${conversationId}/files${qs ? `?${qs}` : ''}`)
     },
