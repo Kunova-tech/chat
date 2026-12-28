@@ -1011,6 +1011,8 @@ export const en: Messages = {
     editHistoryLink: 'See edit history',
     editHistoryTitle: 'Edit history',
     editHistoryNow: 'Now',
+    editHistoryNewer: 'Newer version',
+    editHistoryOlder: 'Older version',
     editHistoryOriginal: 'Original · sent {{time}}',
     editHistoryEarlier: 'Earlier versions weren’t kept (edited before this feature).',
     editHistoryDeleted: 'This message was recalled, so its edit history is gone too.',
@@ -2253,7 +2255,6 @@ export const en: Messages = {
     },
   },
   topics: {
-    addIn: 'New in {{channel}}',
     new: 'New topic',
     newTitle: 'New topic in # {{channel}}',
     newLead: 'A topic is a branch of # {{channel}} for one subject. Everyone in the channel can see and join in.',
