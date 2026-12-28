@@ -38,6 +38,19 @@ const isWindows = process.platform === 'win32'
 const isMac = process.platform === 'darwin'
 
 const windowsOnly = {
+  /** 0.7.0 起：已经下载好、等重启的新版本；没有是 null。Mac 装不了自己（ADR-0033），不给这几样，网页自己查清单 */
+  getUpdate: (): Promise<{ version: string } | null> => ipcRenderer.invoke('update:get'),
+  /** 新版本下载好了。返回取消监听的函数 */
+  onUpdateReady: (callback: (update: { version: string }) => void) => {
+    const listener = (_event: IpcRendererEvent, update: unknown) => {
+      const version = typeof update === 'object' && update !== null ? (update as { version?: unknown }).version : undefined
+      if (typeof version === 'string') callback({ version })
+    }
+    ipcRenderer.on('update:ready', listener)
+    return () => ipcRenderer.removeListener('update:ready', listener)
+  },
+  /** 重启并装上下载好的新版本 */
+  installUpdate: () => ipcRenderer.send('update:install'),
   /** 0.2.0 起：开机时在后台运行（只在托盘，不打开窗口）。默认关，开机打开窗口，像 Teams */
   getStartInBackground: (): Promise<boolean> => ipcRenderer.invoke('autostart:background:get'),
   setStartInBackground: (background: boolean): Promise<boolean> => ipcRenderer.invoke('autostart:background:set', background),

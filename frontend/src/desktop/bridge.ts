@@ -40,6 +40,15 @@ export interface ChatDesktopBridge {
   /** 0.2.0 起的外壳才有：开机时在后台运行（只在托盘）。默认 false，开机打开窗口，像 Teams；旧外壳开机都只在托盘 */
   getStartInBackground?(): Promise<boolean>
   setStartInBackground?(background: boolean): Promise<boolean>
+  /**
+   * 0.7.0 起的 Windows 外壳才有：已经下载好、等重启的新版本；没有是 null。
+   * 更早的外壳和 Mac 没有，网页自己查服务器上的清单、给下载链接（desktop/shellUpdate.ts）
+   */
+  getUpdate?(): Promise<{ version: string } | null>
+  /** 同上：新版本下载好了。返回取消监听的函数 */
+  onUpdateReady?(callback: (update: { version: string }) => void): () => void
+  /** 同上：重启并装上新版本 */
+  installUpdate?(): void
   getInfo(): Promise<{ version: string; packaged: boolean } | null>
   /**
    * 新版外壳才有：窗口没有 Windows 标题栏，网页自己画顶部一条，这里告诉外壳深浅色，给右上角的系统按钮配色。

@@ -2926,3 +2926,45 @@ dt.settings-row-label {
 .is-desktop .team-card .team-more {
   margin-top: 0;
 }
+
+/* 头像旁边的更新卡片（app/UpdateCard.tsx）：贴着窗口左下角、竖栏右边，盖在列表上；竖栏收起来时靠到最左 */
+.update-card {
+  position: fixed;
+  left: calc(var(--rail-w) + 8px);
+  bottom: 14px;
+  z-index: 35;
+  box-sizing: border-box;
+  width: 304px;
+  padding: 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  background: var(--card-solid);
+  box-shadow: var(--shadow-pop);
+  color: var(--mist);
+}
+
+.app.rail-collapsed > .update-card {
+  left: 14px;
+}
+
+.update-card-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 650;
+}
+
+.update-card-hint {
+  margin: 4px 0 12px;
+  color: var(--slate);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.update-card-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.update-card-actions a:hover {
+  text-decoration: none;
+}

@@ -100,7 +100,8 @@ let win: BrowserWindow | null = null
 let tray: Tray | null = null
 let quitting = false
 let unread = 0
-let updateReady = false
+/** Windows 版：已经下载好、等重启的新版本号；没有是 null */
+let readyVersion: string | null = null
 /** Mac 版：服务器上有更新的版本（菜单栏菜单里多一项「下载新版本」） */
 let macRelease: MacRelease | null = null
 let retryTimer: NodeJS.Timeout | undefined
@@ -534,7 +535,7 @@ function refreshTrayMenu() {
     const release = macRelease
     items.push({ type: 'separator' }, { label: text.macUpdate(release.version), click: () => openMacDownload(release) })
   }
-  if (updateReady) items.push({ label: text.restart(), click: () => autoUpdater.quitAndInstall(true, true) }) // 静默安装，装完自动打开
+  if (readyVersion) items.push({ label: text.restart(), click: installUpdate })
   items.push({ type: 'separator' }, { label: text.quit(), click: () => { quitting = true; app.quit() } })
   tray?.setContextMenu(Menu.buildFromTemplate(items))
 }
@@ -634,8 +635,10 @@ function startAutoUpdate() {
   autoUpdater.on('update-available', (info) => debug('update: available', info.version))
   autoUpdater.on('update-downloaded', (info) => {
     debug('update: downloaded', info.version)
-    updateReady = true
+    readyVersion = info.version
     refreshTrayMenu()
+    // 网页在头像旁边弹更新卡片（frontend/src/app/UpdateCard.tsx）
+    win?.webContents.send('update:ready', { version: info.version })
     if (Notification.isSupported()) {
       new Notification({ title: text.updated(), body: text.updatedBody(), icon: path.join(ASSETS, 'icon.png') }).show()
     }
@@ -647,6 +650,11 @@ function startAutoUpdate() {
   const check = () => void autoUpdater.checkForUpdates().catch(() => undefined)
   check()
   setInterval(check, UPDATE_EVERY_MS)
+}
+
+/** 重启并更新：静默安装，装完自动打开。托盘菜单和网页的更新卡片共用；还没下载好时什么都不做 */
+function installUpdate() {
+  if (readyVersion) autoUpdater.quitAndInstall(true, true)
 }
 
 /**
@@ -783,6 +791,11 @@ function registerIpc() {
   ipcMain.handle('app:info', (event) =>
     isFromApp(event.senderFrame?.url) ? { version: app.getVersion(), packaged: app.isPackaged } : null,
   )
+  // 网页打开得比下载好晚（刷新过页面）时，自己来问
+  ipcMain.handle('update:get', (event) => (isFromApp(event.senderFrame?.url) && readyVersion ? { version: readyVersion } : null))
+  ipcMain.on('update:install', (event) => {
+    if (isFromApp(event.senderFrame?.url)) installUpdate()
+  })
   // 系统空闲秒数（整台电脑没动键盘鼠标）和是否锁屏 / 睡眠：网页用它判断「离开」
   const lockTracker = createLockTracker()
   powerMonitor.on('lock-screen', lockTracker.onLock)
