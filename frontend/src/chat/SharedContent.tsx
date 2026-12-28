@@ -1,13 +1,16 @@
 import type { TFunction } from 'i18next'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useMe } from '../api/account'
 import { conversationPath } from '../api/conversations'
 import { fileUrl, formatSize, playUrl, thumbnailUrl } from '../api/files'
 import type { Attachment, Conversation } from '../api/types'
-import { ChevronDownIcon, FileIcon, LinkIcon, PlayIcon } from '../ui/icons'
+import { ChatIcon, ChevronDownIcon, DownloadIcon, FileIcon, LinkIcon, PlayIcon, SearchIcon } from '../ui/icons'
+import { ListEmpty } from '../ui/ListEmpty'
 import { SelectMenu } from '../ui/SelectMenu'
+import { FileBadgeIcon } from '../files/parts'
+import '../styles/files.css'
 import { SaveToDrive } from '../files/drive/SaveToDrive'
 import { EmojiText } from './EmojiImg'
 import { ImageViewer } from './ImageViewer'
@@ -15,6 +18,7 @@ import { ChatPeople, isVideoAttachment } from './imageGallery'
 import { filePicture } from './imageMenu'
 import { messageWithAttachment, type MediaSource } from './mediaSource'
 import { MenuImage } from './MenuImage'
+import { PdfViewer } from './PdfViewer'
 import { NO_FILTER, useSharedFiles, useSharedLinks, type SharedFile, type SharedFilter } from './detailsPanelState'
 import { time } from './messageFormat'
 import { displayName, type MemberMap } from './names'
@@ -28,7 +32,7 @@ const SECTIONS: Section[] = ['media', 'files', 'links']
  * 会话的「文件」分页：上面一排「媒体 / 文件 / 链接」。私聊、小群、频道、话题都一样；
  * 电脑上在会话头部的「文件」分页里，手机上从 ⋯ 菜单的「媒体、文件和链接」进来（整页）。
  * 三种都按天分组，写谁发的、几点，能按发送人筛选、换顺序（换了分类筛选还在）。
- * 媒体：点了整屏看，左右翻（像相册）；文件：一张小卡片一个，点了跳到那条消息；
+ * 媒体：点了整屏看，左右翻（像相册）；文件：一行一个，点了打开，能按名字找（见 FileRows）；
  * 链接：消息里发过的网址，点网址在新窗口打开，点这一行别的地方跳到那条消息
  */
 export function SharedContent({ conversation: c, members }: { conversation: Conversation; members: MemberMap }) {
@@ -95,7 +99,7 @@ interface ListProps {
 
 function SectionList({ section, ...props }: ListProps & { section: Section }) {
   if (section === 'media') return <MediaGrid {...props} />
-  return section === 'files' ? <FileCards {...props} /> : <LinkCards {...props} />
+  return section === 'files' ? <FileRows {...props} /> : <LinkCards {...props} />
 }
 
 /** 手机资料页里的一种：筛选一排，下面是内容 */
@@ -119,7 +123,25 @@ function useSummary(conversationId: string, section: Section) {
 const senderName = (members: MemberMap, id: string, meId: string | undefined, t: TFunction) =>
   id === meId ? t('shared.you') : displayName(members, id, t)
 
-/** 「发送人：所有人」「新的在前」两个下拉。名单是这一种谁发过；一个都没有时不出现 */
+/** 按文件名找：打字停一下再查，不是每个字都发请求 */
+function FileSearch({ value, onChange }: { value: string; onChange: (q: string) => void }) {
+  const { t } = useTranslation()
+  const [typed, setTyped] = useState(value)
+  useEffect(() => {
+    const q = typed.trim()
+    if (q === value) return
+    const timer = setTimeout(() => onChange(q), 250)
+    return () => clearTimeout(timer)
+  }, [typed, value, onChange])
+  return (
+    <label className="files-filter shared-search">
+      <SearchIcon />
+      <input type="search" value={typed} placeholder={t('shared.findFile')} aria-label={t('shared.findFile')} onChange={(e) => setTyped(e.target.value)} />
+    </label>
+  )
+}
+
+/** 「发送人：所有人」「新的在前」两个下拉（「文件」前面多一个按名字找）。名单是这一种谁发过；一个都没有时不出现 */
 function SharedFilters({ conversation: c, members, section, value, onChange }: {
   conversation: Conversation
   members: MemberMap
@@ -146,6 +168,7 @@ function SharedFilters({ conversation: c, members, section, value, onChange }: {
   const orders = (['newest', 'oldest'] as const).map((order) => ({ value: order, label: t(`shared.${order}`) }))
   return (
     <div className="shared-filters">
+      {section === 'files' && <FileSearch value={value.q} onChange={(q) => onChange({ ...value, q })} />}
       <SelectMenu
         className="select-menu shared-filter"
         label={t('shared.sentBy')}
@@ -327,39 +350,73 @@ function VideoThumb({ file }: { file: SharedFile }) {
   )
 }
 
-function FileCards({ conversation: c, members, filter }: ListProps) {
+/** 文件名太长时中间省略，结尾（带扩展名）一直看得到：Screenshot_2026…_app.jpg */
+function FileName({ name }: { name: string }) {
+  const chars = Array.from(name)
+  if (chars.length <= 20) return <span className="name-clip shared-file-name" title={name}>{name}</span>
+  return (
+    <span className="shared-file-name" title={name}>
+      <span className="name-clip">{chars.slice(0, -10).join('')}</span>
+      <span className="shared-file-tail">{chars.slice(-10).join('')}</span>
+    </span>
+  )
+}
+
+/** 能在页面里看的 PDF。太大的不行：要整个读进内存，手机会卡死，直接下载 */
+const MAX_PDF = 50 * 1024 * 1024
+const opensHere = (f: SharedFile) => f.mimeType === 'application/pdf' && f.size <= MAX_PDF
+
+/** 文件：一行一个。点一行打开（PDF 在页面里看，别的下载），右边是下载、存到我的文件、跳到那条消息 */
+function FileRows({ conversation: c, members, filter }: ListProps) {
   const { t, i18n } = useTranslation()
   const meId = useMe().data?.id
   const files = useSharedFiles(c.id, true, 'files', filter)
   const jump = useJump(c)
+  const [viewing, setViewing] = useState<SharedFile | null>(null)
   const list = files.data?.pages.flatMap((p) => p.files) ?? []
-  const channel = c.type === 'channel' && !c.parentId
   if (files.isPending) return null
-  if (list.length === 0) return <p className="convo-tab-empty">{t('details.noFiles')}</p>
+  if (list.length === 0) {
+    return <ListEmpty icon={filter.q ? <SearchIcon /> : <FileIcon />}>{t(filter.q ? 'files.noMatch' : 'details.noFiles')}</ListEmpty>
+  }
+  const row = (f: SharedFile) => (
+    <>
+      <FileBadgeIcon file={f} />
+      <span className="shared-file-text">
+        <FileName name={f.fileName} />
+        <span className="shared-file-meta name-clip">
+          {senderName(members, f.senderId, meId, t)} · {formatSize(f.size, i18n.language)}
+        </span>
+      </span>
+      <time className="shared-file-time" dateTime={f.createdAt}>{time(f.createdAt, i18n.language)}</time>
+    </>
+  )
   return (
     <>
       <DayGroups list={list} days={files.data?.pages[0]?.days}>
         {(group) => (
-          <ul className="shared-cards">
+          <ul className="shared-files">
             {group.map((f) => (
-              <li key={f.id} className={channel ? 'convo-tab-saveable' : undefined}>
-                {channel && <SaveToDrive attachmentId={f.id} name={f.fileName} channelId={c.id} />}
-                <button type="button" className="convo-tab-row" onClick={() => jump(f.messageId, f.seq)}>
-                  {f.thumbnail ? (
-                    <MenuImage picture={f.image ? filePicture(f.id) : null} className="convo-tab-thumb" src={thumbnailUrl(f.id)} loading="lazy" />
-                  ) : (
-                    <span className="convo-tab-icon">
-                      <FileIcon />
-                    </span>
-                  )}
-                  <span className="convo-tab-text">
-                    <span className="name-clip" title={f.fileName}>{f.fileName}</span>
-                    <span className="shared-card-meta">
-                      <span className="name-clip">{senderName(members, f.senderId, meId, t)} · {formatSize(f.size, i18n.language)}</span>
-                      <time dateTime={f.createdAt}>{time(f.createdAt, i18n.language)}</time>
-                    </span>
+              <li key={f.id} className="shared-file">
+                {opensHere(f) ? (
+                  <button type="button" className="shared-file-open" aria-label={t('files.open', { name: f.fileName })} onClick={() => setViewing(f)}>
+                    {row(f)}
+                  </button>
+                ) : (
+                  <a className="shared-file-open" href={fileUrl(f.id, true)} download={f.fileName} aria-label={t('shared.downloadName', { name: f.fileName })}>
+                    {row(f)}
+                  </a>
+                )}
+                <span className="shared-file-actions">
+                  <a className="files-act shared-file-extra" href={fileUrl(f.id, true)} download={f.fileName} aria-label={t('files.download')} title={t('files.download')}>
+                    <DownloadIcon />
+                  </a>
+                  <span className="shared-file-extra">
+                    <SaveToDrive attachmentId={f.id} name={f.fileName} />
                   </span>
-                </button>
+                  <button type="button" className="files-act" aria-label={t('files.jump')} title={t('files.jump')} onClick={() => jump(f.messageId, f.seq)}>
+                    <ChatIcon />
+                  </button>
+                </span>
               </li>
             ))}
           </ul>
@@ -370,6 +427,7 @@ function FileCards({ conversation: c, members, filter }: ListProps) {
           {t(filter.order === 'oldest' ? 'shared.newerFiles' : 'details.moreFiles')}
         </button>
       )}
+      {viewing && <PdfViewer file={viewing} sender={senderName(members, viewing.senderId, meId, t)} onClose={() => setViewing(null)} />}
     </>
   )
 }

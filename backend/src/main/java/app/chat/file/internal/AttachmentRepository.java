@@ -228,8 +228,12 @@ class AttachmentRepository {
     record SharedRow(AttachmentRow attachment, UUID messageId, long seq, UUID senderId, Instant sentAt) {
     }
 
-    /** 列哪些：分类；sender 有值时只要这个人发的；oldestFirst 旧的在前；cursor 有值时接着上一页最后一条消息的 seq 往后翻 */
-    record SharedQuery(SharedKind kind, UUID sender, boolean oldestFirst, Long cursor) {
+    /** 列哪些：分类；sender 有值时只要这个人发的；oldestFirst 旧的在前；cursor 有值时接着上一页最后一条消息的 seq 往后翻；name 有值时只要文件名里有这几个字的 */
+    record SharedQuery(SharedKind kind, UUID sender, boolean oldestFirst, Long cursor, String name) {
+
+        String pattern() {
+            return name == null || name.isBlank() ? null : "%" + FileCenterRepository.escape(name.strip()) + "%";
+        }
     }
 
     /** 这个会话里这个人看得到的文件：不算语音消息、撤回了的、自己删掉的、清空之前的 */
@@ -240,6 +244,7 @@ class AttachmentRepository {
         WHERE a.conversation_id = :c AND a.duration_ms IS NULL AND m.deleted_at IS NULL
           AND m.seq > coalesce(cm.cleared_seq, 0)
           AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.user_id = :user AND h.message_id = m.id)
+          AND (CAST(:pattern AS text) IS NULL OR a.file_name ILIKE :pattern ESCAPE '!')
         """;
 
     List<SharedRow> shared(UUID conversationId, UUID userId, SharedQuery query, int limit) {
@@ -254,17 +259,18 @@ class AttachmentRepository {
                 LIMIT :limit
                 """.formatted(query.oldestFirst() ? ">" : "<", query.oldestFirst() ? "ASC" : "DESC"))
             .param("c", conversationId).param("user", userId).param("sender", query.sender())
-            .param("cursor", query.cursor()).param("limit", limit)
+            .param("cursor", query.cursor()).param("pattern", query.pattern()).param("limit", limit)
             .query((rs, i) -> new SharedRow(map(rs, i), rs.getObject("message_id", UUID.class), rs.getLong("seq"),
                 rs.getObject("sender_id", UUID.class), rs.getObject("sent_at", OffsetDateTime.class).toInstant()))
             .list();
     }
 
     /** 上面那些文件一共几个（会话头部「文件 12」） */
-    long countShared(UUID conversationId, UUID userId, SharedKind kind, UUID sender) {
-        return jdbc.sql("SELECT count(*) " + SHARED_FROM + kind.sql
+    long countShared(UUID conversationId, UUID userId, SharedQuery query) {
+        return jdbc.sql("SELECT count(*) " + SHARED_FROM + query.kind().sql
                 + " AND (CAST(:sender AS uuid) IS NULL OR m.sender_id = :sender)")
-            .param("c", conversationId).param("user", userId).param("sender", sender)
+            .param("c", conversationId).param("user", userId).param("sender", query.sender())
+            .param("pattern", query.pattern())
             .query(Long.class).single();
     }
 
@@ -276,10 +282,10 @@ class AttachmentRepository {
      * 按发送人、按每 15 分钟数一遍。再合成哪一天由服务里按看的人的时区算：所有时区和 UTC 都差整数个 15 分钟，
      * 不用数据库的时区表（它认识的名字和 Java 的不完全一样）
      */
-    List<SharedCount> countSharedByQuarter(UUID conversationId, UUID userId, SharedKind kind) {
+    List<SharedCount> countSharedByQuarter(UUID conversationId, UUID userId, SharedQuery query) {
         return jdbc.sql("SELECT m.sender_id, floor(extract(epoch FROM m.created_at) / 900)::bigint AS quarter, count(*) AS n "
-                + SHARED_FROM + kind.sql + " GROUP BY 1, 2")
-            .param("c", conversationId).param("user", userId)
+                + SHARED_FROM + query.kind().sql + " GROUP BY 1, 2")
+            .param("c", conversationId).param("user", userId).param("pattern", query.pattern())
             .query((rs, i) -> new SharedCount(rs.getObject("sender_id", UUID.class),
                 Instant.ofEpochSecond(rs.getLong("quarter") * 900), rs.getLong("n")))
             .list();

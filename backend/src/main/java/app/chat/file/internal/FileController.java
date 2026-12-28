@@ -75,7 +75,7 @@ class FileController {
 
     /**
      * 会话里发过的文件，新的在前（order=oldest 旧的在前）；翻页：before（旧的在前时是 after）是上一页最后一个的 seq；
-     * kind=media 只要图片和视频，kind=files 只要别的文件；sender 只要这个人发的；给了 timeZone，第一页带上每天几个、谁发过
+     * kind=media 只要图片和视频，kind=files 只要别的文件；sender 只要这个人发的；q 只要文件名里有这几个字的；给了 timeZone，第一页带上每天几个、谁发过
      */
     @GetMapping("/api/conversations/{conversationId}/files")
     AttachmentService.SharedPage shared(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID conversationId,
@@ -85,6 +85,7 @@ class FileController {
                                         @RequestParam(required = false) Long after,
                                         @RequestParam(defaultValue = "newest") String order,
                                         @RequestParam(required = false) UUID sender,
+                                        @RequestParam(required = false) String q,
                                         @RequestParam(required = false) String timeZone) {
         if (!order.equals("newest") && !order.equals("oldest")) {
             throw ApiException.invalidField("order", "invalid", "order must be newest or oldest");
@@ -92,7 +93,7 @@ class FileController {
         boolean oldestFirst = order.equals("oldest");
         return attachments.shared(conversationId, user.id(),
             new AttachmentRepository.SharedQuery(AttachmentRepository.SharedKind.parse(kind), sender, oldestFirst,
-                oldestFirst ? after : before),
+                oldestFirst ? after : before, q),
             limit, SharedTally.zone(timeZone));
     }
 

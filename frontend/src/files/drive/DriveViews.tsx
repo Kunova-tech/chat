@@ -32,7 +32,6 @@ import { ConfirmDialog, MoveDialog, NameDialog, SendToChatDialog, ShareDialog } 
 import { DrivePreview } from './DrivePreview'
 import { permissions, useItemActions, usePreviewer, type Pending } from './itemActions'
 import { shareSummary } from './shareText'
-import { SameNameDialog } from './SameNameDialog'
 import { enqueueUploads, fromDrop } from './uploads'
 import { ListEmpty } from '../../ui/ListEmpty'
 
@@ -103,21 +102,16 @@ function PendingDialogs({ pending, setPending, parentId, channelId }: {
 }
 
 /** 点名字：文件夹进去，能预览的打开看，别的下载 */
-function ItemLink({ item, className, children, label, folderHref, onFolder, onPreview }: {
+function ItemLink({ item, className, children, label, folderHref, onPreview }: {
   item: DriveItem
   className: string
   children: ReactNode
   label: string
   folderHref: (id: string) => string
-  onFolder?: (id: string) => void
   onPreview?: (item: DriveItem) => void
 }) {
   if (item.folder) {
-    return onFolder ? (
-      <button type="button" className={className} aria-label={label} onClick={() => onFolder(item.id)}>
-        {children}
-      </button>
-    ) : (
+    return (
       <Link to={folderHref(item.id)} className={className} aria-label={label}>
         {children}
       </Link>
@@ -230,24 +224,19 @@ export function ChannelLibraryView({ channelId }: { channelId: string }) {
 /**
  * 一个文件夹（或我的、频道库的最上层）的内容：电脑上一张表，左边能勾选，勾了顶上换成批量操作；
  * 鼠标移上去换成操作；能把文件拖到文件夹上移进去；手机上一行一项，⋯ 打开底部菜单。
- * embedded：放在频道的「文件」分页里，点文件夹不换地址，只换这里显示的文件夹
  */
-export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
+export function DriveBrowser({ folderId, channelId = null }: {
   folderId: string | null
   channelId?: string | null
-  embedded?: boolean
 }) {
   const { t, i18n } = useTranslation()
   const narrow = useMediaQuery(MOBILE)
   const navigate = useNavigate()
   const client = useQueryClient()
   const meId = useMe().data?.id
-  // 放在频道分页里时，打开的文件夹记在这里（不进地址）
-  const [inner, setInner] = useState<string | null>(null)
-  const openId = embedded ? inner : folderId
-  const personal = useDriveFolder(openId, !!openId || !channelId)
-  const library = useChannelLibrary(!openId ? channelId : null)
-  const folder = !openId && channelId ? library : personal
+  const personal = useDriveFolder(folderId, !!folderId || !channelId)
+  const library = useChannelLibrary(!folderId ? channelId : null)
+  const folder = !folderId && channelId ? library : personal
   const actions = useDriveActions()
   const [pending, setPending] = useState<Pending>(null)
   const [menu, setMenu] = useState<{ item: DriveItem; x: number; y: number } | null>(null)
@@ -270,7 +259,6 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
   const shareText = (item: DriveItem) => (item.shares.length === 0 && inherited ? t('drive.inherited') : shareSummary(item.shares, t))
   const uploader = (item: DriveItem) => (item.createdBy && data?.people?.[item.createdBy]) || t('chat.formerMember')
   const folderHref = (id: string) => `/files/drive/${id}`
-  const onFolder = embedded ? (id: string | null) => { setInner(id); setSelected(new Set()) } : undefined
   const refresh = () => void client.invalidateQueries({ queryKey: driveKey })
 
   if (folder.isError) {
@@ -278,11 +266,9 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
       <section className="files-browser">
         <div className="files-status">
           <ErrorNotice error={folder.error} />
-          {!embedded && (
-            <Button variant="quiet" onClick={() => navigate('/files/drive')}>
-              {t('drive.backToMine')}
-            </Button>
-          )}
+          <Button variant="quiet" onClick={() => navigate('/files/drive')}>
+            {t('drive.backToMine')}
+          </Button>
         </div>
       </section>
     )
@@ -290,11 +276,8 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
 
   const folders = items.filter((i) => i.folder).length
   const counts = t('drive.counts', { folders, files: items.length - folders })
-  // 手机上资料页里的频道文件：上面的切换已经写着「频道文件」，长长的权限说明不放（只留几个文件夹、几个文件）
   const lead = channel
-    ? embedded && narrow
-      ? null
-      : t('drive.channelLead')
+    ? t('drive.channelLead')
     : data?.id && !owner
       ? t(`drive.sharedLead.${role}`)
       : data?.shares.length
@@ -342,36 +325,25 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
     setDragging(false)
     if (!writable || !e.dataTransfer.types.includes('Files')) return
     const files = await fromDrop(e.dataTransfer)
-    if (files.length) enqueueUploads(files, openId, refresh, openId ? null : space, items)
+    if (files.length) enqueueUploads(files, folderId, refresh, folderId ? null : space, items)
   }
 
   // 「我的文件」最上一层：手机上分区标签已经写着「我的文件」，标题只留给读屏（is-section）；进了子文件夹照常显示路径
   const crumbs = (
-    <h1 id="drive-title" className={`files-heading drive-crumbs${(!channel || (embedded && narrow)) && !data?.id ? ' is-section' : ''}`}>
+    <h1 id="drive-title" className={`files-heading drive-crumbs${!channel && !data?.id ? ' is-section' : ''}`}>
       {channel ? (
         <>
-          {!embedded && channel.teamId ? (
+          {channel.teamId ? (
             <Link to={`/files/team/${channel.teamId}`} className="drive-crumb">
               {channel.teamName}
             </Link>
           ) : null}
           <span className="drive-crumb-step">
-            {!embedded && <ChevronRightIcon />}
-            {data?.id || !embedded ? (
-              embedded ? (
-                <button type="button" className="drive-crumb" onClick={() => onFolder?.(null)}>
-                  <HashIcon />
-                  {channel.name}
-                </button>
-              ) : (
-                <Link to={`/files/channel/${channel.id}`} className="drive-crumb">
-                  <HashIcon />
-                  {channel.name}
-                </Link>
-              )
-            ) : (
-              <span className="drive-crumb">{t('drive.channelFiles')}</span>
-            )}
+            <ChevronRightIcon />
+            <Link to={`/files/channel/${channel.id}`} className="drive-crumb">
+              <HashIcon />
+              {channel.name}
+            </Link>
           </span>
         </>
       ) : data?.id && owner ? (
@@ -390,10 +362,6 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
           <ChevronRightIcon />
           {i === data.path.length - 1 ? (
             <span className="name-clip">{c.name}</span>
-          ) : onFolder ? (
-            <button type="button" className="drive-crumb name-clip" onClick={() => onFolder(c.id)}>
-              {c.name}
-            </button>
           ) : (
             <Link to={folderHref(c.id)} className="drive-crumb name-clip">
               {c.name}
@@ -404,22 +372,6 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
     </h1>
   )
 
-  const uploadButton = (
-    <label className="btn btn-primary btn-small drive-upload-btn">
-      <UploadIcon />
-      {t('drive.upload')}
-      <input
-        type="file"
-        multiple
-        hidden
-        onChange={(e) => {
-          const list = Array.from(e.target.files ?? []).map((file) => ({ file, path: null }))
-          if (list.length) enqueueUploads(list, openId, refresh, openId ? null : space, items)
-          e.target.value = ''
-        }}
-      />
-    </label>
-  )
 
   const selectionBar = (
     <div className="drive-selection" role="toolbar" aria-label={t('drive.selection', { count: picked.length })}>
@@ -454,7 +406,7 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
 
   return (
     <section
-      className={`files-browser drive-view${dragging ? ' is-dragging' : ''}${embedded ? ' is-embedded' : ''}`}
+      className={`files-browser drive-view${dragging ? ' is-dragging' : ''}`}
       aria-labelledby="drive-title"
       onDragOver={(e) => {
         if (!writable || !e.dataTransfer.types.includes('Files')) return
@@ -474,7 +426,6 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
             {t('drive.newFolder')}
           </Button>
         )}
-        {embedded && writable && !narrow && uploadButton}
         {owner && !channel && data?.id && !narrow && (
           <Button variant="quiet" size="small" onClick={() => setPending({ kind: 'share', item: { ...asItem(data) } })}>
             <UsersIcon />
@@ -490,8 +441,6 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
             {data.sharedAbove && ` · ${t('drive.sharedAbove')}`}
           </p>
           {channel && data.notices != null && !data.id && !narrow && <NoticesSwitch channelId={channel.id} on={data.notices} canChange={owner} />}
-          {/* 手机上没有拖放，上传按钮放在这一行右边 */}
-          {embedded && writable && narrow && uploadButton}
         </div>
       )}
       {/* 手机上「文件更新提醒」单独一行，像设置里的开关行 */}
@@ -515,7 +464,7 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
         <ul className="files-rows">
           {items.map((item) => (
             <li key={item.id} className="files-row">
-              <ItemLink item={item} className="files-row-open" label={t('files.open', { name: item.name })} folderHref={folderHref} onFolder={onFolder} onPreview={openPreview}>
+              <ItemLink item={item} className="files-row-open" label={t('files.open', { name: item.name })} folderHref={folderHref} onPreview={openPreview}>
                 <ItemName
                   item={item}
                   meta={[
@@ -573,7 +522,7 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
                     <Check checked={isPicked} label={t('drive.select', { name: item.name })} onChange={() => toggle(item.id)} />
                   </td>
                   <td>
-                    <ItemLink item={item} className="files-open" label={t('files.open', { name: item.name })} folderHref={folderHref} onFolder={onFolder} onPreview={openPreview}>
+                    <ItemLink item={item} className="files-open" label={t('files.open', { name: item.name })} folderHref={folderHref} onPreview={openPreview}>
                       <ItemName item={item} meta={dropOn === item.id ? <span className="drive-drop-label">{t('drive.dropInto', { name: item.name })}</span> : item.folder ? itemMeta(item) : null} />
                     </ItemLink>
                   </td>
@@ -643,10 +592,9 @@ export function DriveBrowser({ folderId, channelId = null, embedded = false }: {
           setPending(p)
           if (p === null) setSelected(new Set())
         }}
-        parentId={openId}
+        parentId={folderId}
         channelId={space}
       />
-      {embedded && <SameNameDialog />}
     </section>
   )
 }

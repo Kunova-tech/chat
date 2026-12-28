@@ -1312,40 +1312,6 @@ h1.files-heading {
 }
 
 .drive-selection .btn svg,
-.drive-upload-btn svg {
-  width: 15px;
-  height: 15px;
-}
-
-.drive-upload-btn {
-  cursor: pointer;
-}
-
-.drive-view.is-embedded .drive-toolbar .files-heading {
-  font-size: var(--text-md, 15px);
-}
-
-.channel-files {
-  padding: 4px 0;
-}
-
-.channel-files-switch {
-  grid-template-columns: repeat(2, 1fr);
-  max-width: 300px;
-}
-
-.convo-tab-saveable {
-  display: flex;
-  flex-direction: row-reverse;
-  align-items: center;
-  gap: 4px;
-}
-
-.convo-tab-saveable .convo-tab-row {
-  flex: 1;
-  min-width: 0;
-}
-
 .files-team-dot {
   display: grid;
   place-items: center;
@@ -2283,8 +2249,7 @@ h1.files-heading {
   /*
    * 只藏和顶上分区一样的标题（is-section）。网盘的路径、某个团队 / 同事 / 聊天的文件，标题是唯一说明在看谁的，要留着
    */
-  .files-page .files-heading.is-section,
-  .channel-files .files-heading.is-section {
+  .files-page .files-heading.is-section {
     position: absolute;
     width: 1px;
     height: 1px;

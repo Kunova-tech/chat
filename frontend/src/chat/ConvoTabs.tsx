@@ -8,8 +8,7 @@ import { EventDialog } from '../calendar/EventDialog'
 import { useNow } from '../calendar/useNow'
 import { CalendarIcon, ChatIcon, FileIcon, PinIcon, PlusIcon } from '../ui/icons'
 import { useSharedFiles } from './detailsPanelState'
-import { SharedContent, SharedSection } from './SharedContent'
-import { DriveBrowser } from '../files/drive/DriveViews'
+import { SharedContent } from './SharedContent'
 import '../styles/files.css'
 import type { MemberMap } from './names'
 import { PinsTab } from './PinsTab'
@@ -59,40 +58,6 @@ export function ConvoTabBar({ conversation: c, tab, onChange }: {
   )
 }
 
-/**
- * 频道的「文件」分页：上面切换「频道文件」（大家一起放的文件库）和「聊天里发过的」。
- * onlyFiles：手机资料页里媒体、链接各有自己的分页，「聊天里发过的」只列文件
- */
-export function ChannelFiles({ conversation: c, members, onlyFiles = false }: { conversation: Conversation; members: MemberMap; onlyFiles?: boolean }) {
-  const { t } = useTranslation()
-  const [part, setPart] = useState<'library' | 'chat'>('library')
-  return (
-    <div className="channel-files">
-      <div className="shared-switch channel-files-switch" role="tablist" aria-label={t('drive.channelFiles')}>
-        {(['library', 'chat'] as const).map((key) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={part === key}
-            className={`shared-switch-item${part === key ? ' is-current' : ''}`}
-            onClick={() => setPart(key)}
-          >
-            {t(key === 'library' ? 'drive.channelFiles' : 'drive.sentInChat')}
-          </button>
-        ))}
-      </div>
-      {part === 'library' ? (
-        <DriveBrowser key={c.id} folderId={null} channelId={c.id} embedded />
-      ) : onlyFiles ? (
-        <SharedSection key={c.id} conversation={c} members={members} section="files" />
-      ) : (
-        <SharedContent key={c.id} conversation={c} members={members} />
-      )}
-    </div>
-  )
-}
-
 /** 选了「文件」「置顶」「日程」时，消息列表的位置换成这一页 */
 export function ConvoTabPanel({ conversation: c, tab, members, canPin = true }: {
   conversation: Conversation
@@ -103,7 +68,7 @@ export function ConvoTabPanel({ conversation: c, tab, members, canPin = true }: 
 }) {
   return (
     <div className={`convo-tab-panel${tab === 'pins' ? ' is-pins' : ''}`} role="tabpanel">
-      {tab === 'files' && (c.type === 'channel' && !c.parentId ? <ChannelFiles conversation={c} members={members} /> : <SharedContent key={c.id} conversation={c} members={members} />)}
+      {tab === 'files' && <SharedContent key={c.id} conversation={c} members={members} />}
       {tab === 'pins' && <PinsTab conversation={c} members={members} canPin={canPin} />}
       {tab === 'schedule' && <ScheduleTab conversation={c} />}
     </div>

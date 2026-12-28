@@ -12,9 +12,11 @@ import type { Where } from './useWhere'
 /** 文件类型的小方块：PDF 红、Word 蓝、Excel 绿…，上面写几个字母 */
 export function FileBadgeIcon({ file, size }: { file: Pick<CenterFile, 'mimeType' | 'fileName'>; size?: 'lg' }) {
   const badge = fileBadge(file.mimeType, file.fileName)
+  // 认不出是哪一类的，写它自己的扩展名（APK、HEIC），比「FILE」有用
+  const ext = badge === 'file' ? (/\.([a-z0-9]{1,4})$/i.exec(file.fileName)?.[1].toUpperCase() ?? null) : null
   return (
     <span className={`file-badge file-badge-${badge}${size ? ` file-badge-${size}` : ''}`} aria-hidden="true">
-      {BADGE_TEXT[badge]}
+      {ext ?? BADGE_TEXT[badge]}
     </span>
   )
 }

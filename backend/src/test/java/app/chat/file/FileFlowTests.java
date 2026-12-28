@@ -831,6 +831,13 @@ class FileFlowTests extends IntegrationTest {
         assertThat(rest.path("hasMore").asBoolean()).isFalse();
         assertThat(rest.path("total").isNull()).isTrue();
 
+        // 按文件名找：不分大小写，% 就是 %，不是「什么都行」；总数也只算找到的
+        var found = t.admin().get(url + "&timeZone=UTC&q=D.PN").json();
+        assertThat(names(found)).containsExactly("d.png");
+        assertThat(found.path("total").asLong()).isEqualTo(1);
+        assertThat(found.path("days").get(0).path("count").asLong()).isEqualTo(1);
+        assertThat(names(t.admin().get(url + "&q=_.png").json())).isEmpty();
+
         // 只看成员发的：每天几个跟着筛选，谁发过不跟着（换个人筛还要选得到）
         var mine = t.admin().get(url + "&timeZone=Asia/Kuala_Lumpur&sender=" + t.memberId()).json();
         assertThat(names(mine)).containsExactly("d.png");

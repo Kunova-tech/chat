@@ -2439,6 +2439,10 @@ paths:
           in: query
           description: 只要这个人发的；total、days 也只算这个人的
           schema: { type: string, format: uuid }
+        - name: q
+          in: query
+          description: 只要文件名里有这几个字的（不分大小写）；total、days、senders 也只算这些
+          schema: { type: string }
         - name: timeZone
           in: query
           description: 看的人的时区（例如 Asia/Kuala_Lumpur）。给了，第一页就带 days 和 senders；不认识的按 UTC 算

@@ -9248,8 +9248,7 @@ button.camera-glass:disabled {
   border-color: var(--violet);
 }
 
-.convo-tab-icon,
-.convo-tab-thumb {
+.convo-tab-icon {
   flex: none;
   width: 40px;
   height: 40px;
@@ -9557,7 +9556,101 @@ button.camera-glass:disabled {
   cursor: pointer;
 }
 
-/* 文件、链接：小卡片铺满聊天栏，最窄 280，一行最多 4 张；手机一行一张 */
+/* 文件：一天一块，一行一个。左边彩色类型、名字、谁发的多大，右边几点和操作 */
+.shared-files {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  list-style: none;
+}
+
+.shared-file {
+  display: flex;
+  align-items: center;
+  padding-right: 10px;
+}
+
+.shared-file + .shared-file {
+  border-top: 1px solid var(--line);
+}
+
+.shared-file:hover {
+  background: var(--hover);
+}
+
+.shared-file-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 0;
+  background: none;
+  color: var(--mist);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.shared-file-open:focus-visible {
+  outline-offset: -2px;
+}
+
+.shared-file-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.shared-file-name {
+  font-weight: 550;
+}
+
+.shared-file-name:not(.name-clip) {
+  display: flex;
+  min-width: 0;
+  white-space: pre;
+}
+
+.shared-file-tail {
+  flex: none;
+}
+
+.shared-file-meta,
+.shared-file-time {
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.shared-file-time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.shared-file-actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.files-filter.shared-search {
+  flex: 0 1 200px;
+  margin: 0;
+  border-color: var(--line-strong);
+  border-radius: var(--r-control);
+  background: var(--card);
+  min-width: 0;
+  height: 36px;
+}
+
+/* 链接：小卡片铺满聊天栏，最窄 280，一行最多 4 张；手机一行一张 */
 .shared-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, max(280px, (100% - 36px) / 4)), 1fr));
@@ -9732,6 +9825,27 @@ button.camera-glass:disabled {
 
   .shared-cards {
     gap: 6px;
+  }
+
+  /* 手机上点一行就是下载或打开，右边只留「跳到那条消息」；找文件的框单独一行 */
+  .shared-file .shared-file-extra {
+    display: none;
+  }
+
+  .shared-file {
+    padding-right: 6px;
+  }
+
+  .shared-file-open {
+    padding: 10px 6px 10px 12px;
+  }
+
+  .shared-filters {
+    flex-wrap: wrap;
+  }
+
+  .files-filter.shared-search {
+    flex: 1 1 100%;
   }
 
   /* 格子太小，名字和时间写不下 */

@@ -38,4 +38,5 @@
 
 - 正式环境多一个 `docs` 容器（大约 1 GB 内存上限），部署见 `docs/runbook.md`。它停了只影响 Office 文件的预览。
 - `drive_items.owner_id` 可以为空了：按人算空间、列「我的文件」的查询都要带 `owner_id = :me`，别把频道的算进去。
-- 前端网盘表格（`files/drive/DriveViews.tsx` 的 `DriveBrowser`）同时用在「文件」页和频道的「文件」分页（`embedded`，点文件夹不换地址）。
+- 前端网盘表格（`files/drive/DriveViews.tsx` 的 `DriveBrowser`）用在「文件」页。2026-12-28 起频道的「文件」分页只列聊天里发过的（媒体、文件、链接），不再放频道文件库；
+  文件库和里面的文件还在，从左边「文件」→ 团队进去（`/files/channel/:channelId`）。

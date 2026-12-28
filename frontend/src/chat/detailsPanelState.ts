@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
 import { deviceTimeZone } from '../api/calendar'
 import { api } from '../api/client'
@@ -36,16 +36,17 @@ interface SharedPage {
 /** 「文件」分页里的分类：全部（头部的数字、详情面板）、媒体（图片和视频）、文件（别的） */
 export type SharedKind = 'all' | 'media' | 'files'
 
-/** 「媒体」「文件」「链接」上面的筛选和排序；sender 是空的就是所有人 */
+/** 「媒体」「文件」「链接」上面的筛选和排序；sender 是空的就是所有人；q 按文件名找，只有「文件」用 */
 export interface SharedFilter {
   sender: string
   order: 'newest' | 'oldest'
+  q: string
 }
 
-export const NO_FILTER: SharedFilter = { sender: '', order: 'newest' }
+export const NO_FILTER: SharedFilter = { sender: '', order: 'newest', q: '' }
 
 export const sharedFilesKey = (conversationId: string, kind: SharedKind = 'all', filter: SharedFilter = NO_FILTER) =>
-  ['conversations', conversationId, 'files', kind, filter.order, filter.sender] as const
+  ['conversations', conversationId, 'files', kind, filter.order, filter.sender, kind === 'files' ? filter.q : ''] as const
 
 /** 会话里的文件，一页 30 个，往前翻（旧的在前时往后翻） */
 export function useSharedFiles(conversationId: string, enabled = true, kind: SharedKind = 'all', filter: SharedFilter = NO_FILTER) {
@@ -57,12 +58,15 @@ export function useSharedFiles(conversationId: string, enabled = true, kind: Sha
       if (kind !== 'all') query.set('kind', kind)
       if (filter.order === 'oldest') query.set('order', 'oldest')
       if (filter.sender) query.set('sender', filter.sender)
+      if (kind === 'files' && filter.q) query.set('q', filter.q)
       if (kind !== 'all') query.set('timeZone', deviceTimeZone())
       const qs = query.toString()
       return api<SharedPage>(`/api/conversations/${conversationId}/files${qs ? `?${qs}` : ''}`)
     },
     initialPageParam: null as number | null,
     getNextPageParam: (last) => (last.hasMore ? (last.files.at(-1)?.seq ?? null) : null),
+    // 打字找文件时先留着上一次的结果，不闪一下空白
+    placeholderData: kind === 'files' && filter.q ? keepPreviousData : undefined,
     enabled,
   })
 }

@@ -418,10 +418,10 @@ class AttachmentService implements MessageAttachments {
         }
         if (zone == null) {
             return new SharedPage(files, hasMore,
-                attachments.countShared(conversationId, userId, query.kind(), query.sender()), null, null);
+                attachments.countShared(conversationId, userId, query), null, null);
         }
         var tally = new SharedTally(zone, query.sender());
-        for (var c : attachments.countSharedByQuarter(conversationId, userId, query.kind())) {
+        for (var c : attachments.countSharedByQuarter(conversationId, userId, query)) {
             tally.add(c.senderId(), c.quarter(), c.count());
         }
         return new SharedPage(files, hasMore, tally.total(), tally.days(), tally.senders());
