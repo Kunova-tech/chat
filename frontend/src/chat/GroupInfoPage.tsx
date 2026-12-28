@@ -65,7 +65,7 @@ export function GroupInfoPage() {
         <h1 className="convo-title">{t('chat.groupInfo')}</h1>
       </header>
       <div className="group-info-scroll">
-        <div className="group-info-content">
+        <div className={groupRoles(c, me.id).isManager ? 'group-info-content is-manage' : 'group-info-content'}>
           <GroupInfoBody conversation={c} onPerson={setCardFor} />
         </div>
       </div>
@@ -254,7 +254,9 @@ function GroupInfoBody({ conversation: c, onPerson }: { conversation: Conversati
                     <span className="visually-hidden">{presenceLabel(status, t)}</span>
                   )}
                 </span>
-                {badge && <span className="group-member-badge">{badge}</span>}
+                {badge && (
+                  <span className={id === roles.ownerId ? 'group-member-badge group-owner-badge' : 'group-member-badge'}>{badge}</span>
+                )}
                 {/* 停用的人还是写出来：不能再找他了，要让人看得见 */}
                 {person?.active === false && <span className="group-member-state">{t('chat.cardDeactivated')}</span>}
               </>

@@ -5501,8 +5501,6 @@ button.group-member:hover {
   grid-template-columns: 1fr 1fr;
   grid-auto-rows: 1fr;
   place-content: stretch;
-  padding: 7%;
-  gap: 4%;
 }
 
 .group-avatar.is-grid[data-count='3'] .group-avatar-cell:nth-child(3) {
@@ -8375,7 +8373,7 @@ button.camera-glass:disabled {
   margin: -4px 0 4px;
 }
 
-/* 「成员」和下面的「添加成员」两块卡片：一栏时跟着整页排；电脑两栏时一起放在右栏，右栏整栏自己滚 */
+/* 「成员」和下面的「添加成员」两块卡片：一栏时跟着整页排；电脑两栏时一起放在右栏 */
 .channel-people {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -8394,7 +8392,7 @@ button.camera-glass:disabled {
 }
 
 /* 横幅里的字：窄的时候当它不存在，名字、人数直接跟着横幅居中排 */
-.channel-hero-text {
+.group-hero-text {
   display: contents;
 }
 
@@ -8404,13 +8402,6 @@ button.camera-glass:disabled {
   color: var(--mist);
   font-size: var(--text-sm);
   line-height: 1.55;
-}
-
-/* 成员里的「频道主」：紫色小标签，名单里一眼找得到 */
-.channel-owner-badge {
-  padding: 2px 8px;
-  background: var(--sel);
-  color: var(--accent-text);
 }
 
 /* 只能看的两条规矩（电脑）：右边写已开启 / 已关闭 */
@@ -8660,8 +8651,8 @@ button.camera-glass:disabled {
   line-height: 1.5;
 }
 
-/* 群信息页在电脑上（内容区够宽，≥ 820px）：左右两栏，像 Teams。
- * 左栏 340px：群图标那块也是卡片，下面群资料、解散；右栏是成员，占满整个高度，名单在卡片里自己滚。
+/* 群信息页、管理频道页在电脑上（内容区够宽，≥ 820px）是同一个样子：铺满内容区，上面一条横幅（图标、名字、说明），
+ * 下面左边 340px 的设置和解散 / 删除，右边成员，一行排几个；整页一起滚，卡片不各滚各的。
  * 按内容区宽度（容器查询）判断，不按窗口：窗口窄、左边还有聊天列表时还是一栏。手机外框里永远一栏 */
 .group-info-scroll {
   container-type: inline-size;
@@ -8670,80 +8661,26 @@ button.camera-glass:disabled {
 @container (min-width: 820px) {
   .group-info-content {
     grid-template-columns: 340px minmax(0, 1fr);
-    /* 最后一行 minmax(0, 1fr)：不让长名单把行撑高，名单在卡片里自己滚 */
-    grid-template-rows: auto auto minmax(0, 1fr);
-    grid-template-areas:
-      'hero members'
-      'profile members'
-      'danger members';
-    align-items: start;
-    gap: 20px 24px;
-    max-width: 1120px;
-    height: 100%;
-    padding: 28px 32px;
-  }
-
-  .group-hero {
-    grid-area: hero;
-    padding: 28px 20px 22px;
-    border: 1px solid var(--line);
-    border-radius: var(--r-panel);
-    background: var(--panel);
-  }
-
-  .group-card-profile {
-    grid-area: profile;
-  }
-
-  .group-card-danger {
-    grid-area: danger;
-  }
-
-  /* 左栏窄，解散的说明和按钮上下排，按钮占满一行 */
-  .group-card-danger .btn {
-    flex: 1 1 100%;
-  }
-
-  .group-card-members {
-    grid-area: members;
-    align-self: start; /* 人少时卡片跟内容一样高，人多时最多到底，名单在里面滚 */
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    max-height: 100%;
-  }
-
-  .group-info-page .group-card-members .group-members {
-    flex: 0 1 auto;
-    /* 行不被拉高：名单是 grid，默认会把多出来的高度分给每一行 */
-    align-content: start;
-    min-height: 0;
-    overflow-y: auto;
-  }
-}
-
-/* 管理频道页在电脑上：铺满内容区，不缩在中间。上面一条横幅，下面左边设置、右边成员；整页一起滚，卡片不再各滚各的。
- * 写在群信息页那一段后面，盖过它的两栏 */
-@container (min-width: 820px) {
-  .channel-info-page .group-info-content {
-    grid-template-columns: 340px minmax(0, 1fr);
+    /* 最后一行 minmax(0, 1fr)：成员多出来的高度都算在最后一行，不把左边的卡片撑开 */
     grid-template-rows: auto auto minmax(0, 1fr);
     grid-template-areas:
       'hero hero'
       'profile members'
       'danger members';
-    gap: 16px;
+    align-items: start;
     max-width: none;
-    height: auto;
     padding: 20px 24px 32px;
   }
 
-  .channel-info-page .group-hero {
+  .group-hero {
+    grid-area: hero;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 12px 20px;
     padding: 20px 24px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-panel);
     background: linear-gradient(100deg, var(--violet-soft), transparent 60%), var(--panel);
     text-align: left;
   }
@@ -8755,69 +8692,112 @@ button.camera-glass:disabled {
     border-radius: 22px;
   }
 
-  .channel-info-page .channel-hero-button {
+  .group-hero > :is(.avatar, .group-avatar, .group-hero-pick, .channel-hero-button),
+  .group-hero-pick :is(.avatar, .group-avatar) {
     margin-bottom: 0;
     border-radius: 22px;
   }
 
-  .channel-hero-text {
+  .group-hero-text {
     display: block;
     flex: 1 1 300px;
     min-width: 0;
   }
 
-  .channel-hero-text .group-hero-sub {
+  .group-hero-text .group-hero-sub {
     margin-top: 4px;
   }
 
-  .channel-info-page .channel-info-policy {
-    gap: 16px;
+  .group-hero-text .group-hero-note {
+    max-width: none;
+    margin: 6px 0 0;
   }
 
-  /* 换图标没成功的提示：在图标和名字下面占一整行 */
-  .channel-info-page .group-hero > .notice {
+  /* 换图标的按钮在横幅最右边 */
+  .group-hero-actions {
+    margin-top: 0;
+  }
+
+  /* 换图标没成功的提示：在图标和名字下面占一整行；没有提示时不占地方 */
+  .group-hero > [role='alert'] {
     order: 1;
     flex: 1 1 100%;
   }
 
+  .group-hero > [role='alert']:empty {
+    position: absolute;
+  }
+
+  .group-card-profile {
+    grid-area: profile;
+  }
+
+  .channel-info-policy {
+    gap: 16px;
+  }
+
+  .group-card-danger {
+    grid-area: danger;
+  }
+
+  /* 左栏窄，解散的说明和按钮上下排，按钮占满一行 */
+  .group-card-danger .btn {
+    flex: 1 1 100%;
+  }
+
+  .group-card-members,
   .channel-people {
     grid-area: members;
-    align-self: start;
   }
 
-  .channel-info-page .channel-people .group-card-members {
-    max-height: none;
+  .group-info-page .group-member-search {
+    width: 100%;
+    max-width: 360px;
   }
 
-  /* 一人一格，宽度够排几个就几个；能管的人每格右边还有「转让」「移除」，格子要宽一些 */
-  .channel-info-page .channel-people .group-members {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  /* 一人一格，宽度够排几个就几个；能管的人每格右边还有按钮，格子要宽一些（频道有「转让」「移除」两个） */
+  .group-info-page .group-members {
+    --member-cell: 300px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--member-cell)), 1fr));
+    align-items: start; /* 展开「管理」的那格变高，同一行别的格不跟着拉高 */
     gap: 4px 8px;
     margin: 0 -8px;
     overflow: visible;
   }
 
-  .channel-info-page .is-manage .channel-people .group-members {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr));
+  .group-info-page .is-manage .group-members {
+    --member-cell: 360px;
   }
 
-  .channel-info-page .channel-people .group-members > li {
+  .channel-info-page .is-manage .group-members {
+    --member-cell: 430px;
+  }
+
+  .group-info-page .group-members > li,
+  .group-info-page .group-members > li + li {
     min-width: 0;
     border-top: 0;
     border-radius: 12px;
   }
 
-  .channel-info-page .channel-people .group-members > li:hover {
+  .group-info-page .group-members > li:not(.is-managing):hover {
     background: var(--hover);
   }
 
-  .channel-info-page .channel-people button.group-member:hover {
+  .group-info-page button.group-member:hover {
     background: none;
   }
 
-  .channel-info-page .channel-people .group-member {
+  .group-info-page .group-member {
     padding: 8px;
     border-radius: 12px;
+  }
+
+  /* 「群主」「频道主」：紫色小标签，名单里一眼找得到 */
+  .group-owner-badge {
+    padding: 2px 8px;
+    background: var(--sel);
+    color: var(--accent-text);
   }
 }
 

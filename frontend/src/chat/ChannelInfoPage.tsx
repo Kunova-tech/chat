@@ -66,7 +66,7 @@ export function ChannelInfoPage() {
         <div className={manage ? 'group-info-content is-manage' : 'group-info-content'}>
           <div className="group-hero">
             <ChannelHeroIcon conversation={c} editable={manage} />
-            <div className="channel-hero-text">
+            <div className="group-hero-text">
               <h2 className="group-hero-name name-wrap">{mobile ? c.name : `# ${c.name}`}</h2>
               <p className="group-hero-sub">
                 {t('teams.memberCount', { count: c.memberIds.length })}
@@ -225,7 +225,7 @@ function ChannelMembersCard({ conversation: c, canManage, onPerson }: {
                 {label}
                 {id === me?.id && t('common.you')}
               </span>
-              {id === c.createdBy && <span className="group-member-badge channel-owner-badge">{t('chat.channelCreator')}</span>}
+              {id === c.createdBy && <span className="group-member-badge group-owner-badge">{t('chat.channelCreator')}</span>}
             </>
           )
           return (

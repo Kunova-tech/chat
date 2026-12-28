@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { deleteGroupIcon, uploadGroupIcon } from '../api/chats'
 import { patchConversation } from '../api/conversations'
 import type { Conversation } from '../api/types'
+import { useMobileShell } from '../app/mobile/useMobileShell'
 import { CropFrame } from '../profile/AvatarEditor'
 import { ACCEPT, MAX_BYTES, OUT, VIEW, decode, paint, uploadError, type Crop } from '../profile/cropImage'
 import { minZoom } from '../profile/cropSquare'
@@ -13,11 +14,12 @@ import { CameraIcon } from '../ui/icons'
 import { ConversationAvatar } from './ConversationAvatar'
 import type { MemberMap } from './names'
 
-/** 群信息页顶部的大图标 */
-const HERO_SIZE = 96
+/** 群信息页顶部的大图标：手机上居中一大块，电脑上在横幅里，小一点（和频道页一样大） */
+const HERO_SIZE = { mobile: 96, desktop: 80 }
 
 /**
- * 群信息页最上面居中的一块：大群图标（没有就是成员头像拼的），下面群名和人数（children），再下面「更换图标」和「移除」。
+ * 群信息页最上面的一块：大群图标（没有就是成员头像拼的）、群名和人数（children）、「更换图标」和「移除」。
+ * 手机和窄的时候居中从上往下排；电脑上够宽时是一条横幅，按钮在最右边。
  * 选好图片后和个人头像一样在弹窗里拖动、缩放选一个正方形，浏览器裁成 512×512 JPEG 再上传。
  * 换好、移除后马上改缓存里的会话；其他成员和自己的其他设备靠 conversation.icon 推送
  */
@@ -39,17 +41,20 @@ export function GroupIconEditor({
   children?: ReactNode
 }) {
   const { t } = useTranslation()
+  const size = useMobileShell() ? HERO_SIZE.mobile : HERO_SIZE.desktop
   if (readOnly) {
     return (
       <div className="group-hero">
-        <ConversationAvatar conversation={c} members={members} meId={meId} title={title} size={HERO_SIZE} />
-        {children}
-        <p className="field-hint group-hero-note">{t('chat.groupLockedHint')}</p>
+        <ConversationAvatar conversation={c} members={members} meId={meId} title={title} size={size} />
+        <div className="group-hero-text">
+          {children}
+          <p className="field-hint group-hero-note">{t('chat.groupLockedHint')}</p>
+        </div>
       </div>
     )
   }
   return (
-    <GroupIconEditable conversation={c} members={members} meId={meId} title={title}>
+    <GroupIconEditable conversation={c} members={members} meId={meId} title={title} size={size}>
       {children}
     </GroupIconEditable>
   )
@@ -60,12 +65,14 @@ function GroupIconEditable({
   members,
   meId,
   title,
+  size,
   children,
 }: {
   conversation: Conversation
   members: MemberMap
   meId: string
   title: string
+  size: number
   children?: ReactNode
 }) {
   const { t } = useTranslation()
@@ -160,12 +167,12 @@ function GroupIconEditable({
         title={t('chat.groupIconHint')}
         onClick={() => input.current?.click()}
       >
-        <ConversationAvatar conversation={c} members={members} meId={meId} title={title} size={HERO_SIZE} />
+        <ConversationAvatar conversation={c} members={members} meId={meId} title={title} size={size} />
         <span className="group-hero-camera">
           <CameraIcon width={16} height={16} />
         </span>
       </button>
-      {children}
+      <div className="group-hero-text">{children}</div>
       <div className="avatar-actions group-hero-actions">
         <Button variant="quiet" size="small" onClick={() => input.current?.click()}>
           {c.iconUrl ? t('chat.groupIconChange') : t('chat.groupIconUpload')}
