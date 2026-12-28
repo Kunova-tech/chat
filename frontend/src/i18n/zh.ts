@@ -659,6 +659,10 @@ export const zh = {
     dayCount_other: '{{count}} 个',
     moreLinks: '更早的链接',
     jumpTo: '跳到 {{name}} 发的那条消息',
+    deleteName: '删除 {{name}}',
+    deleteFilesNote: '这条消息里一共有 {{count}} 个文件，会一起删除。',
+    deleteTextNote: '消息里写的字也会一起删除。',
+    deleteLinkNote: '删除的是整条消息，不只是这个网址。',
   },
   membersColumn: {
     leads: '负责人',

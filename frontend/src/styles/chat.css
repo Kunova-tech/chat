@@ -9679,6 +9679,36 @@ button.camera-glass:disabled {
   cursor: pointer;
 }
 
+/* 图片右上角的删除：鼠标停上去、键盘走到时出来；手指点的设备没有（点开大图里删） */
+.shared-tile-item {
+  position: relative;
+}
+
+.files-act.shared-tile-delete {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  opacity: 0;
+}
+
+.files-act.shared-tile-delete:hover {
+  background: rgb(0 0 0 / 0.75);
+  color: #fff;
+}
+
+.shared-tile-item:hover .shared-tile-delete,
+.shared-tile-delete:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .files-act.shared-tile-delete {
+    display: none;
+  }
+}
+
 /* 文件：一天一块，一行一个。左边彩色类型、名字、谁发的多大，右边几点和操作 */
 .shared-files {
   margin: 0;
@@ -9887,6 +9917,10 @@ button.camera-glass:disabled {
   border-radius: 12px;
   background: var(--card);
   color: var(--mist);
+}
+
+.shared-link .files-act {
+  flex: none;
 }
 
 .shared-link-url {
