@@ -90,7 +90,7 @@ class AdminService {
         });
         var after = users.findById(employeeId).orElseThrow();
         if (!before.displayName().equals(after.displayName())) {
-            events.publishEvent(new ProfileChanged(after.id(), after.displayName(), after.locale(), after.theme(), true,
+            events.publishEvent(new ProfileChanged(after.id(), after.displayName(), after.locale(), after.theme(), after.wallpaper(), true,
                 AvatarService.url(after.id(), after.avatarKey()), false, false));
         }
         return employee(after);
@@ -116,7 +116,7 @@ class AdminService {
         });
         var after = users.findById(employeeId).orElseThrow();
         if (Boolean.TRUE.equals(changed)) {
-            events.publishEvent(new ProfileChanged(after.id(), after.displayName(), after.locale(), after.theme(), false,
+            events.publishEvent(new ProfileChanged(after.id(), after.displayName(), after.locale(), after.theme(), after.wallpaper(), false,
                 AvatarService.url(after.id(), after.avatarKey()), false, true));
         }
         return employee(after);
@@ -145,7 +145,7 @@ class AdminService {
         });
         for (var id : moved) {
             users.findById(id).ifPresent(u -> events.publishEvent(new ProfileChanged(u.id(), u.displayName(), u.locale(),
-                u.theme(), false, AvatarService.url(u.id(), u.avatarKey()), false, true)));
+                u.theme(), u.wallpaper(), false, AvatarService.url(u.id(), u.avatarKey()), false, true)));
         }
         return departments.row(companyId, departmentId);
     }
@@ -402,7 +402,7 @@ class AdminService {
             revoker.revoke(user.id());
         });
         var gone = users.findById(employeeId).orElseThrow();
-        events.publishEvent(new ProfileChanged(gone.id(), gone.displayName(), gone.locale(), gone.theme(), true,
+        events.publishEvent(new ProfileChanged(gone.id(), gone.displayName(), gone.locale(), gone.theme(), gone.wallpaper(), true,
             null, true, true));
     }
 
