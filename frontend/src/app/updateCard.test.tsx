@@ -50,14 +50,23 @@ describe('UpdateCard', () => {
     expect(screen.getByRole('status')).toHaveTextContent('0.8.1')
   })
 
-  it('points older Windows shells to the tray, with the installer as a fallback', async () => {
+  it('points older Windows shells to the tray, without an installer to download', async () => {
     await open(info('0.6.2'))
     expect(screen.getByRole('status')).toHaveTextContent('点「重启并更新」')
-    const link = screen.getByRole('link', { name: '下载安装包' })
-    expect(link).toHaveAttribute('href', '/desktop/Chat-Setup-0.7.0.exe')
+    expect(screen.queryByRole('link')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '知道了' }))
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('offers the installer on Mac, which cannot update itself', async () => {
+    const manifest = JSON.stringify({ version: '0.7.0', path: 'Chat-0.7.0-mac.dmg' })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(manifest, { headers: { 'content-type': 'application/json' } })))
+    await open({ ...info('0.6.2'), platform: 'mac' })
+    const link = screen.getByRole('link', { name: '下载新版' })
+    expect(link).toHaveAttribute('href', '/desktop/mac/Chat-0.7.0-mac.dmg')
     link.addEventListener('click', (e) => e.preventDefault())
     fireEvent.click(link)
-    expect(screen.getByRole('status')).toHaveTextContent('在「下载」文件夹里双击安装包')
+    expect(screen.getByRole('status')).toHaveTextContent('拖进「应用程序」')
   })
 
   it('says nothing when the shell is already the latest', async () => {
