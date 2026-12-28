@@ -217,7 +217,7 @@ export function VideoEditor({ src: url, initial, onClose, onDone, place }: {
   const ready = size.width > 0 && duration > 0
 
   return (
-    <Dialog open title={t('videoEditor.title')} onClose={onClose} className={`image-editor-dialog${place ? ' is-pane' : ''}`}
+    <Dialog open title={t('videoEditor.title')} onClose={onClose} keepOpen className={`image-editor-dialog${place ? ' is-pane' : ''}`}
       style={place ? paneStyle(place) : undefined}>
       <div className="image-editor video-editor">
         <div className="image-editor-top">

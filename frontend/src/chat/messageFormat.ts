@@ -2,8 +2,25 @@ import type { TFunction } from 'i18next'
 import type { Message } from '../api/types'
 import { displayName, type MemberMap } from './names'
 
-/** @频道 在两种界面语言里的写法；看消息的人不一定和发消息的人用同一种语言 */
-export const MENTION_ALL_LABELS = ['@频道', '@channel']
+/** 提醒频道里所有人的写法，两种界面语言一样 */
+export const MENTION_ALL = '@all'
+
+/** 以前按界面语言写成 @频道、@channel：旧消息里还有，照样标出来、编辑时照样算 */
+export const OLD_MENTION_ALL_LABELS = ['@频道', '@channel']
+
+// 单独的 @all（大小写不分）：前后连着英文字母、数字的不算，比如 @Allen、me@all.com。不用后行断言，旧 iPhone 不认识
+const ALL_WORD = /(^|[^a-z0-9_.+/-])@all(?![a-z0-9_])/i
+
+/**
+ * 正文是不是在 @ 所有人，是就返回用的写法。从候选里选的、自己手打的 @all 都算；
+ * picked 是选过的「@名字」，先去掉，名字叫「All Star」的人不会变成 @ 所有人。old 是编辑旧消息时原来的写法
+ */
+export function mentionAllIn(body: string, picked: Iterable<string>, old: string | null): string | null {
+  if (old !== null && OLD_MENTION_ALL_LABELS.includes(old) && body.includes(old)) return old
+  let rest = body
+  for (const label of picked) rest = rest.replaceAll(label, ' ')
+  return ALL_WORD.test(rest) ? MENTION_ALL : null
+}
 
 export function time(iso: string, lang: string) {
   return new Intl.DateTimeFormat(lang === 'en' ? 'en' : 'zh-CN', { hour: '2-digit', minute: '2-digit' }).format(new Date(iso))
@@ -38,10 +55,19 @@ export function editedTime(iso: string, lang: string, now = new Date(), short = 
 export interface Token {
   text: string
   me: boolean
+  /** 大小写不分，后面连着英文字母、数字的不算（@all，不标 @Allen） */
+  word?: boolean
+}
+
+/** 正文从 at 开始是不是这个 @ */
+export function tokenAt(body: string, at: number, token: Token) {
+  if (!token.word) return body.startsWith(token.text, at)
+  const end = at + token.text.length
+  return body.slice(at, end).toLowerCase() === token.text && !/[a-z0-9_]/i.test(body.charAt(end))
 }
 
 /**
- * 要标出来的 @：只有被 @ 的人自己看得到高亮（他的名字，或者 @频道）。
+ * 要标出来的 @：只有被 @ 的人自己看得到高亮（他的名字，或者 @all）。
  * 发消息的人和其他人看到的是普通文字。
  */
 export function mentionTokens(
@@ -53,6 +79,9 @@ export function mentionTokens(
   if (m.senderId === meId) return []
   const tokens: Token[] = []
   if (m.mentionIds.includes(meId)) tokens.push({ text: `@${displayName(members, meId, t)}`, me: true })
-  if (m.mentionsAll) for (const text of MENTION_ALL_LABELS) tokens.push({ text, me: true })
+  if (m.mentionsAll) {
+    tokens.push({ text: MENTION_ALL, me: true, word: true })
+    for (const text of OLD_MENTION_ALL_LABELS) tokens.push({ text, me: true })
+  }
   return tokens
 }

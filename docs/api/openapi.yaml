@@ -2288,7 +2288,7 @@ paths:
                   maxItems: 50
                   items: { type: string, format: uuid }
                   description: 被 @ 的人。不在会话里的人会被忽略。正文里照常写「@名字」，前端据此高亮
-                mentionsAll: { type: boolean, description: "@频道（只在频道里有效）" }
+                mentionsAll: { type: boolean, description: "@all（只在频道里有效）" }
                 attachmentIds:
                   type: array
                   maxItems: 10
@@ -2353,7 +2353,7 @@ paths:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
     put:
       tags: [notifications]
-      summary: 这个会话的通知设置（只影响自己）。频道里 all 和 mentions 一样，都只在 @我 或 @频道 时推送
+      summary: 这个会话的通知设置（只影响自己）。频道里 all 和 mentions 一样，都只在 @我 或 @all 时推送
       requestBody:
         required: true
         content:
@@ -5388,7 +5388,7 @@ components:
         lastSeq: { type: integer, format: int64 }
         lastReadSeq: { type: integer, format: int64, description: 我读到的位置；不是成员时为 0 }
         unreadCount: { type: integer, format: int64 }
-        mentionCount: { type: integer, format: int64, description: 读到的位置之后、提到我（或 @频道）的消息数，侧栏标「需要你处理」 }
+        mentionCount: { type: integer, format: int64, description: 读到的位置之后、提到我（或 @all）的消息数，侧栏标「需要你处理」 }
         pinned: { type: boolean, description: 我有没有置顶它 }
         pinPosition: { type: [number, "null"], format: double, description: 我的置顶顺序，数字小的在上面，只在同一视图里比较；没置顶是 null }
         recentPosition: { type: [number, "null"], format: double, description: "我在下面那一组（聊天的「最近」，或者这个团队的「频道」）里手动排的位置，数字小的在上面；没排过是 null（排在有位置的前面，照默认顺序：「最近」按时间，「频道」默认频道在前、其余按名字）。只要这一组里我有任何一个有位置，这一组就按手动顺序排。私聊和小群一有新消息，所有人在它上面的位置都清掉（跳到最上面）；频道不会" }

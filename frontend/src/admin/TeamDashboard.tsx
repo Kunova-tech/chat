@@ -285,7 +285,18 @@ function TeamOverview({ team, onRemoving, onDeleted }: { team: AdminTeam; onRemo
       </div>
 
       {settings && (
-        <Dialog open wide className="td-settings-dialog" title={t('admin.teams.dash.settingsTitle')} onClose={() => setSettings(false)}>
+        <Dialog
+          open
+          wide
+          className="td-settings-dialog"
+          title={t('admin.teams.dash.settingsTitle')}
+          onClose={() => setSettings(false)}
+          actions={
+            <Button variant="quiet" onClick={() => setSettings(false)}>
+              {t('common.close')}
+            </Button>
+          }
+        >
           <div className="team-detail td-settings">
             <TeamManageBody
               team={team}
@@ -301,7 +312,16 @@ function TeamOverview({ team, onRemoving, onDeleted }: { team: AdminTeam; onRemo
       )}
       <AddTeamMembersDialog teamId={team.id} teamName={team.name} open={adding} onClose={() => setAdding(false)} />
       {spacing && (
-        <Dialog open title={t('admin.storage.adjustTitle', { name: team.name })} onClose={() => setSpacing(false)}>
+        <Dialog
+          open
+          title={t('admin.storage.adjustTitle', { name: team.name })}
+          onClose={() => setSpacing(false)}
+          actions={
+            <Button variant="quiet" onClick={() => setSpacing(false)}>
+              {t('common.close')}
+            </Button>
+          }
+        >
           <TeamDriveQuotaSection teamId={team.id} />
         </Dialog>
       )}

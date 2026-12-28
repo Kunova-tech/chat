@@ -544,7 +544,7 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
   const chosenBox = chosen?.kind === 'text' ? rectToView(boundsOf(chosen, textSize), doc, W, H) : null
 
   return (
-    <Dialog open title={t(screenshot ? 'snip.screenshotTitle' : 'snip.title')} onClose={onClose}
+    <Dialog open title={t(screenshot ? 'snip.screenshotTitle' : 'snip.title')} onClose={onClose} keepOpen
       className={`image-editor-dialog${place === 'full' ? ' is-full' : place ? ' is-pane' : ''}`}
       style={place && place !== 'full' ? paneStyle(place) : undefined}>
       <div className="image-editor">

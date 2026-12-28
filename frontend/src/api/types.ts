@@ -110,7 +110,7 @@ export interface Conversation {
   /** 列表里名字下面那一句：我看得到的最后一条消息；还没有消息是 null。老服务器没有这个字段 */
   lastMessage?: LastMessage | null
   memberIds: string[]
-  /** 未读里 @我 或 @频道 的条数 */
+  /** 未读里 @我 或 @all 的条数 */
   mentionCount: number
   /** 自己置顶了这个会话 */
   pinned: boolean
