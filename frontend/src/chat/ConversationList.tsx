@@ -1185,10 +1185,8 @@ const RowBody = memo(function RowBody({
   // 置顶的话题也在列表里：记下从哪一页点开的，返回回这里
   const backState = useTopicBackState()
   const more = useRef<HTMLButtonElement>(null)
-  const add = useRef<HTMLButtonElement>(null)
   const mobile = useMobileShell()
   const [menu, setMenu] = useState<{ x: number; y: number; fromMore?: boolean } | null>(null)
-  const [addMenu, setAddMenu] = useState<{ x: number; y: number } | null>(null)
   const topicState = useContext(TopicsContext)
   // 弹窗第一次打开时才放进页面（null：还没开过）；开过以后留着，关的时候焦点能回到打开它的按钮
   const [newTopic, setNewTopic] = useState<boolean | null>(null)
@@ -1238,15 +1236,6 @@ const RowBody = memo(function RowBody({
     const fromMore = menu?.fromMore
     setMenu(null)
     if (restoreFocus) (fromMore ? more : link).current?.focus()
-  }
-  // 手机上频道右边的「＋」：和长按菜单里的「新话题」「新工作组」一样；两样都能开就先选。电脑上不放，⋯ 菜单里已经有
-  const canAddTopic = mobile && (canOpen || canOpenGroup)
-  const openAdd = () => {
-    if (addMenu) return setAddMenu(null)
-    if (!canOpenGroup) return setNewTopic(true)
-    if (!canOpen) return setNewWorkgroup(true)
-    const box = add.current?.getBoundingClientRect()
-    if (box) setAddMenu({ x: box.right, y: box.bottom + 4 })
   }
   // 团队里的频道，能管的人在菜单里直接「添加成员」（和管理频道页一样：默认频道加人就是加进团队）
   const canAdd =
@@ -1322,36 +1311,8 @@ const RowBody = memo(function RowBody({
           <MoreIcon width={16} height={16} />
         </button>
       )}
-      {canAddTopic && (
-        <button
-          ref={add}
-          type="button"
-          className="topic-add"
-          title={t('topics.addIn', { channel: c.name ?? '' })}
-          aria-label={t('topics.addIn', { channel: c.name ?? '' })}
-          aria-haspopup={canOpen && canOpenGroup ? 'menu' : 'dialog'}
-          aria-expanded={canOpen && canOpenGroup ? addMenu !== null : undefined}
-          onPointerDown={(e) => addMenu && e.stopPropagation()}
-          onClick={openAdd}
-        >
-          <PlusIcon width={15} height={15} />
-        </button>
-      )}
       {menu && (
         <ConvoMenu x={menu.x} y={menu.y} alignRight={menu.fromMore} label={t('chat.menuLabel')} items={items()} onClose={closeMenu} />
-      )}
-      {addMenu && (
-        <ConvoMenu
-          x={addMenu.x}
-          y={addMenu.y}
-          alignRight
-          label={t('topics.addIn', { channel: c.name ?? '' })}
-          items={items().filter((x) => x.key === 'new-topic' || x.key === 'new-workgroup')}
-          onClose={(restoreFocus) => {
-            setAddMenu(null)
-            if (restoreFocus) add.current?.focus()
-          }}
-        />
       )}
       {topics.length > 0 && !collapsed && (
         <TopicBranch channel={c} topics={topics} />

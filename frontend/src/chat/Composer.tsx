@@ -21,7 +21,7 @@ import { isNativeApp, native } from '../native/bridge'
 import { nativeInfo, useNativeInfo } from '../native/nativeInfo'
 import { useBackClose } from '../native/backStack'
 import { stopEdit, useEditDraft } from './editDraft'
-import { MENTION_ALL, mentionAllIn, OLD_MENTION_ALL_LABELS } from './messageFormat'
+import { mentionAllIn, OLD_MENTION_ALL_LABELS } from './messageFormat'
 import { CameraDialog } from './CameraDialog'
 import type { Clip } from './clipRecorder'
 import { roundSupport } from './roundSupport'
@@ -171,7 +171,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   // 从候选里选过的人：发送时正文里还有「@名字」的才算 @ 了他
   const picked = useRef(new Map<string, string>())
   const pickedAll = useRef<string | null>(null)
-  /** 这段话 @ 了所有人吗（只有频道里有）：选的、手打的 @all 都算 */
+  /** 这段话 @ 了所有人吗（只有频道里有）：选的、手打的 @全部、@all 都算 */
   const allIn = (body: string) => (c.type === 'channel' ? mentionAllIn(body, picked.current.values(), pickedAll.current) : null)
   // 图片夹在字中间（像 Teams）：输入框按图片分成几段，每段一个 textarea，图片的预览排在段和段之间。
   // text 是整段话，图片的位置是 IMAGE_MARK；caret 也按整段话算
@@ -566,7 +566,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     const list: Suggestion[] = []
     if (c.type === 'channel') {
       if (MENTION_ALL_MATCH.some((word) => word.startsWith(q))) {
-        list.push({ key: 'all', label: MENTION_ALL, name: MENTION_ALL.slice(1), hint: t('chat.mentionAllHint') })
+        list.push({ key: 'all', label: `@${t('chat.mentionAllName')}`, name: t('chat.mentionAllName'), hint: t('chat.mentionAllHint') })
       }
     }
     for (const userId of c.memberIds) {
@@ -2203,5 +2203,5 @@ function RoundNotice({ problem, onRetry, onDismiss }: {
   )
 }
 
-/** 输入 @ 后面跟这些字的开头，也提示 @all */
-const MENTION_ALL_MATCH = ['all', '所有人', 'suoyouren', 'everyone', '频道', 'channel', 'pindao']
+/** 输入 @ 后面跟这些字的开头，也提示 @全部（英文界面是 @all） */
+const MENTION_ALL_MATCH = ['all', '全部', 'quanbu', '所有人', 'suoyouren', 'everyone', '频道', 'channel', 'pindao']

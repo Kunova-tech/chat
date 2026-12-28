@@ -45,11 +45,23 @@ describe('@all in a channel', () => {
     textDrafts.delete('c1')
   })
 
-  it('is the first suggestion, and picking it notifies everyone', async () => {
+  it.each(['@', '@全', '@quan'])('Chinese: %s suggests @全部, and picking it notifies everyone', async (typed) => {
+    setup('channel')
+    type(typed)
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent('全部')
+    enter()
+    expect(input().value).toBe('@全部 ')
+    type('@全部 开会')
+    enter()
+    expect(await sent()).toMatchObject({ body: '@全部 开会', mentionsAll: true, mentionIds: [] })
+  })
+
+  it('English: @all is the first suggestion, and picking it notifies everyone', async () => {
+    await i18n.changeLanguage('en')
     setup('channel')
     type('@al')
     const options = screen.getAllByRole('option')
-    expect(options[0]).toHaveTextContent('通知频道里的所有人')
+    expect(options[0]).toHaveTextContent('Notify everyone in this channel')
     expect(options[1]).toHaveTextContent('Allen')
     enter()
     expect(input().value).toBe('@all ')

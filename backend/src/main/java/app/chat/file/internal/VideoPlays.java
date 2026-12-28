@@ -6,10 +6,13 @@ import jakarta.annotation.PreDestroy;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -34,6 +37,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * <p>和别的服务共用一台服务器，转码很吃 CPU：一次只转一个，ffmpeg 只用几个线程、优先级调低（nice）。
  * 排队记在数据库里（attachments、drive_items 的 play_state），重启、部署后接着转。本来就不超过 1080p、码率也不高的 H.264 视频不转，直接播原片；
  * 别的编码（iPhone 的 HEVC、webm）就算不大也转，有的浏览器放不了。没装 ffmpeg（本机开发常见）就都不转。
+ * 不用转、但目录（moov）在文件最后的 MP4（手机录屏、相机拍的常见）：画面声音原样搬，只把目录挪到最前面，
+ * 不然 iPhone 要先去文件末尾找目录，点开很久才出画面。
  * 日志不记文件名（ADR-0011）。
  */
 @Component
@@ -99,7 +104,7 @@ class VideoPlays {
 
     VideoPlays(AttachmentRepository attachments, DriveRepository drive, FileStorage storage, VideoPosters posters,
                @Value("${chat.video.ffmpeg:ffmpeg}") String ffmpeg,
-               @Value("${chat.video.transcode-threads:2}") int threads,
+               @Value("${chat.video.transcode-threads:4}") int threads,
                @Value("${chat.files.root}") Path root) throws IOException {
         this.attachments = attachments;
         this.drive = drive;
@@ -253,7 +258,11 @@ class VideoPlays {
         var probe = probe(source);
         var plan = probe == null ? null : plan(next.size(), probe);
         if (plan == null) {
-            queue.end(next, probe == null ? "failed" : "skipped");
+            if (probe == null) {
+                queue.end(next, "failed");
+            } else {
+                keepOriginal(queue, next, source, probe);
+            }
             return;
         }
         var out = work.resolve(UUID.randomUUID() + ".mp4");
@@ -267,21 +276,98 @@ class VideoPlays {
             long size = Files.size(out);
             // H.264 的原片：转完没小多少就不用，播原片（画质还更好）
             if (probe.h264() && size > next.size() * (1 - MIN_SAVING)) {
-                queue.end(next, "skipped");
+                keepOriginal(queue, next, source, probe);
                 return;
             }
-            var key = storage.newKey();
-            storage.storeFile(key, out, AttachmentService.MAX_BYTES);
-            if (!queue.finish(next, key, size)) {
-                // 转的时候被删了，或者网盘里传了新版本
-                storage.delete(key);
-                return;
-            }
-            log.info("video.play_done id={} size={} play_size={} ms={}", next.id(), next.size(), size,
-                System.currentTimeMillis() - began);
+            save(queue, next, out, size, began);
         } finally {
             Files.deleteIfExists(out);
         }
+    }
+
+    /** 不重新编码。目录在文件最后的，搬一份目录在最前面的当播放版；本来就好的、搬不了的，直接播原片 */
+    private void keepOriginal(Queue queue, PendingPlay next, Path source, Probe probe)
+        throws IOException, InterruptedException {
+        if (!probe.h264() || !indexAtEnd(source)) {
+            queue.end(next, "skipped");
+            return;
+        }
+        long began = System.currentTimeMillis();
+        var out = work.resolve(UUID.randomUUID() + ".mp4");
+        try {
+            var result = run(moveIndexCommand(source, out), timeoutSeconds(probe.durationMs()), false);
+            if (result == null || result.exit() != 0 || !Files.isRegularFile(out) || Files.size(out) == 0) {
+                // 声音的格式放不进 MP4 等：原片照样能放，只是慢一点
+                queue.end(next, "skipped");
+                return;
+            }
+            save(queue, next, out, Files.size(out), began);
+        } finally {
+            Files.deleteIfExists(out);
+        }
+    }
+
+    private void save(Queue queue, PendingPlay next, Path out, long size, long began) throws IOException {
+        var key = storage.newKey();
+        storage.storeFile(key, out, AttachmentService.MAX_BYTES);
+        if (!queue.finish(next, key, size)) {
+            // 转的时候被删了，或者网盘里传了新版本
+            storage.delete(key);
+            return;
+        }
+        log.info("video.play_done id={} size={} play_size={} ms={}", next.id(), next.size(), size,
+            System.currentTimeMillis() - began);
+    }
+
+    /**
+     * MP4 / MOV 的目录（moov）是不是排在画面数据（mdat）后面。只看最外层每一块的大小和名字，一块块跳过去，不读内容；
+     * 不是 MP4、读到不对的地方都算不是
+     */
+    static boolean indexAtEnd(Path file) throws IOException {
+        try (var channel = FileChannel.open(file, StandardOpenOption.READ)) {
+            long total = channel.size();
+            long at = 0;
+            boolean data = false;
+            // 正常的文件最外层只有几块；分段录的（moof）目录在最前面，走到 moov 就返回了
+            for (int i = 0; i < 64 && at + 8 <= total; i++) {
+                var head = ByteBuffer.allocate(16);
+                while (head.hasRemaining() && channel.read(head, at + head.position()) > 0) {
+                    // 读满 16 个字节，或者读到文件末尾
+                }
+                head.flip();
+                if (head.remaining() < 8) {
+                    return false;
+                }
+                long size = Integer.toUnsignedLong(head.getInt());
+                var type = new byte[4];
+                head.get(type);
+                var name = new String(type, StandardCharsets.ISO_8859_1);
+                if (i == 0 && !name.equals("ftyp")) {
+                    return false;
+                }
+                if (name.equals("moov")) {
+                    return data;
+                }
+                data |= name.equals("mdat");
+                if (size == 1 && head.remaining() == 8) {
+                    // 超过 4 GB 的块：真正的大小写在后面 8 个字节
+                    size = head.getLong();
+                }
+                if (size < 8 || size > total - at) {
+                    return false;
+                }
+                at += size;
+            }
+            return false;
+        }
+    }
+
+    /** 画面、声音原样搬到新文件，目录放最前面（不重新编码，一两秒就好）；拍的方向跟着画面走 */
+    List<String> moveIndexCommand(Path source, Path out) {
+        return List.of(ffmpeg, "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
+            "-i", source.toString(),
+            "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-map_metadata", "-1",
+            "-c", "copy", "-movflags", "+faststart", "-f", "mp4", out.toString());
     }
 
     /** 读出视频信息；读不出来（坏文件、超时）返回 null */
