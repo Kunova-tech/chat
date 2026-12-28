@@ -665,6 +665,103 @@
   }
 }
 
+/* 管理团队页在电脑上：外框和两栏用群信息页那一套（chat.css 的 .group-info-page、.group-info-content），
+ * 上面一条横幅，左边「团队空间」和删除，右边成员 */
+.team-manage-page .group-info-back {
+  flex: none;
+}
+
+.team-manage-page p.convo-title {
+  margin: 0;
+}
+
+.team-manage-page .manage-head {
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin: 0;
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  background: linear-gradient(100deg, var(--violet-soft), transparent 60%), var(--panel);
+}
+
+.team-manage-page .manage-head-text {
+  flex: 1 1 240px;
+}
+
+.team-manage-page :is(.manage-tile, .manage-tile-button) {
+  border-radius: 22px;
+}
+
+.team-manage-page .manage-tile {
+  width: 80px;
+  height: 80px;
+  font-size: var(--text-xl);
+}
+
+.team-manage-page .manage-title {
+  font-size: var(--text-xl);
+}
+
+/* 换图标没成功的提示：在图标和名字下面占一整行 */
+.team-manage-page .manage-icon-error {
+  order: 1;
+  flex: 1 1 100%;
+}
+
+.team-manage-page :is(.manage-card, .member-card) {
+  margin: 0;
+  border-radius: var(--r-panel);
+}
+
+.team-manage-page .manage-card {
+  padding: 20px;
+}
+
+@container (min-width: 820px) {
+  .team-manage-page .manage-head {
+    grid-area: hero;
+  }
+
+  .team-manage-page .manage-card {
+    grid-area: profile;
+  }
+
+  .team-manage-page .manage-danger {
+    grid-area: danger;
+  }
+
+  .team-manage-page .member-card {
+    grid-area: members;
+  }
+
+  /* 左栏窄：空间的输入框占一行、两个按钮在下面平分；删除的说明和按钮上下排 */
+  .team-manage-page .employee-section .quota-form .field {
+    flex: 1 1 200px;
+  }
+
+  .team-manage-page .quota-form .btn {
+    flex: 1 1 110px;
+  }
+
+  .team-manage-page .manage-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+}
+
+/* 内容区很宽时角色、日期两列也宽一点，不全挤在最右边；不够宽时留给名字，不让名字折行 */
+@container (min-width: 1240px) {
+  .team-manage-page .member-card .col-role {
+    width: 200px;
+  }
+
+  .team-manage-page .member-card .col-date {
+    width: 190px;
+  }
+}
+
 /* 最上面的三个数字（admin/AdminStats.tsx）：三张小卡片排一行，手机上也是一行 */
 .admin-stats {
   display: grid;

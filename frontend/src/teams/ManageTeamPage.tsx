@@ -16,7 +16,8 @@ import { TeamDriveQuotaSection } from '../admin/DriveQuotaSection'
 
 /**
  * 管理团队（/t/:teamId/manage，只有管理员，路由上由 RequireSuperadmin 挡住）：
- * 顶部是团队名（铅笔点了原地改名），下面两张卡片：成员（设负责人、移出团队；加人在频道里）、删除团队。
+ * 顶部是团队名（铅笔点了原地改名），下面是成员（加人、设负责人、移出团队）、团队空间、删除团队。
+ * 电脑上和频道信息、群信息同一个样子（.group-info-page 那一套）：铺满内容区，上面横幅，左边空间和删除，右边成员；手机上从上往下排。
  * 管理员不一定是这个团队的成员，所以这一页不走 TeamGate，团队从管理员的团队列表里按 id 找。
  * 从团队「⋯ → 管理团队」、新建团队进来，电脑上也留在团队里打开这一页，不跳管理后台（管理后台「团队」页的右边用的是同一份 TeamManageBody）
  */
@@ -30,6 +31,7 @@ export function ManageTeamPage() {
   const [removing, setRemoving] = useState<AdminTeam | null>(null)
   const team = found ?? removing ?? undefined
   const navigate = useNavigate()
+  const mobile = useMobileShell()
 
   if (admin.isPending) return <FullPageLoading />
   if (!team) {
@@ -47,18 +49,46 @@ export function ManageTeamPage() {
   }
 
   const isMember = mine.data?.some((x) => x.id === team.id) ?? false
+  const back = isMember ? `/t/${team.id}` : '/admin?tab=teams'
+  const backLabel = isMember ? t('teams.manageTeam.back') : t('teams.manageTeam.backAdmin')
+  const body = (
+    <TeamManageBody
+      team={team}
+      onRemoving={() => setRemoving(team)}
+      onDeleted={() => navigate('/teams', { replace: true })}
+    />
+  )
+
+  if (mobile) {
+    return (
+      <div className="page manage-page">
+        <Link to={back} className="manage-back" data-app-back>
+          <ArrowLeftIcon width={16} height={16} aria-hidden="true" />
+          {backLabel}
+        </Link>
+        {body}
+      </div>
+    )
+  }
 
   return (
-    <div className="page manage-page">
-      <Link to={isMember ? `/t/${team.id}` : '/admin?tab=teams'} className="manage-back" data-app-back>
-        <ArrowLeftIcon width={16} height={16} aria-hidden="true" />
-        {isMember ? t('teams.manageTeam.back') : t('teams.manageTeam.backAdmin')}
-      </Link>
-      <TeamManageBody
-        team={team}
-        onRemoving={() => setRemoving(team)}
-        onDeleted={() => navigate('/teams', { replace: true })}
-      />
+    <div className="group-info-page team-manage-page">
+      <header className="convo-head">
+        <Link
+          to={back}
+          className="icon-button icon-button-small group-info-back"
+          data-app-back
+          aria-label={backLabel}
+          title={backLabel}
+        >
+          <ArrowLeftIcon />
+        </Link>
+        {/* 页面的 h1 是横幅里的团队名，这里只写这一页是什么 */}
+        <p className="convo-title">{t('teams.manageTeam.kicker')}</p>
+      </header>
+      <div className="group-info-scroll">
+        <div className="group-info-content">{body}</div>
+      </div>
     </div>
   )
 }
@@ -80,6 +110,13 @@ export function TeamManageBody({
 }) {
   const { t } = useTranslation()
   const mobile = useMobileShell()
+  // 电脑上的整页：空间排在成员前面（在左栏），和频道、群信息页一样；手机和管理后台的弹窗里成员在前
+  const wholePage = !mobile && !inline
+  const space = (
+    <div className="manage-card">
+      <TeamDriveQuotaSection teamId={team.id} />
+    </div>
+  )
   return (
     <>
       <div className="manage-head">
@@ -88,13 +125,6 @@ export function TeamManageBody({
         <div className="manage-head-text">
           <TeamNameHeading team={team} inline={inline} />
           <p className="manage-meta">
-            {/* 手机上顶部栏已经写了「管理团队」，管理后台的「设置」弹窗标题写了「团队设置」，这里都不重复 */}
-            {!mobile && !inline && (
-              <>
-                {t('teams.manageTeam.kicker')}
-                <span aria-hidden="true"> · </span>
-              </>
-            )}
             {t('teams.memberCount', { count: team.memberCount })}
             <span aria-hidden="true"> · </span>
             {team.leaders.length
@@ -104,10 +134,9 @@ export function TeamManageBody({
         </div>
       </div>
 
+      {wholePage && space}
       <TeamMembers teamId={team.id} teamName={team.name} manage title={t('teams.manageTeam.membersTitle')} />
-      <div className="manage-card">
-        <TeamDriveQuotaSection teamId={team.id} />
-      </div>
+      {!wholePage && space}
       <DeleteTeamCard team={team} onRemoving={onRemoving} onDeleted={onDeleted} />
     </>
   )
