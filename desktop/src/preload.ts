@@ -37,7 +37,25 @@ function drawBadge(count: number): string | null {
 const isWindows = process.platform === 'win32'
 const isMac = process.platform === 'darwin'
 
+/** 网页给的「现在忙不忙」：外壳想自己装新版本时来问，没给就当忙 */
+let busyCheck: (() => boolean) | null = null
+if (isWindows) {
+  ipcRenderer.on('update:ask', () => {
+    let busy = true
+    try {
+      if (busyCheck) busy = busyCheck() !== false
+    } catch {
+      // 问不出来当忙
+    }
+    ipcRenderer.send('update:busy', busy)
+  })
+}
+
 const windowsOnly = {
+  /** 0.7.0 起：外壳在没人用的时候自己装新版本，装之前用它问网页忙不忙 */
+  setBusyCheck: (check: () => boolean) => {
+    busyCheck = check
+  },
   /** 0.7.0 起：已经下载好、等重启的新版本；没有是 null。Mac 装不了自己（ADR-0033），不给这几样，网页自己查清单 */
   getUpdate: (): Promise<{ version: string } | null> => ipcRenderer.invoke('update:get'),
   /** 新版本下载好了。返回取消监听的函数 */

@@ -49,6 +49,8 @@ export interface ChatDesktopBridge {
   onUpdateReady?(callback: (update: { version: string }) => void): () => void
   /** 同上：重启并装上新版本 */
   installUpdate?(): void
+  /** 同上：外壳没人用时自己装新版本，装之前来问；返回 true 就先不装。没给过的话外壳一直不自己装 */
+  setBusyCheck?(check: () => boolean): void
   getInfo(): Promise<{ version: string; packaged: boolean } | null>
   /**
    * 新版外壳才有：窗口没有 Windows 标题栏，网页自己画顶部一条，这里告诉外壳深浅色，给右上角的系统按钮配色。

@@ -99,6 +99,8 @@ cd release/next; python -m http.server 8099 --bind 127.0.0.1
 
 然后用 `CHAT_DESKTOP_DEBUG=1` 启动装好的 Chat.exe，终端会打印 `update: available` → `update: downloaded`，
 托盘菜单出现「重启并更新」，网页左下角头像旁边也弹更新卡片（0.7.0 起，`frontend/src/app/UpdateCard.tsx`；更早的外壳和 Mac 是网页自己查清单、给下载链接，`desktop/shellUpdate.ts`），点了以后静默装好新版本并自动打开。
+不点也会自己装（0.7.0 起，`src/autoInstall.ts` 判断什么时候，`main.ts` 的 `installWhenQuiet`）：没人在用、网页也说不忙（`setBusyCheck`）才装，窗口照原来的样子回来；
+同一个版本只自己试一次（`userData/.update-attempt`），没装成就等人点，免得一直打开又关掉。Windows 关机时外壳收不到退出事件，所以不能指望「退出时装」。
 
 ## 截图
 

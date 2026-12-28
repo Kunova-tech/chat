@@ -11,7 +11,8 @@ const RESTART_WAIT_MS = 20_000
 
 /**
  * 电脑上头像旁边的更新卡片。两种：
- * - 安装包更新（只有桌面版）：重启并更新；旧外壳和 Mac 是下载安装包
+ * - 安装包更新（只有桌面版）：重启并更新。0.6.2 及更早的 Windows 外壳网页叫不动它重启，但它自己会在后台下载，
+ *   所以教人从托盘更新，不给安装包（用户不要）；Mac 只能下载
  * - 小更新（网页代码换了新的）：刷新一下
  * 两种都有时只说安装包那个，重启后网页也一起是新的。通话、来电时不出来，免得误点断线
  */
@@ -68,11 +69,19 @@ export function UpdateCard() {
   }
   if (update?.kind === 'download') {
     const { version, download } = update
-    const mac = download.platform === 'mac'
+    if (download.platform !== 'mac') {
+      return card(
+        t('updateCard.available', { version }),
+        t('updateCard.availableHint'),
+        <Button size="small" onClick={later}>
+          {t('updateCard.gotIt')}
+        </Button>,
+      )
+    }
     if (downloading) {
       return card(
         t('updateCard.downloading', { version }),
-        t(mac ? 'updateCard.downloadingHintMac' : 'updateCard.downloadingHint'),
+        t('updateCard.downloadingHintMac'),
         <Button size="small" variant="quiet" onClick={later}>
           {t('updateCard.gotIt')}
         </Button>,
@@ -80,7 +89,7 @@ export function UpdateCard() {
     }
     return card(
       t('updateCard.available', { version }),
-      t(mac ? 'updateCard.availableHintMac' : 'updateCard.availableHint'),
+      t('updateCard.availableHintMac'),
       <>
         <a className="btn btn-primary btn-small" href={download.url} download onClick={() => setDownloading(true)}>
           {t('updateCard.download')}
