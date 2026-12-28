@@ -182,6 +182,8 @@ test('topics are branches of a channel: open, chat, see unread, close', async ({
   const arrow = (await leader.page.getByRole('button', { name: '展开 # AIOS 的话题' }).boundingBox())!
   const row = (await aios.boundingBox())!
   expect(arrow.x + arrow.width).toBeLessThan(row.x + 40)
+  // 箭头要好点：不小于 28×28
+  expect(Math.min(arrow.width, arrow.height)).toBeGreaterThanOrEqual(28)
   await shot(leader.page, 'topic-collapsed')
   await leader.page.getByRole('button', { name: '展开 # AIOS 的话题' }).click()
   await aios.hover()
