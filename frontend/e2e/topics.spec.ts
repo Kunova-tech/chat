@@ -118,9 +118,9 @@ test('topics are branches of a channel: open, chat, see unread, close', async ({
   await shot(leader.page, 'topic-new')
   await topicDialog.getByRole('button', { name: '新建话题' }).click()
 
-  // 进了话题：上面写着是哪个频道的话题，输入框也写着「# AIOS › 需求讨论」
+  // 进了话题：顶上只有话题名（没有所属频道那一行），输入框写着「# AIOS › 需求讨论」
   await expect(leader.page.getByRole('heading', { name: '需求讨论', level: 1 })).toBeVisible()
-  await expect(leader.page.getByRole('link', { name: '# AIOS 的话题' })).toBeVisible()
+  await expect(leader.page.locator('.convo-head').getByText('AIOS')).toHaveCount(0)
   await expect(leader.page.getByText('这是 # AIOS 频道里的一个话题')).toBeVisible()
   const composer = leader.page.getByRole('combobox', { name: '发消息到 #AIOS › 需求讨论' })
   await composer.fill('登录页再改一下')

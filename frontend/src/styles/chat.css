@@ -9030,26 +9030,6 @@ button.camera-glass:disabled {
   color: var(--slate);
 }
 
-/* 话题顶部：上面一行「# AIOS 的话题」，点了回到频道 */
-.topic-crumb {
-  display: inline-flex;
-  gap: 4px;
-  max-width: 100%;
-  overflow: hidden;
-  font-size: var(--text-xs);
-  color: var(--slate);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.topic-crumb:hover {
-  color: var(--mist);
-}
-
-.topic-crumb-channel {
-  font-weight: 650;
-}
-
 .topic-closed-tag {
   margin-left: 8px;
   padding: 1px 8px;

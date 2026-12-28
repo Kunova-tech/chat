@@ -46,6 +46,9 @@ function Ask({ id, name, next, more }: { id: string; name: string; next: number;
         />
         {more > 0 && <p className="files-meta">{t('drive.sameName.more', { count: more })}</p>}
         <div className="dialog-actions">
+          <Button type="button" variant="quiet" onClick={() => dropConflict(id)}>
+            {t('common.cancel')}
+          </Button>
           <Button type="button" variant="quiet" onClick={() => resolveConflict(id, 'copy')}>
             {t('drive.sameName.copy', { name: copyName(name) })}
           </Button>
