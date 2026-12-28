@@ -82,6 +82,17 @@ describe('子话题', () => {
     expect(channelRow?.querySelector('.convo-badge')?.textContent).toMatch(/^5/)
   })
 
+  it('频道顶部「话题」按钮和名单的未读，把子话题的也算进去', async () => {
+    open('/t/t1/c/c1')
+    const button = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('.convo-topics')
+      expect(el?.querySelector('.convo-topics-unread')).toHaveTextContent('5')
+      return el!
+    })
+    fireEvent.click(button)
+    expect(await screen.findByRole('menuitem', { name: 'Marketing (5)' })).toBeInTheDocument()
+  })
+
   it('工作组里的普通成员点 ⋯ 新建子话题，只填名字', async () => {
     const { fetchMock } = open('/t/t1/c/c1')
     const row = (await screen.findByRole('link', { name: /^Marketing/ })).closest('li')!

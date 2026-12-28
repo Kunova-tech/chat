@@ -10,7 +10,7 @@ import { Sheet } from '../ui/Sheet'
 import { ChannelIcon } from './ChannelIcon'
 import { ConversationAvatar } from './ConversationAvatar'
 import { ChatPeople } from './imageGallery'
-import { isSubtopic, topicsOf } from './listRules'
+import { isSubtopic, topicsOf, unreadWithSubs } from './listRules'
 import type { MemberMap } from './names'
 import { SharedSection } from './SharedContent'
 import { useSharedFiles } from './detailsPanelState'
@@ -182,7 +182,7 @@ export function ConversationProfile({ conversation: c, members, title, sub, back
         <Sheet open={sheet === 'topics'} onClose={() => setSheet(null)} side="bottom" label={topicsLabel}>
           <p className="sheet-title">{topicsLabel}</p>
           <div className="me-list">
-            {topics.map((x) => (
+            {topics.map((x) => ({ x, unread: unreadWithSubs(siblings ?? [], x) })).map(({ x, unread }) => (
               <button
                 key={x.id}
                 type="button"
@@ -194,7 +194,7 @@ export function ConversationProfile({ conversation: c, members, title, sub, back
               >
                 <ChannelIcon conversation={x} />
                 <span className="name-clip">{x.name}</span>
-                {x.unreadCount > 0 && <span className="cinfo-row-value">{x.unreadCount > 99 ? '99+' : x.unreadCount}</span>}
+                {unread > 0 && <span className="cinfo-row-value">{unread > 99 ? '99+' : unread}</span>}
               </button>
             ))}
           </div>

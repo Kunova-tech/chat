@@ -131,6 +131,10 @@ export const canOpenSubtopic = (
 export const allUnder = (all: Conversation[], channelId: string) =>
   all.filter((c) => c.parentId === channelId || c.channelId === channelId)
 
+/** 这个话题、工作组的未读，加上它的子话题的：在「话题」名单里一行写一个数 */
+export const unreadWithSubs = (all: Conversation[], topic: Conversation) =>
+  topic.unreadCount + allUnder(all, topic.id).reduce((n, x) => n + x.unreadCount, 0)
+
 /** 一个频道下面的话题（或者一个话题、工作组下面的子话题）：自己拖着排过就按排的（新开的、没位置的在最上面），没排过最近有消息的在前 */
 export const topicsOf = (all: Conversation[], channelId: string) => {
   const list = all.filter((c) => c.parentId === channelId)
