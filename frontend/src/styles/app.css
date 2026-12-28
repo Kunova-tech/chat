@@ -2962,6 +2962,7 @@ dt.settings-row-label {
 
 .update-card-actions {
   display: flex;
+  align-items: center;
   gap: 8px;
 }
 

@@ -50,9 +50,10 @@ describe('UpdateCard', () => {
     expect(screen.getByRole('status')).toHaveTextContent('0.8.1')
   })
 
-  it('offers the installer to shells that cannot restart themselves', async () => {
+  it('points older Windows shells to the tray, with the installer as a fallback', async () => {
     await open(info('0.6.2'))
-    const link = screen.getByRole('link', { name: '下载新版' })
+    expect(screen.getByRole('status')).toHaveTextContent('点「重启并更新」')
+    const link = screen.getByRole('link', { name: '下载安装包' })
     expect(link).toHaveAttribute('href', '/desktop/Chat-Setup-0.7.0.exe')
     link.addEventListener('click', (e) => e.preventDefault())
     fireEvent.click(link)
