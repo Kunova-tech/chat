@@ -9516,7 +9516,7 @@ button.camera-glass:disabled {
   color: var(--accent-text);
 }
 
-/* 媒体：一天一组，上面日期和这天几个 */
+/* 媒体、文件、链接：一天一组，上面日期和这天几个 */
 .shared-day + .shared-day {
   margin-top: 26px;
 }
@@ -9555,6 +9555,34 @@ button.camera-glass:disabled {
   border-radius: 12px;
   background: var(--sel);
   cursor: pointer;
+}
+
+/* 文件、链接：小卡片铺满聊天栏，最窄 280，一行最多 4 张；手机一行一张 */
+.shared-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(280px, (100% - 36px) / 4)), 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shared-cards > li {
+  min-width: 0;
+}
+
+/* 卡片第二行：左边谁发的，右边几点 */
+.shared-card-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.shared-card-meta time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 图下面：左边谁发的，右边几点 */
@@ -9641,7 +9669,7 @@ button.camera-glass:disabled {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  max-width: 100%;
+  width: 100%;
   padding: 0;
   border: 0;
   background: none;
@@ -9700,6 +9728,10 @@ button.camera-glass:disabled {
     aspect-ratio: 1;
     border: 0;
     border-radius: 0;
+  }
+
+  .shared-cards {
+    gap: 6px;
   }
 
   /* 格子太小，名字和时间写不下 */

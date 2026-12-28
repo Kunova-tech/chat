@@ -638,6 +638,8 @@ export const en: Messages = {
     noLinks: 'No links shared yet',
     moreMedia: 'Older photos and videos',
     newerMedia: 'Newer photos and videos',
+    newerFiles: 'Newer files',
+    newerLinks: 'Newer links',
     you: 'You',
     anyone: 'Anyone',
     sentBy: 'Sent by',

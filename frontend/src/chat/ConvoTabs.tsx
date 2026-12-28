@@ -8,7 +8,7 @@ import { EventDialog } from '../calendar/EventDialog'
 import { useNow } from '../calendar/useNow'
 import { CalendarIcon, ChatIcon, FileIcon, PinIcon, PlusIcon } from '../ui/icons'
 import { useSharedFiles } from './detailsPanelState'
-import { FileRows, SharedContent } from './SharedContent'
+import { SharedContent, SharedSection } from './SharedContent'
 import { DriveBrowser } from '../files/drive/DriveViews'
 import '../styles/files.css'
 import type { MemberMap } from './names'
@@ -85,7 +85,7 @@ export function ChannelFiles({ conversation: c, members, onlyFiles = false }: { 
       {part === 'library' ? (
         <DriveBrowser key={c.id} folderId={null} channelId={c.id} embedded />
       ) : onlyFiles ? (
-        <FileRows conversation={c} members={members} kind="files" />
+        <SharedSection key={c.id} conversation={c} members={members} section="files" />
       ) : (
         <SharedContent key={c.id} conversation={c} members={members} />
       )}

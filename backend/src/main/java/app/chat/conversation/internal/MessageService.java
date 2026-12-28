@@ -20,10 +20,12 @@ import app.chat.conversation.internal.ConversationRepository.ConversationRow;
 import app.chat.conversation.internal.MessageRepository.MessageRow;
 import app.chat.realtime.EventPusher;
 import app.chat.realtime.RealtimeEvent;
+import app.chat.shared.tally.SharedTally;
 import app.chat.shared.web.ApiException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -706,13 +708,14 @@ class MessageService implements MeetingCards, FileNotices {
     static final int LINKS_MAX = 100;
 
     /**
-     * 会话里发过的网址（「链接」分页），新的在前。按消息翻页：limit 是消息条数，一条消息里的几个网址总在同一页。
+     * 会话里发过的网址（「链接」分页）。按消息翻页：limit 是消息条数，一条消息里的几个网址总在同一页；还有下一页时 nextSeq 是看到哪条了。
      * 不含撤回的、自己删掉的、清空聊天记录之前的。不是成员和读消息一样处理
      */
-    ConversationDtos.LinkPage links(UUID conversationId, UUID userId, Long before, Integer limit) {
+    ConversationDtos.LinkPage links(UUID conversationId, UUID userId, MessageRepository.LinkQuery query, Integer limit,
+                                    ZoneId zone) {
         long cleared = conversations.requireMember(conversationId, userId).clearedSeq();
         int size = limit == null ? LINKS_DEFAULT : Math.clamp(limit, 1, LINKS_MAX);
-        var rows = messages.withLinks(conversationId, userId, cleared, before, size + 1);
+        var rows = messages.withLinks(conversationId, userId, cleared, query, size + 1);
         var links = new ArrayList<ConversationDtos.SharedLink>();
         for (var row : rows.subList(0, Math.min(size, rows.size()))) {
             var text = InlineImages.plain(row.body()).strip().replaceAll("\\s+", " ");
@@ -723,7 +726,19 @@ class MessageService implements MeetingCards, FileNotices {
                 links.add(new ConversationDtos.SharedLink(url, row.id(), row.seq(), row.senderId(), row.createdAt(), text));
             }
         }
-        return new ConversationDtos.LinkPage(links, rows.size() > size);
+        boolean hasMore = rows.size() > size;
+        Long nextSeq = hasMore ? (Long) rows.get(size - 1).seq() : null;
+        if (query.cursor() != null || zone == null) {
+            return new ConversationDtos.LinkPage(links, hasMore, nextSeq, null, null, null);
+        }
+        var tally = new SharedTally(zone, query.sender());
+        for (var m : messages.linkBodies(conversationId, userId, cleared)) {
+            int count = Links.find(m.body()).size();
+            if (count > 0) {
+                tally.add(m.senderId(), m.createdAt(), count);
+            }
+        }
+        return new ConversationDtos.LinkPage(links, hasMore, nextSeq, tally.total(), tally.days(), tally.senders());
     }
 
     // ---- 内部 ----

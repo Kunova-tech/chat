@@ -890,6 +890,23 @@ class FileFlowTests extends IntegrationTest {
             + one.path("links").get(0).path("seq").asLong()).json();
         assertThat(next.path("links").size()).isEqualTo(2);
 
+        assertThat(one.path("nextSeq").asLong()).isEqualTo(newer.path("seq").asLong());
+
+        // 旧的在前、只看一个人的；每天几个跟着筛选，谁发过不跟着
+        var oldest = t.admin().get("/api/conversations/" + dm + "/links?order=oldest&limit=1&timeZone=Asia/Kuala_Lumpur").json();
+        assertThat(oldest.path("links").get(0).path("url").asString()).isEqualTo("https://example.com/a?x=1");
+        assertThat(oldest.path("total").asLong()).isEqualTo(3);
+        assertThat(oldest.path("days").get(0).path("count").asLong()).isEqualTo(3);
+        var rest = t.admin().get("/api/conversations/" + dm + "/links?order=oldest&after="
+            + oldest.path("nextSeq").asLong()).json();
+        assertThat(rest.path("links").size()).isEqualTo(1);
+        assertThat(rest.path("nextSeq").isNull()).isTrue();
+        var mine = t.admin().get("/api/conversations/" + dm + "/links?timeZone=UTC&sender=" + t.memberId()).json();
+        assertThat(mine.path("links").size()).isEqualTo(1);
+        assertThat(mine.path("total").asLong()).isEqualTo(1);
+        assertThat(mine.path("senders").size()).isEqualTo(2);
+        assertThat(t.admin().get("/api/conversations/" + dm + "/links?order=nope").status()).isEqualTo(400);
+
         assertThat(t.outsider().get("/api/conversations/" + dm + "/links").status()).isEqualTo(404);
     }
 }

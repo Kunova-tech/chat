@@ -70,7 +70,9 @@ function open(path: string, seed?: (server: Conversation[]) => void) {
       const all = [file('f2', 'clip.mp4', 'video/mp4', 3), file('f1', 'photo.png', 'image/png', 2), file('f0', 'plan.pdf', 'application/pdf', 1)]
       const files = all.filter((f) =>
         kind === 'media' ? /^(image|video)\//.test(f.mimeType) : kind === 'files' ? !/^(image|video)\//.test(f.mimeType) : true)
-      if (kind !== 'media') return { status: 200, body: { files, hasMore: false, total: files.length } }
+      if (kind !== 'media') {
+        return { status: 200, body: { files, hasMore: false, total: files.length, senders: ['u2'], days: [{ date: '2026-12-09', count: files.length }] } }
+      }
       // 媒体：f1 是另一个人前一天发的；那天一共 5 个，这一页只拉到 1 个
       const media = files.map((f) => (f.id === 'f1' ? { ...f, senderId: 'u1', createdAt: '2025-12-08T08:00:00Z' } : f))
       const sender = u.searchParams.get('sender')
@@ -89,7 +91,7 @@ function open(path: string, seed?: (server: Conversation[]) => void) {
         status: 200,
         body: {
           links: [{ url: 'https://docs.example.com/spec', messageId: 'm4', seq: 4, senderId: 'u2', createdAt: '2026-12-09T09:00:00Z', excerpt: '规格在 https://docs.example.com/spec' }],
-          hasMore: false,
+          hasMore: false, nextSeq: null, total: 1, senders: ['u2'], days: [{ date: '2026-12-09', count: 1 }],
         },
       }
     }
@@ -139,13 +141,21 @@ describe('topics have what channels have', () => {
 
     fireEvent.click(within(sections).getByRole('tab', { name: '文件' }))
     expect(await screen.findByText('plan.pdf')).toBeInTheDocument()
-    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/files?kind=files'))).toBe(true)
+    // 文件也按天分组
+    expect(screen.getByRole('region', { name: /12月9日 1 个$/ })).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/files?kind=files&timeZone='))).toBe(true)
 
     fireEvent.click(within(sections).getByRole('tab', { name: '链接' }))
     const link = await screen.findByRole('link', { name: /docs\.example\.com/ })
     expect(link).toHaveAttribute('href', 'https://docs.example.com/spec')
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(screen.getByRole('region', { name: /12月9日 1 个$/ })).toContainElement(link)
+    expect(within(sections).getByRole('tab', { name: /链接\s*1/ })).toBeInTheDocument()
+    // 换顺序、筛选在链接里也有，问的是服务器
+    fireEvent.click(screen.getByRole('button', { name: /^顺序/ }))
+    fireEvent.click(screen.getByRole('option', { name: '旧的在前' }))
+    await vi.waitFor(() => expect(fetchMock.mock.calls.some(([url]) => /\/links\?.*order=oldest/.test(String(url)))).toBe(true))
   })
 
   it('Media is grouped by day with sender and time, and can be filtered and sorted', async () => {

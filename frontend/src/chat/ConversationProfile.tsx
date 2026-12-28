@@ -13,7 +13,7 @@ import { ChannelFiles } from './ConvoTabs'
 import { ChatPeople } from './imageGallery'
 import { topicsOf } from './listRules'
 import type { MemberMap } from './names'
-import { FileRows, LinkRows, MediaSection } from './SharedContent'
+import { SharedSection } from './SharedContent'
 import { useSharedFiles } from './detailsPanelState'
 
 type Section = 'media' | 'files' | 'links'
@@ -148,11 +148,12 @@ export function ConversationProfile({ conversation: c, members, title, sub, back
             ))}
           </div>
           <div className="cinfo-section" role="tabpanel" aria-label={sectionLabel(section, t)}>
-            {section === 'media' && <MediaSection key={c.id} conversation={c} members={members} />}
-            {section === 'files' && (channelRoot
-              ? <ChannelFiles conversation={c} members={members} onlyFiles />
-              : <FileRows conversation={c} members={members} kind="files" />)}
-            {section === 'links' && <LinkRows conversation={c} members={members} />}
+            {section === 'files' && channelRoot ? (
+              <ChannelFiles conversation={c} members={members} onlyFiles />
+            ) : (
+              // key：换了会话、换了分类，筛选从头来
+              <SharedSection key={`${c.id}:${section}`} conversation={c} members={members} section={section} />
+            )}
           </div>
         </div>
       </ChatPeople>
