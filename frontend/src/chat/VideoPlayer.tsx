@@ -115,7 +115,7 @@ function togglePip(video: HTMLVideoElement) {
 }
 
 /**
- * 整屏看图里的一段视频：自己画的进度条（浏览器自带的那条在手机上又小又挡画面，也会抢走左右滑动）。
+ * 整屏看图、「文件」页预览（DriveVideo）里的一段视频：自己画的进度条（浏览器自带的那条在手机上又小又挡画面，也会抢走左右滑动）。
  * 电脑、待发的视频：下面一条玻璃条，播放键、倒退 / 快进 10 秒、已播时间、进度、剩余时间（-1:57）、倍速、画中画、静音和音量条、全屏；
  * 播着 3 秒没碰就藏起来，点画面藏 / 出来，暂停时中间一个大播放键。
  * immersive（手机上看消息里的视频，像 FB Reels / YouTube Shorts）：画面和屏幕比例接近就铺满（见 videoFill），
@@ -124,10 +124,12 @@ function togglePip(video: HTMLVideoElement) {
  * 双击左边倒退、右边快进 10 秒，双击中间铺满 / 完整换一下。电脑上的快捷键照 YouTube（见 videoShortcut）。
  * 不是当前这一个（翻走了）就停下；autoPlay 只在点视频打开看图的那一下用（那是用户自己点的，可以带声音）
  */
-export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoPlay, handle, immersive = false, onState }: {
-  attachment: Attachment
+export function ViewerVideo({ attachment: a, src = playUrl(a.id), poster = a.thumbnail ? thumbnailUrl(a.id) : undefined, current, autoPlay, handle, immersive = false, onState }: {
+  attachment: Pick<Attachment, 'id' | 'fileName' | 'thumbnail' | 'width' | 'height'>
   /** 视频的地址；默认是服务器上的播放版（还没发的视频用本地预览） */
   src?: string
+  /** 封面图；默认是聊天附件的缩略图（网盘的文件给自己的地址） */
+  poster?: string
   current: boolean
   autoPlay: boolean
   handle?: Ref<ViewerVideoHandle>
@@ -370,7 +372,7 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
         ref={ref}
         className={`viewer-video${fill ? ' is-fill' : ''}`}
         // 封面：服务器截的那一帧，点开就有画面；没有封面时给一张透明的，不然安卓会画一个拉大的灰色播放键
-        poster={a.thumbnail ? thumbnailUrl(a.id) : BLANK_POSTER}
+        poster={poster ?? BLANK_POSTER}
         src={`${src}#t=0.1`}
         playsInline
         preload="metadata"

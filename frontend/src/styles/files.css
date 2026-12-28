@@ -1368,6 +1368,19 @@ h1.files-heading {
   object-fit: contain;
 }
 
+/* 视频（DriveVideo）：铺满能放的地方，两边给换文件的箭头留位；控制条的样子在 chat.css 的 .viewer-scrub */
+.drive-preview-video {
+  position: relative;
+  align-self: stretch;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding: 0 70px 20px;
+  /* 双击是快进，不要浏览器放大页面 */
+  touch-action: manipulation;
+}
+
 /* 原图下载完之前垫着的缩略图（DrivePreview 的 PreviewImage）：撑满能放的地方，但不超过原图的像素，内容和换上的原图一样大 */
 .drive-preview-media.is-placeholder {
   flex: 1;
@@ -1539,6 +1552,10 @@ h1.files-heading {
   .drive-preview-media {
     max-width: 100%;
     max-height: 100%;
+  }
+
+  .drive-preview-video {
+    padding: 0;
   }
 
   .drive-preview-media.is-placeholder {

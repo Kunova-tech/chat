@@ -8084,7 +8084,8 @@ button.camera-glass:disabled {
 }
 
 /* 看视频的地方窄（发图预览只盖聊天栏、手机）：先让出倒退 / 快进键（键盘、双击照样能用），进度条才有地方 */
-.viewer-slide.is-video {
+.viewer-slide.is-video,
+.drive-preview-video {
   container-type: inline-size;
 }
 
