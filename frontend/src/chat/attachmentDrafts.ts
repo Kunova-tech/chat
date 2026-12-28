@@ -49,7 +49,7 @@ export interface OutgoingDraft {
   replyTo: Message | null
   /** 从候选里选过、正文里还留着名字的人：[userId, '@名字'] */
   picked: [string, string][]
-  /** @频道 用的那个写法，没 @ 是 null */
+  /** @all 用的那个写法，没 @ 是 null */
   pickedAll: string | null
   /** 点了链接卡片的 ×：这条不带卡片 */
   noLinkPreview?: boolean

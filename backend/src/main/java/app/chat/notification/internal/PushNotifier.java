@@ -35,7 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
  * <p>规则：
  * <ul>
  *   <li>会话设成「不通知」（none）的人不发；</li>
- *   <li>频道（话题也是频道）、私聊、小群都是每条都发；设成「只看 @我」（mentions）的只在 @我（频道里 @频道 也算）时发；</li>
+ *   <li>频道（话题也是频道）、私聊、小群都是每条都发；设成「只看 @我」（mentions）的只在 @我（频道里 @all 也算）时发；</li>
  *   <li>正在免打扰时段的人不发；</li>
  *   <li>账号停用了（或公司停用了）的人不发；</li>
  *   <li>正在某一台设备上看着这个会话的人，哪台设备都不发（{@link Presence#viewingAmong}）；过一会儿还没读、也不在看了再补发
