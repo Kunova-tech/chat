@@ -55,11 +55,13 @@ let sel = null // 选区（CSS 像素）{ x, y, w, h }
 let windows = [] // 这块屏上的窗口（CSS 像素，最上面的在前，最后一个是整块屏），外壳给的
 let startPoint = null // 外壳告诉的、窗口出来前鼠标的位置（CSS 像素）
 let hover = null // 还没选区时鼠标下面的窗口：高亮出来，单击就选中它（和微信一样）
-let drag = null // 正在拖：{ kind: 'new' | 'move' | 'resize' | 'draw', ... }
+let drag = null // 正在拖：{ kind: 'new' | 'move' | 'resize' | 'draw' | 'shape', ... }，shape 是挪一个画好的标注，或者拖它的小方块改大小（handle）
 let tool = null // 选中的标注工具，null 是没选（可以移动选区）
 let color = COLORS[0]
 let sizeIdx = 1
-let shapes = [] // 画好的标注（真实像素）
+let shapes = [] // 画好的标注（真实像素）。不直接改，每次换一份新的，旧的留在 past 里
+let past = [] // 每画一个、挪一次之前的 shapes，撤销时一步步退回去
+let active = -1 // 哪个标注（第几个）显示着改大小的小方块，-1 是没有
 let current = null // 正在画的那一个
 let editing = null // 正在输入文字的位置（CSS 像素）
 let pix = null // 整屏打了码的画面，马赛克从这里取
@@ -88,6 +90,165 @@ const onUi = (t) => t instanceof Node && (bar.contains(t) || opts.contains(t) ||
 function windowAt(p) {
   const w = windows.find((r) => p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height)
   return w ? { x: w.x, y: w.y, w: Math.min(w.width, W() - w.x), h: Math.min(w.height, H() - w.y) } : null
+}
+
+// —— 挪画好的标注、改大小 ——
+
+/** 换成新的一份标注，原来的那份留着给撤销 */
+function commitShapes(next, before = shapes) {
+  past.push(before)
+  shapes = next
+}
+
+/** 点到线段的距离 */
+function segmentDistance(p, a, b) {
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  const len2 = dx * dx + dy * dy
+  const t = len2 ? clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / len2, 0, 1) : 0
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy)
+}
+
+/** 一段文字占的那一块（真实像素），和输入时的文字框一样大 */
+function textRect(s) {
+  const ctx = ink.getContext('2d')
+  ctx.save()
+  ctx.font = `${s.size}px ${FONT_FAMILY}`
+  const lines = s.text.split('\n')
+  const w = Math.max(s.size, ...lines.map((line) => ctx.measureText(line).width))
+  ctx.restore()
+  return { x: s.x, y: s.y, w, h: lines.length * s.size * 1.3 }
+}
+
+const GRAB = 6 // 离线多近算点到（CSS 像素）
+const grown = (r, by) => ({ x: r.x - by, y: r.y - by, w: r.w + by * 2, h: r.h + by * 2 })
+
+/** 点（真实像素）是不是在这个标注上。inner：框和椭圆的里面也算 */
+function hits(s, p, inner) {
+  const near = GRAB * ratio + (s.width ?? 0) / 2
+  if (s.type === 'text') return inside(grown(textRect(s), near), p)
+  if (s.type === 'pen') return s.points.some((q, i) => segmentDistance(p, s.points[Math.max(0, i - 1)], q) <= near)
+  const a = { x: s.x0, y: s.y0 }
+  const b = { x: s.x1, y: s.y1 }
+  if (s.type === 'arrow') return segmentDistance(p, a, b) <= near
+  const r = rectFrom(a, b)
+  if (s.type === 'rect') return inside(grown(r, near), p) && (inner || !inside(grown(r, -near), p))
+  if (s.type === 'ellipse') {
+    const rx = r.w / 2
+    const ry = r.h / 2
+    const dx = p.x - r.x - rx
+    const dy = p.y - r.y - ry
+    const k = Math.hypot(dx / rx, dy / ry)
+    if (inner && k <= 1) return true
+    // 到椭圆边上的距离（近似）
+    return k > 0 && (Math.abs(k - 1) * k) / Math.hypot(dx / (rx * rx), dy / (ry * ry)) <= near
+  }
+  return false
+}
+
+/** 按现在拿着的工具，这个标注能不能动 */
+function movable(s) {
+  if (s.type === 'mosaic' || tool === 'pen' || tool === 'mosaic') return false
+  return tool !== 'arrow' || s.type === 'arrow' || s.type === 'text'
+}
+
+/**
+ * 鼠标下能挪的标注是第几个，没有是 -1。上面的先挑，线上的比框里面的先挑。
+ * 马赛克不能挪（一挪，遮住的东西就露出来了）。拿着画笔、马赛克时不挪，要能接着画；
+ * 拿着箭头时框不挪，箭头常从框边上画起。没拿工具时按在框里面也能挪。
+ */
+function shapeAt(p) {
+  if (!sel || !inside(sel, p)) return -1
+  const ip = imgPoint(p)
+  const on = shapes.findLastIndex((s) => movable(s) && hits(s, ip, false))
+  return on >= 0 || tool ? on : shapes.findLastIndex((s) => movable(s) && hits(s, ip, true))
+}
+
+/** 挪了 dx、dy 的同一个标注 */
+function moved(s, dx, dy) {
+  if (s.type === 'text') return { ...s, x: s.x + dx, y: s.y + dy }
+  if (s.points) return { ...s, points: s.points.map((q) => ({ x: q.x + dx, y: q.y + dy })) }
+  return { ...s, x0: s.x0 + dx, y0: s.y0 + dy, x1: s.x1 + dx, y1: s.y1 + dy }
+}
+
+const CURSORS = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', w: 'ew-resize', e: 'ew-resize' }
+
+/** 改大小的小方块在哪（真实像素）：框和椭圆是四角、四边中间，箭头是两头；画笔、文字没有 */
+function handlesOf(s) {
+  if (s.type === 'arrow') return [{ id: 'from', x: s.x0, y: s.y0 }, { id: 'to', x: s.x1, y: s.y1 }]
+  if (s.type !== 'rect' && s.type !== 'ellipse') return []
+  const r = rectFrom({ x: s.x0, y: s.y0 }, { x: s.x1, y: s.y1 })
+  const list = []
+  for (const v of ['n', '', 's']) {
+    for (const h of ['w', '', 'e']) {
+      // 太短的边中间不放，不然挤满了没地方按住挪
+      if ((!v && !h) || (!v && r.h < 40 * ratio) || (!h && r.w < 40 * ratio)) continue
+      list.push({ id: v + h, x: r.x + (h === 'w' ? 0 : h === 'e' ? r.w : r.w / 2), y: r.y + (v === 'n' ? 0 : v === 's' ? r.h : r.h / 2) })
+    }
+  }
+  return list
+}
+
+/** 鼠标下的小方块，没有是 null */
+function handleAt(p) {
+  const s = shapes[active]
+  if (!s || !sel || !inside(sel, p) || !movable(s)) return null
+  const ip = imgPoint(p)
+  // 很小的标注：小方块的范围跟着缩小，中间留得出地方挪
+  const reach = Math.min(7 * ratio, Math.max(3 * ratio, Math.max(Math.abs(s.x1 - s.x0), Math.abs(s.y1 - s.y0)) / 4))
+  return handlesOf(s).find((h) => Math.abs(h.x - ip.x) <= reach && Math.abs(h.y - ip.y) <= reach)?.id ?? null
+}
+
+/** 鼠标到了哪个标注上，就给哪个显示小方块；离开它那一块就收起来 */
+function trackActive(p) {
+  if (handleAt(p)) return
+  const before = active
+  const on = shapeAt(p)
+  const s = shapes[active]
+  if (on >= 0) active = handlesOf(shapes[on]).length ? on : -1
+  else if (s) {
+    const r = grown(rectFrom({ x: s.x0, y: s.y0 }, { x: s.x1, y: s.y1 }), 12 * ratio)
+    if (!movable(s) || !inside(r, { x: p.x * ratio, y: p.y * ratio })) active = -1
+  }
+  if (active !== before) schedule()
+}
+
+/** 按住 Shift：正方形、正圆、水平竖直或 45° 的箭头。(x0, y0) 不动，调 (x1, y1) */
+function constrain(s) {
+  const dx = s.x1 - s.x0
+  const dy = s.y1 - s.y0
+  if (s.type === 'arrow') {
+    const angle = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4)
+    const len = Math.hypot(dx, dy)
+    return { ...s, x1: s.x0 + Math.cos(angle) * len, y1: s.y0 + Math.sin(angle) * len }
+  }
+  const d = Math.min(Math.abs(dx), Math.abs(dy))
+  return { ...s, x1: s.x0 + Math.sign(dx) * d, y1: s.y0 + Math.sign(dy) * d }
+}
+
+/** 拖着小方块 id 走了 dx、dy 的同一个标注；对面的角、边不动 */
+function resized(s, id, dx, dy, shift) {
+  if (s.type === 'arrow') {
+    if (id === 'to') {
+      const next = { ...s, x1: s.x1 + dx, y1: s.y1 + dy }
+      return shift ? constrain(next) : next
+    }
+    // 拖的是尾巴：先当成头来算，再换回去
+    const back = { ...s, x0: s.x1, y0: s.y1, x1: s.x0 + dx, y1: s.y0 + dy }
+    const n = shift ? constrain(back) : back
+    return { ...s, x0: n.x1, y0: n.y1 }
+  }
+  const r = rectFrom({ x: s.x0, y: s.y0 }, { x: s.x1, y: s.y1 })
+  const west = id.includes('w')
+  const north = id.includes('n')
+  const next = {
+    ...s,
+    x0: west ? r.x + r.w : r.x,
+    y0: north ? r.y + r.h : r.y,
+    x1: west ? r.x + dx : r.x + r.w + (id.includes('e') ? dx : 0),
+    y1: north ? r.y + dy : r.y + r.h + (id.includes('s') ? dy : 0),
+  }
+  return shift && id.length === 2 ? constrain(next) : next
 }
 
 // —— 画 ——
@@ -214,6 +375,17 @@ function render() {
   sc.fillRect(0, 0, W(), H())
   const shown = sel ?? (drag ? null : hover)
   if (shown) sc.clearRect(shown.x, shown.y, shown.w, shown.h)
+  // 改大小的小方块画在压暗层上，不会进到导出的图里
+  if (sel && shapes[active] && (!drag || drag.kind === 'shape')) {
+    sc.fillStyle = '#8a69e8'
+    sc.strokeStyle = '#fff'
+    for (const h of handlesOf(shapes[active])) {
+      const p = { x: h.x / ratio, y: h.y / ratio }
+      if (!inside(sel, p)) continue
+      sc.fillRect(p.x - 4, p.y - 4, 8, 8)
+      sc.strokeRect(p.x - 3.5, p.y - 3.5, 7, 7)
+    }
+  }
   // 标注：只画在选区里
   const ic = ink.getContext('2d')
   ic.clearRect(0, 0, ink.width, ink.height)
@@ -328,7 +500,7 @@ function buildOpts() {
 
 /** 工具条放在选区右下角下面；下面放不下放上面，都放不下放到选区里面。粗细颜色那一条紧挨着它 */
 function placeBar() {
-  if (!sel || (drag && drag.kind !== 'draw')) {
+  if (!sel || (drag && drag.kind !== 'draw' && drag.kind !== 'shape')) {
     bar.style.display = 'none'
     opts.style.display = 'none'
     return
@@ -359,13 +531,15 @@ function placeBar() {
 
 function refreshBar() {
   for (const b of bar.querySelectorAll('[data-tool]')) b.classList.toggle('active', b.dataset.tool === tool)
-  $('undo').disabled = shapes.length === 0 && !editing
+  $('undo').disabled = past.length === 0 && !editing
   placeBar()
 }
 
 function setTool(next) {
   commitText()
   tool = tool === next ? null : next
+  active = -1
+  schedule()
   buildOpts()
   refreshBar()
   updateCursor(null)
@@ -402,7 +576,7 @@ function commitText() {
   if (!editing) return
   const value = textEl.value.replace(/\s+$/, '')
   if (value.trim()) {
-    shapes.push({ type: 'text', x: editing.x * ratio, y: editing.y * ratio, text: value, color, size: fontCss() * ratio })
+    commitShapes([...shapes, { type: 'text', x: editing.x * ratio, y: editing.y * ratio, text: value, color, size: fontCss() * ratio }])
   }
   closeText()
 }
@@ -431,7 +605,14 @@ textEl.addEventListener('keydown', (e) => {
 
 function updateCursor(p) {
   let c = 'crosshair'
-  if (sel && p && inside(sel, p)) c = tool === 'text' ? 'text' : tool ? 'crosshair' : shapes.length ? 'default' : 'move'
+  if (p) trackActive(p)
+  const handle = p && handleAt(p)
+  // 正在写的字：按住虚线框的边也能挪（按下时先写好，再跟着鼠标走）
+  const t = editing && textEl.value.trim() ? textEl.getBoundingClientRect() : null
+  const onText = t && p && inside(grown({ x: t.x, y: t.y, w: t.width, h: t.height }, GRAB), p)
+  if (handle) c = CURSORS[handle] ?? 'pointer'
+  else if (p && (onText || shapeAt(p) >= 0)) c = 'move'
+  else if (sel && p && inside(sel, p)) c = tool === 'text' ? 'text' : tool ? 'crosshair' : shapes.length ? 'default' : 'move'
   else if (sel && (tool || shapes.length)) c = 'default'
   document.body.style.cursor = c
 }
@@ -458,11 +639,16 @@ window.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 || !loaded || busy || onUi(e.target)) return
   hideTip()
   const p = point(e)
-  if (editing) {
-    commitText()
-    if (tool !== 'text') return
-  }
-  if (sel && tool && inside(sel, p)) {
+  const wasEditing = editing !== null
+  commitText()
+  const handle = handleAt(p)
+  const grabbed = handle ? active : shapeAt(p)
+  if (grabbed >= 0) {
+    e.preventDefault()
+    drag = { kind: 'shape', index: grabbed, handle, start: p, before: shapes, moving: false }
+  } else if (wasEditing && tool !== 'text') {
+    return
+  } else if (sel && tool && inside(sel, p)) {
     if (tool === 'text') {
       e.preventDefault()
       openText(p)
@@ -523,6 +709,17 @@ window.addEventListener('pointermove', (e) => {
     if (drag.handle.includes('s')) y1 = p.y
     sel = rectFrom({ x: x0, y: y0 }, { x: x1, y: y1 })
     showMag(p)
+  } else if (drag.kind === 'shape') {
+    // 手抖一下不算挪
+    if (!drag.moving && Math.hypot(p.x - drag.start.x, p.y - drag.start.y) < 3) return
+    drag.moving = true
+    // 抓着的那一点不出选区，标注就不会整个挪丢
+    const from = imgPoint(drag.start)
+    const to = imgPoint(p)
+    const s = drag.before[drag.index]
+    const dx = to.x - from.x
+    const dy = to.y - from.y
+    shapes = drag.before.with(drag.index, drag.handle ? resized(s, drag.handle, dx, dy, e.shiftKey) : moved(s, dx, dy))
   } else if (drag.kind === 'draw' && current) {
     const ip = imgPoint(p)
     if (current.points) {
@@ -531,21 +728,7 @@ window.addEventListener('pointermove', (e) => {
     } else {
       current.x1 = ip.x
       current.y1 = ip.y
-      // 按住 Shift：正方形、正圆、水平竖直或 45° 的箭头
-      if (e.shiftKey) {
-        const dx = current.x1 - current.x0
-        const dy = current.y1 - current.y0
-        if (current.type === 'arrow') {
-          const angle = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4)
-          const len = Math.hypot(dx, dy)
-          current.x1 = current.x0 + Math.cos(angle) * len
-          current.y1 = current.y0 + Math.sin(angle) * len
-        } else {
-          const d = Math.min(Math.abs(dx), Math.abs(dy))
-          current.x1 = current.x0 + Math.sign(dx) * d
-          current.y1 = current.y0 + Math.sign(dy) * d
-        }
-      }
+      if (e.shiftKey) current = constrain(current)
     }
   }
   schedule()
@@ -563,13 +746,22 @@ window.addEventListener('pointerup', (e) => {
   if (!drag) return
   const kind = drag.kind
   const clickedWindow = drag.window ?? null
+  if (kind === 'shape' && drag.moving) {
+    // 缩得快没了的不算，回到原来的大小
+    if (drag.handle && !meaningful(shapes[drag.index])) shapes = drag.before
+    else commitShapes(shapes, drag.before)
+  }
   drag = null
   if (kind === 'new' && sel && (sel.w < 4 || sel.h < 4)) {
     // 只点了一下：选中鼠标下面的那个窗口；没有窗口信息就不算选区
     sel = clickedWindow ? { ...clickedWindow } : null
   }
   if (kind === 'draw' && current) {
-    if (meaningful(current)) shapes.push(current)
+    if (meaningful(current)) {
+      commitShapes([...shapes, current])
+      // 刚画好的马上能改大小
+      active = handlesOf(current).length ? shapes.length - 1 : -1
+    }
     current = null
   }
   hideMag()
@@ -592,6 +784,8 @@ window.addEventListener('contextmenu', (e) => {
     sel = null
     hover = windowAt(point(e))
     shapes = []
+    past = []
+    active = -1
     current = null
     drag = null
     tool = null
@@ -620,7 +814,10 @@ window.addEventListener('keydown', (e) => {
 
 function undo() {
   if (editing) return closeText()
-  shapes.pop()
+  // 正拖着时不撤销，松手再说
+  if (drag || !past.length) return
+  shapes = past.pop()
+  active = -1
   refreshBar()
   updateCursor(null)
   schedule()
