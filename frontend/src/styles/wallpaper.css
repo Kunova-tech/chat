@@ -44,17 +44,29 @@
   --wall-pic: url('./wallpapers/leaf-light.svg');
 }
 
+/* 星空分四层（从上到下）：远山贴着底边、一个月亮、星座、银河的柔光；最底下是天空的渐变 */
 .wallpaper.is-stars {
-  --wall: #121334;
-  --wall-base: linear-gradient(170deg, #0a1126, #1b1440);
+  --wall: #17154a;
+  --wall-base: linear-gradient(180deg, #080d2a, #141347 45%, #2a1c5c 75%, #4a2a6b);
   --wall-pic: url('./wallpapers/stars-dark.svg');
-  --wall-size: 420px 420px;
+  --wall-hills: url('./wallpapers/stars-hills-dark.svg');
+  --wall-moon: url('./wallpapers/stars-moon-dark.svg');
+  --wall-milky: url('./wallpapers/stars-milky-dark.svg');
+  background:
+    var(--wall-hills) 0 100% / 1170px 190px repeat-x,
+    var(--wall-moon) 232px 62px / 180px no-repeat,
+    var(--wall-pic) 0 52px / 1170px 1080px,
+    var(--wall-milky) 0 0 / 100% 100% no-repeat,
+    var(--wall-base);
 }
 
 :root[data-theme='light'] .wallpaper.is-stars {
-  --wall: #e2e4fa;
-  --wall-base: linear-gradient(170deg, #dde6fb, #e8e1fa);
+  --wall: #e8dffa;
+  --wall-base: linear-gradient(180deg, #d9e2fd, #e6defa 45%, #f6e0ee 75%, #ffe9dc);
   --wall-pic: url('./wallpapers/stars-light.svg');
+  --wall-hills: url('./wallpapers/stars-hills-light.svg');
+  --wall-moon: url('./wallpapers/stars-moon-light.svg');
+  --wall-milky: url('./wallpapers/stars-milky-light.svg');
 }
 
 .wallpaper.is-waves {
@@ -97,6 +109,11 @@
 
 .convo.wallpaper .msg-avatar-box .presence-dot {
   border-color: var(--wall);
+}
+
+/* 星空夜里的天是紫的，对方的气泡要再亮一点才分得开 */
+:root:not([data-theme='light']) .convo.wallpaper.is-stars {
+  --bubble-in: #2b3263;
 }
 
 /* 顶上的标题栏不要透出图案 */
@@ -185,6 +202,12 @@
 /* 小图里图案缩小一些，看得出是什么 */
 .wall-card-preview.wallpaper {
   background-size: auto 210px, auto;
+}
+
+/* 四层一起缩小 */
+.wall-card-preview.wallpaper.is-stars {
+  background-size: 440px 71px, 68px, 440px 406px, 100% 100%, auto;
+  background-position: 0 100%, 80px -4px, 0 0, 0 0, 0 0;
 }
 
 .wall-card-preview.wallpaper.is-waves {
