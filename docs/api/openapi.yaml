@@ -5179,7 +5179,6 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
-<<<<<<< HEAD
     ReleaseItem:
       type: object
       required: [tag, title, detail, titleEn, detailEn]
@@ -5215,7 +5214,6 @@ components:
             big: { type: boolean }
             updatedAt: { type: string, format: date-time }
         published: { type: array, items: { $ref: "#/components/schemas/Release" } }
-=======
     Workbook:
       type: object
       properties:
@@ -5236,7 +5234,6 @@ components:
               merges: { type: array, description: "[第一行, 第一列, 最后一行, 最后一列]", items: { type: array, items: { type: integer } } }
               hiddenRows: { type: array, items: { type: integer } }
               cut: { type: boolean, description: 太大，只给了前面一部分 }
->>>>>>> origin/main
     MyPresence:
       type: object
       required: [status]
