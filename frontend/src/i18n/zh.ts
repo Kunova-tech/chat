@@ -1063,6 +1063,8 @@ export const zh = {
     channelNameMax: '频道名最多 64 个字',
     channelDescriptionMax: '说明最多 200 个字',
     channelNameTakenInTeam: '这个团队已经有同名频道了，换个名字。',
+    ruleOn: '已开启',
+    ruleOff: '已关闭',
     channelReadOnly: '只有管这个频道的人能修改频道信息：「综合」是团队负责人，别的频道是建它的人。',
     leadersOnly: '只有负责人能发消息',
     leadersOnlyHint: '团队负责人和频道主能发；其他人还能看消息、点表情。话题和工作组里大家照样能发',

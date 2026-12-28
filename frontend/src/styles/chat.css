@@ -8393,22 +8393,70 @@ button.camera-glass:disabled {
   gap: 6px;
 }
 
-@container (min-width: 820px) {
-  .channel-people {
-    grid-area: members;
-    align-self: start;
-    min-height: 0;
-    max-height: 100%;
-    overflow-y: auto;
-  }
+/* 横幅里的字：窄的时候当它不存在，名字、人数直接跟着横幅居中排 */
+.channel-hero-text {
+  display: contents;
+}
 
-  .channel-people .group-card-members {
-    max-height: none;
-  }
+.channel-hero-topic {
+  max-width: 72ch;
+  margin: 6px 0 0;
+  color: var(--mist);
+  font-size: var(--text-sm);
+  line-height: 1.55;
+}
 
-  .channel-info-page .channel-people .group-members {
-    overflow-y: visible;
-  }
+/* 成员里的「频道主」：紫色小标签，名单里一眼找得到 */
+.channel-owner-badge {
+  padding: 2px 8px;
+  background: var(--sel);
+  color: var(--accent-text);
+}
+
+/* 只能看的两条规矩（电脑）：右边写已开启 / 已关闭 */
+.channel-rules {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.channel-rules > li + li {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.channel-rule-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.channel-rules .field-hint {
+  margin: 4px 0 0;
+}
+
+.channel-rule-state {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--tag);
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.channel-rule-state.is-on {
+  background: var(--sel);
+  color: var(--accent-text);
+}
+
+.channel-rules-note {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
 }
 
 /* ---- 群信息页（/chat/c/:id/info）----
@@ -8671,6 +8719,105 @@ button.camera-glass:disabled {
     align-content: start;
     min-height: 0;
     overflow-y: auto;
+  }
+}
+
+/* 管理频道页在电脑上：铺满内容区，不缩在中间。上面一条横幅，下面左边设置、右边成员；整页一起滚，卡片不再各滚各的。
+ * 写在群信息页那一段后面，盖过它的两栏 */
+@container (min-width: 820px) {
+  .channel-info-page .group-info-content {
+    grid-template-columns: 340px minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      'hero hero'
+      'profile members'
+      'danger members';
+    gap: 16px;
+    max-width: none;
+    height: auto;
+    padding: 20px 24px 32px;
+  }
+
+  .channel-info-page .group-hero {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 20px;
+    padding: 20px 24px;
+    background: linear-gradient(100deg, var(--violet-soft), transparent 60%), var(--panel);
+    text-align: left;
+  }
+
+  .channel-info-page .channel-hero-icon {
+    width: 80px;
+    height: 80px;
+    margin-bottom: 0;
+    border-radius: 22px;
+  }
+
+  .channel-info-page .channel-hero-button {
+    margin-bottom: 0;
+    border-radius: 22px;
+  }
+
+  .channel-hero-text {
+    display: block;
+    flex: 1 1 300px;
+    min-width: 0;
+  }
+
+  .channel-hero-text .group-hero-sub {
+    margin-top: 4px;
+  }
+
+  .channel-info-page .channel-info-policy {
+    gap: 16px;
+  }
+
+  /* 换图标没成功的提示：在图标和名字下面占一整行 */
+  .channel-info-page .group-hero > .notice {
+    order: 1;
+    flex: 1 1 100%;
+  }
+
+  .channel-people {
+    grid-area: members;
+    align-self: start;
+  }
+
+  .channel-info-page .channel-people .group-card-members {
+    max-height: none;
+  }
+
+  /* 一人一格，宽度够排几个就几个；能管的人每格右边还有「转让」「移除」，格子要宽一些 */
+  .channel-info-page .channel-people .group-members {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+    gap: 4px 8px;
+    margin: 0 -8px;
+    overflow: visible;
+  }
+
+  .channel-info-page .is-manage .channel-people .group-members {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr));
+  }
+
+  .channel-info-page .channel-people .group-members > li {
+    min-width: 0;
+    border-top: 0;
+    border-radius: 12px;
+  }
+
+  .channel-info-page .channel-people .group-members > li:hover {
+    background: var(--hover);
+  }
+
+  .channel-info-page .channel-people button.group-member:hover {
+    background: none;
+  }
+
+  .channel-info-page .channel-people .group-member {
+    padding: 8px;
+    border-radius: 12px;
   }
 }
 

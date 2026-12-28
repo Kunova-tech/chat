@@ -22,8 +22,8 @@ import { PersonCard } from './PersonCard'
 
 /**
  * 管理频道页（/t/:teamId/c/:id/info）：点频道顶部的频道名、人数、⋯ 里的「管理频道」进来，左上角返回回到频道。
- * 和群信息页一样的样子：上面居中大 #、频道名和人数，下面「设置」（名字、说明、公告模式、谁能开话题）和「成员」两块卡片，
- * 能管的人最下面有「删除频道」。电脑上够宽时左右两栏，成员在右边。
+ * 手机和窄的时候一栏：上面居中大图标、频道名和人数，下面「设置」（名字、说明、公告模式、谁能开话题）和「成员」两块卡片，
+ * 能管的人最下面有「删除频道」。电脑上够宽时铺满：上面一条横幅（图标、频道名、说明），下面左边设置、右边成员，成员一行排几个，整页一起滚。
  * 能管频道的人在这里改、加人移人；别人只能看。以前是分「成员」「设置」两页的弹窗，改成一整页
  */
 export function ChannelInfoPage() {
@@ -63,21 +63,24 @@ export function ChannelInfoPage() {
         <h1 className="convo-title name-clip">{barTitle}</h1>
       </header>
       <div className="group-info-scroll">
-        <div className="group-info-content">
+        <div className={manage ? 'group-info-content is-manage' : 'group-info-content'}>
           <div className="group-hero">
             <ChannelHeroIcon conversation={c} editable={manage} />
-            <h2 className="group-hero-name name-wrap">{mobile ? c.name : `# ${c.name}`}</h2>
-            <p className="group-hero-sub">
-              {t('teams.memberCount', { count: c.memberIds.length })}
-              {team && ` · ${team.name}`}
-            </p>
+            <div className="channel-hero-text">
+              <h2 className="group-hero-name name-wrap">{mobile ? c.name : `# ${c.name}`}</h2>
+              <p className="group-hero-sub">
+                {t('teams.memberCount', { count: c.memberIds.length })}
+                {team && ` · ${team.name}`}
+              </p>
+              {!mobile && c.topic && <p className="channel-hero-topic name-wrap">{c.topic}</p>}
+            </div>
           </div>
 
           <section className="group-card group-card-profile" aria-labelledby={`channel-settings-${c.id}`}>
             <h3 className="group-card-title" id={`channel-settings-${c.id}`}>
               {t('chat.channelTabSettings')}
             </h3>
-            {manage ? <ChannelSettingsEdit conversation={c} /> : <ChannelSettingsView conversation={c} />}
+            {manage ? <ChannelSettingsEdit conversation={c} /> : <ChannelSettingsView conversation={c} compact={!mobile} />}
           </section>
 
           <div className="channel-people">
@@ -222,7 +225,7 @@ function ChannelMembersCard({ conversation: c, canManage, onPerson }: {
                 {label}
                 {id === me?.id && t('common.you')}
               </span>
-              {id === c.createdBy && <span className="group-member-badge">{t('chat.channelCreator')}</span>}
+              {id === c.createdBy && <span className="group-member-badge channel-owner-badge">{t('chat.channelCreator')}</span>}
             </>
           )
           return (

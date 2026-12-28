@@ -1075,6 +1075,8 @@ export const en: Messages = {
     channelNameMax: 'Up to 64 characters',
     channelDescriptionMax: 'Up to 200 characters',
     channelNameTakenInTeam: 'This team already has a channel with this name. Pick another name.',
+    ruleOn: 'On',
+    ruleOff: 'Off',
     channelReadOnly: 'Only the people who manage this channel can change its info: team leaders for General, the creator for other channels.',
     leadersOnly: 'Only leaders can post',
     leadersOnlyHint: 'Team leaders and the channel owner can post; everyone else can still read and react. Everyone can still post in topics and workgroups',
