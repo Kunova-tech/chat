@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate } from 'react-router'
 import { useLogout, useMe } from '../../api/account'
+import { useReleases } from '../../api/releases'
 import { appVersion } from '../../lib/version'
 import { useAndroidDownload } from '../../native/androidDownload'
 import { AppUpdateRow } from '../../native/AppUpdateRow'
@@ -30,6 +31,7 @@ export function MorePage() {
   const me = useMe().data
   const logout = useLogout()
   const navigate = useNavigate()
+  const version = useReleases().data?.[0]?.version ?? appVersion.commit
   const download = useAndroidDownload()
   if (!mobile) return <Navigate to="/chat" replace />
   const roleLine = departmentLabel(me?.department, i18n.language) || me?.email
@@ -103,7 +105,7 @@ export function MorePage() {
         <Link to="/settings/about" className="me-row">
           <InfoIcon />
           {t('settings.about')}
-          <span className="me-row-value">{t('settings.versionShort', { version: appVersion.commit })}</span>
+          <span className="me-row-value">{t('settings.versionShort', { version })}</span>
           <ChevronRightIcon className="more-chevron" />
         </Link>
       </div>

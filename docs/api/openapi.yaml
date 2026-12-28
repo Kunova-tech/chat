@@ -20,6 +20,8 @@ info:
 servers:
   - url: /
 tags:
+  - name: releases
+    description: 更新内容。超级管理员自己写，所有公司的人都看得到，发布后「动态」里多一条
   - name: auth
     description: |
       登录（邮箱 + 密码）、找回密码、设密码链接。不需要登录。可以有多家公司（ADR-0025），但一个邮箱只属于一家公司，所以登录不用填公司，也没有用户名。
@@ -4489,7 +4491,7 @@ paths:
       summary: 我的动态，新的在前，一页 30 条。nextCursor 为空就是没有更多了
       parameters:
         - { name: before, in: query, required: false, schema: { type: string }, description: 上一页返回的 nextCursor }
-        - { name: filter, in: query, required: false, schema: { type: string, enum: [all, unread, mentions, reactions, invites, teams], default: all }, description: 全部 / 只看未读 / 只看 @我 / 回应 / 日程邀请 / 被加进团队 }
+        - { name: filter, in: query, required: false, schema: { type: string, enum: [all, unread, mentions, reactions, invites, teams, updates], default: all }, description: 全部 / 只看未读 / 只看 @我 / 回应 / 日程邀请 / 被加进团队 / 更新内容 }
       responses:
         "200":
           description: OK
@@ -4542,6 +4544,96 @@ paths:
       summary: 全部标为已读。我的其他设备收到 activity.read（all: true）
       responses:
         "204": { description: 已读 }
+
+  /api/releases:
+    get:
+      tags: [releases]
+      summary: 发布过的更新内容，新的在前（所有公司共用）。第一个的 version 就是现在的版本
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Release" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /api/platform/releases:
+    get:
+      tags: [releases]
+      summary: 写更新的页面：草稿和发布过的（只有超级管理员）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReleaseBoard" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/PlatformNotFound" }
+    post:
+      tags: [releases]
+      summary: 发布一版
+      description: |
+        版本号「大版本.功能.修复」：big 加第一段，有 new 的加第二段，只有 better、fixed 加第三段，后面的归零；第一版是 1.0.0。
+        version 要和服务器算出来的一样（免得点两下、两个人同时发多出一版）。草稿跟着删掉。
+        所有公司里能登录的人（包括自己）「动态」里多一条 release，在线的收到 activity.created。不能收回。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: "#/components/schemas/SaveReleaseRequest" }
+                - { type: object, required: [version], properties: { version: { type: string, example: 1.2.0 } } }
+      responses:
+        "201":
+          description: 已发布
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Release" }
+        "400": { description: "validation_failed：一条都没有、有的没写标题，或者太长" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/PlatformNotFound" }
+        "409": { description: "release_version_changed：刚有人发布过，版本号变了" }
+
+  /api/platform/releases/draft:
+    put:
+      tags: [releases]
+      summary: 存草稿（只有一份，盖掉旧的；一条字都没有就删掉草稿）。标题可以还没写
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveReleaseRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReleaseBoard" }
+        "400": { description: validation_failed }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/PlatformNotFound" }
+
+  /api/platform/releases/{releaseId}:
+    put:
+      tags: [releases]
+      summary: 改发布过的内容。版本号不变（big 不看），不再提醒大家
+      parameters:
+        - { name: releaseId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveReleaseRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Release" }
+        "400": { description: "validation_failed：一条都没有，或者有的没写标题" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: "release_not_found：没有这一版；not_found：不是超级管理员" }
 
   /api/stickers:
     get:
@@ -4965,6 +5057,41 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    ReleaseItem:
+      type: object
+      required: [tag, title, detail, titleEn, detailEn]
+      properties:
+        tag: { type: string, enum: [new, better, fixed], description: 新增 / 优化 / 修复 }
+        title: { type: [string, "null"], maxLength: 80, description: 发布过的一定有 }
+        detail: { type: [string, "null"], maxLength: 200 }
+        titleEn: { type: [string, "null"], maxLength: 120, description: 没写时英文界面显示中文 }
+        detailEn: { type: [string, "null"], maxLength: 300 }
+    SaveReleaseRequest:
+      type: object
+      required: [items, big]
+      properties:
+        items: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/ReleaseItem" } }
+        big: { type: boolean, description: 这次是大改版 }
+    Release:
+      type: object
+      required: [id, version, publishedAt, items]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: string, example: 1.2.0 }
+        publishedAt: { type: string, format: date-time }
+        items: { type: array, items: { $ref: "#/components/schemas/ReleaseItem" } }
+    ReleaseBoard:
+      type: object
+      required: [draft, published]
+      properties:
+        draft:
+          type: [object, "null"]
+          required: [items, big, updatedAt]
+          properties:
+            items: { type: array, items: { $ref: "#/components/schemas/ReleaseItem" } }
+            big: { type: boolean }
+            updatedAt: { type: string, format: date-time }
+        published: { type: array, items: { $ref: "#/components/schemas/Release" } }
     MyPresence:
       type: object
       required: [status]
@@ -5868,10 +5995,10 @@ components:
       required: [id, kind, createdAt, read, actor, conversation, message, emoji, event, team]
       description: |
         一条动态。不适用的字段是 null：mention / reply / reaction 有 conversation 和 message，reaction 还有 emoji；
-        calendar_invite 有 event；team_added 有 team（管理员加的，没有 actor）；file_shared 有 file（网盘里分享给我的，actor 是分享的人）；file_comment 有 file（文件评论里提到我、回复了我的评论，actor 是写评论的人）
+        calendar_invite 有 event；team_added 有 team（管理员加的，没有 actor）；file_shared 有 file（网盘里分享给我的，actor 是分享的人）；file_comment 有 file（文件评论里提到我、回复了我的评论，actor 是写评论的人）；release 有 release（发布了一版更新内容，没有 actor）
       properties:
         id: { type: string, format: uuid }
-        kind: { type: string, enum: [mention, reply, reaction, calendar_invite, team_added, file_shared, file_comment] }
+        kind: { type: string, enum: [mention, reply, reaction, calendar_invite, team_added, file_shared, file_comment, release] }
         createdAt: { type: string, format: date-time }
         read: { type: boolean }
         actor:
@@ -5925,6 +6052,16 @@ components:
             id: { type: string, format: uuid }
             name: { type: string }
             folder: { type: boolean }
+        release:
+          type: [object, "null"]
+          required: [id, version, title, titleEn, count]
+          description: release：发布的一版更新内容。title 是第一条的标题，count 一共几条
+          properties:
+            id: { type: string, format: uuid }
+            version: { type: string }
+            title: { type: string }
+            titleEn: { type: [string, "null"] }
+            count: { type: integer }
 
     ActivityPage:
       type: object
@@ -5954,7 +6091,7 @@ components:
           properties:
             id: { type: string, format: uuid }
             kind: { type: string, enum: [channel, group, dm, self] }
-            title: { type: string, nullable: true, description: 频道和小群的名字，私聊没有 }
+            title: { type: [string, "null"], description: 频道和小群的名字，私聊没有 }
             teamId: { type: string, format: uuid, nullable: true, description: 只有频道有 }
         organizer:
           type: object

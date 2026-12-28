@@ -852,6 +852,16 @@ export const ListChecksIcon = (p: SVGProps<SVGSVGElement>) => (
 )
 
 /** 圆圈里一个加号：更多表情 */
+/** 更新内容：礼物盒（Lucide gift） */
+export const GiftIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <rect x="3" y="8" width="18" height="4" rx="1" />
+    <path d="M12 8v13" />
+    <path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
+    <path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" />
+  </svg>
+)
+
 export const CirclePlusIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <circle cx="12" cy="12" r="10" />

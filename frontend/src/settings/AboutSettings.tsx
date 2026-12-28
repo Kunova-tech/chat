@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
+import { useReleases } from '../api/releases'
 import { desktop } from '../desktop/bridge'
 import { DesktopDownloadHint } from '../desktop/DesktopSettings'
 import { useDesktopDownload } from '../desktop/download'
@@ -43,6 +45,9 @@ export function AboutSettings() {
     }
   }, [])
 
+  // 版本号是最近发布的那一版更新内容；点了看更新内容
+  const version = useReleases().data?.[0]?.version
+
   // 「下载」标题只在下面至少有一个安装包时显示
   const desktopDownload = useDesktopDownload()
   const androidDownload = useAndroidDownload('anywhere')
@@ -56,6 +61,14 @@ export function AboutSettings() {
         {t('settings.versionGroup')}
       </p>
       <dl className="settings-card">
+        {version && (
+          <div className="settings-row">
+            <dt className="settings-row-label">{t('settings.version')}</dt>
+            <dd className="settings-row-value">
+              <Link to="/activity/updates">{t('settings.versionNotes', { version })}</Link>
+            </dd>
+          </div>
+        )}
         <div className="settings-row">
           <dt className="settings-row-label">{t('settings.webVersion')}</dt>
           <dd className="settings-row-value settings-version">{appVersion.commit}</dd>

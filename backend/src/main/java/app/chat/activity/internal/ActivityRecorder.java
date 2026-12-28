@@ -10,6 +10,7 @@ import app.chat.conversation.MessageEvents.ReactionAdded;
 import app.chat.conversation.MessageEvents.ReactionRemoved;
 import app.chat.conversation.MessageLookup;
 import app.chat.file.DriveEvents;
+import app.chat.identity.ReleaseEvents;
 import app.chat.realtime.EventPusher;
 import app.chat.realtime.RealtimeEvent;
 import app.chat.team.TeamEvents.MemberJoined;
@@ -163,6 +164,16 @@ class ActivityRecorder {
                 null, null, null, event.itemId()))
             .toList();
         record("drive comment " + event.commentId(), items);
+    }
+
+    /** 发布了一版更新内容：每个人一条，没有 actor。发布的人自己也有，看得到大家看到的样子 */
+    @TransactionalEventListener(fallbackExecution = true)
+    void on(ReleaseEvents.Published event) {
+        var items = event.recipientIds().stream()
+            .map(userId -> new NewItem(userId, ActivityRepository.RELEASE, null, null, null, null, null, null, null,
+                null, event.releaseId()))
+            .toList();
+        record("release " + event.releaseId(), items);
     }
 
     @TransactionalEventListener(fallbackExecution = true)

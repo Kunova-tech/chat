@@ -14,6 +14,7 @@ export type MobileScreen =
 export function mobileScreen(pathname: string): MobileScreen {
   // 从动态点开的会话（/activity/c/:id、/activity/t/:teamId/c/:id）也是整屏，返回回到动态
   if (/^\/(chat|t\/[^/]+|activity|activity\/t\/[^/]+)\/c\/[^/]+/.test(pathname)) return { kind: 'conversation' }
+  if (pathname.startsWith('/activity/updates')) return { kind: 'sub', titleKey: 'releases.title', back: '/activity' }
   if (pathname.startsWith('/activity')) return { kind: 'tab', tab: 'activity', titleKey: 'mobile.tabs.activity' }
   if (pathname.startsWith('/teams')) return { kind: 'tab', tab: 'teams', titleKey: 'mobile.tabs.teams' }
   if (pathname.startsWith('/calendar')) return { kind: 'tab', tab: 'calendar', titleKey: 'mobile.tabs.calendar' }
