@@ -38,6 +38,7 @@ import { useTopSearchHere } from './topSearch'
 import { useRailUnread } from './useRailUnread'
 import '../styles/app.css'
 import '../styles/chat.css'
+import '../styles/wallpaper.css'
 import { useMarkAppReady } from '../native/appReady'
 
 /**

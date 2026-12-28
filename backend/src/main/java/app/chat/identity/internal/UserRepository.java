@@ -20,7 +20,7 @@ class UserRepository {
     private static final String COLUMNS = """
         id, company_id, email, email_verified_at, password_hash, display_name, locale, theme, username, status,
         company_role, must_change_password, temp_password_expires_at, last_sign_in_at, created_at,
-        avatar_key, department_id, phone, platform_admin, cover_key,
+        avatar_key, department_id, phone, platform_admin, cover_key, wallpaper,
         (SELECT d.name_zh FROM departments d WHERE d.id = users.department_id) AS department_zh,
         (SELECT d.name_en FROM departments d WHERE d.id = users.department_id) AS department_en
         """;
@@ -450,12 +450,16 @@ class UserRepository {
             .single();
     }
 
-    /** 自己能改的设置：语言和深浅色（名字只有管理员能改，见 rename）。 */
-    void updatePreferences(UUID id, String locale, String theme) {
-        jdbc.sql("UPDATE users SET locale = :locale, theme = :theme, updated_at = now() WHERE id = :id")
+    /** 自己能改的设置：语言、深浅色和聊天背景（null 是没选过；名字只有管理员能改，见 rename）。 */
+    void updatePreferences(UUID id, String locale, String theme, String wallpaper) {
+        jdbc.sql("""
+                UPDATE users SET locale = :locale, theme = :theme, wallpaper = :wallpaper, updated_at = now()
+                 WHERE id = :id
+                """)
             .param("id", id)
             .param("locale", locale)
             .param("theme", theme)
+            .param("wallpaper", wallpaper)
             .update();
     }
 
@@ -514,6 +518,7 @@ class UserRepository {
             department(rs),
             rs.getString("phone"),
             rs.getBoolean("platform_admin"),
-            rs.getString("cover_key"));
+            rs.getString("cover_key"),
+            rs.getString("wallpaper"));
     }
 }

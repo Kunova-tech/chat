@@ -227,6 +227,12 @@ class AccountFlowTests extends IntegrationTest {
         assertThat(updated.json().path("locale").asString()).isEqualTo("en");
         assertThat(updated.json().path("theme").asString()).isEqualTo("light");
 
+        // 聊天背景：没选过是空的；选了记在账号里，改别的不影响它；不认识的不收
+        assertThat(updated.json().path("wallpaper").isNull()).isTrue();
+        assertThat(client.patch("/api/me", Map.of("wallpaper", "stars")).json().path("wallpaper").asString()).isEqualTo("stars");
+        assertThat(client.patch("/api/me", Map.of("theme", "dark")).json().path("wallpaper").asString()).isEqualTo("stars");
+        assertThat(client.patch("/api/me", Map.of("wallpaper", "unknown")).status()).isEqualTo(400);
+
         assertThat(client.post("/api/me/consents", Map.of("policyVersion", policyVersion)).status()).isEqualTo(204);
         assertThat(client.post("/api/me/consents", Map.of("policyVersion", "1999-01-01")).status()).isEqualTo(409);
     }

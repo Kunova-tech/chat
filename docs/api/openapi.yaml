@@ -5094,6 +5094,7 @@ components:
       properties:
         locale: { type: string, enum: [zh-CN, en] }
         theme: { type: string, enum: [system, dark, light] }
+        wallpaper: { type: string, enum: [none, doodle, life, leaf, stars, waves, hive], description: 聊天背景；none 是不要图案 }
         phone:
           type: string
           maxLength: 32
@@ -5109,6 +5110,10 @@ components:
         displayName: { type: string }
         locale: { type: string, enum: [zh-CN, en] }
         theme: { type: string, enum: [system, dark, light] }
+        wallpaper:
+          type: [string, 'null']
+          enum: [none, doodle, life, leaf, stars, waves, hive, null]
+          description: 聊天背景，只有自己看得到。没选过是 null，前端用默认的 doodle
         policyAccepted:
           type: boolean
           description: 是否同意了当前版本的隐私政策。false 时前端先显示同意页

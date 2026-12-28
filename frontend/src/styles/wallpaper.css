@@ -1,0 +1,222 @@
+/* 聊天背景（lib/wallpaper.ts，设置 → 外观）：六套图案，每套浅色、夜间各一张，由 scripts/make-wallpapers.mjs 画。
+   --wall 是这套的底色（一个颜色，给要和背景同色的边用），--wall-base 是真正铺的底（可以是渐变），--wall-pic 是图案 */
+.wallpaper {
+  /* 渐变撑满，图案平铺；挂在不滚动的那一层上，翻消息时背景不动 */
+  background: var(--wall-pic) 0 0 / var(--wall-size), var(--wall-base);
+}
+
+.wallpaper.is-doodle {
+  --wall: #0d1529;
+  --wall-base: linear-gradient(#0d1529, #0d1529);
+  --wall-pic: url('./wallpapers/doodle-dark.svg');
+  --wall-size: 378px 378px;
+}
+
+:root[data-theme='light'] .wallpaper.is-doodle {
+  --wall: #e4e5f9;
+  --wall-base: linear-gradient(160deg, #e9e6fa, #dfe4f8);
+  --wall-pic: url('./wallpapers/doodle-light.svg');
+}
+
+.wallpaper.is-life {
+  --wall: #1a1420;
+  --wall-base: linear-gradient(#1a1420, #1a1420);
+  --wall-pic: url('./wallpapers/life-dark.svg');
+  --wall-size: 360px 360px;
+}
+
+:root[data-theme='light'] .wallpaper.is-life {
+  --wall: #f9eae4;
+  --wall-base: linear-gradient(160deg, #fbeee3, #f7e6e4);
+  --wall-pic: url('./wallpapers/life-light.svg');
+}
+
+.wallpaper.is-leaf {
+  --wall: #0b1a1c;
+  --wall-base: linear-gradient(#0b1a1c, #0b1a1c);
+  --wall-pic: url('./wallpapers/leaf-dark.svg');
+  --wall-size: 348px 348px;
+}
+
+:root[data-theme='light'] .wallpaper.is-leaf {
+  --wall: #dfeee9;
+  --wall-base: linear-gradient(160deg, #e3f1ea, #dbece8);
+  --wall-pic: url('./wallpapers/leaf-light.svg');
+}
+
+.wallpaper.is-stars {
+  --wall: #121334;
+  --wall-base: linear-gradient(170deg, #0a1126, #1b1440);
+  --wall-pic: url('./wallpapers/stars-dark.svg');
+  --wall-size: 420px 420px;
+}
+
+:root[data-theme='light'] .wallpaper.is-stars {
+  --wall: #e2e4fa;
+  --wall-base: linear-gradient(170deg, #dde6fb, #e8e1fa);
+  --wall-pic: url('./wallpapers/stars-light.svg');
+}
+
+.wallpaper.is-waves {
+  --wall: #0c1930;
+  --wall-base: linear-gradient(#0c1930, #0c1930);
+  --wall-pic: url('./wallpapers/waves-dark.svg');
+  --wall-size: 120px 60px;
+}
+
+:root[data-theme='light'] .wallpaper.is-waves {
+  --wall: #e2ebf6;
+  --wall-base: linear-gradient(#e2ebf6, #e2ebf6);
+  --wall-pic: url('./wallpapers/waves-light.svg');
+}
+
+.wallpaper.is-hive {
+  --wall: #10172a;
+  --wall-base: linear-gradient(#10172a, #10172a);
+  --wall-pic: url('./wallpapers/hive-dark.svg');
+  --wall-size: 96px 166.28px;
+}
+
+:root[data-theme='light'] .wallpaper.is-hive {
+  --wall: #e8eaf2;
+  --wall-base: linear-gradient(160deg, #eceef5, #e3e6f0);
+  --wall-pic: url('./wallpapers/hive-light.svg');
+}
+
+/* ---- 有图案时，直接写在背景上的东西要看得清 ---- */
+
+/* 对方的气泡平时是半透明的，图案会从字后面透出来：换成实色。压在气泡边上的表情、头像上的圆点，边和背景同色 */
+.convo.wallpaper {
+  --bubble-in: #1d2743;
+  --chip-edge: var(--wall);
+}
+
+:root[data-theme='light'] .convo.wallpaper {
+  --bubble-in: #ffffff;
+}
+
+.convo.wallpaper .msg-avatar-box .presence-dot {
+  border-color: var(--wall);
+}
+
+/* 顶上的标题栏不要透出图案 */
+.convo.wallpaper > .convo-head {
+  background: var(--card-solid);
+}
+
+/* 置顶条、通话条平时是半透明的紫：垫一层实底 */
+.convo.wallpaper > :is(.pinned-banner, .call-bar) {
+  background: linear-gradient(var(--violet-soft), var(--violet-soft)), var(--card-solid);
+}
+
+/* 名字、时间、「已读」、正在输入：字的周围垫一圈背景色，线条不会穿过字 */
+.convo.wallpaper :is(.msg-meta, .msg-foot, .msg-receipt, .msg-stamp.is-under, .msg-editing-note, .typing-line) {
+  text-shadow: 0 0 2px var(--wall), 0 0 3px var(--wall), 0 0 5px var(--wall);
+}
+
+/* 部门小标签：实底 */
+.convo.wallpaper .msg-dept {
+  background: color-mix(in srgb, var(--accent) 16%, var(--wall));
+  text-shadow: none;
+}
+
+/* 日期、「新消息」是居中的一颗小胶囊（像 WhatsApp），不画横线；居中的灰字（撤回、进出群、载入中）也垫一块底 */
+.convo.wallpaper :is(.day-divider, .unread-divider) {
+  justify-content: center;
+}
+
+.convo.wallpaper :is(.day-divider, .unread-divider)::before,
+.convo.wallpaper :is(.day-divider, .unread-divider)::after {
+  display: none;
+}
+
+.convo.wallpaper :is(.day-divider, .unread-divider) > span,
+.convo.wallpaper .msg-system:not(.msg-call, .file-notice-row) {
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--bubble-in);
+  box-shadow: 0 1px 2px rgb(10 14 30 / 0.12);
+}
+
+.convo.wallpaper .msg-system:not(.msg-call, .file-notice-row) {
+  border-radius: 14px;
+}
+
+.convo.wallpaper :is(.msg-loading, .msg-loading-older, .msg-cleared) {
+  width: fit-content;
+  margin: 8px auto;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: var(--bubble-in);
+}
+
+/* 会话开头的介绍：放在一张卡片上 */
+.convo.wallpaper .convo-intro {
+  margin: 8px 0 14px;
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--bubble-in);
+}
+
+/* 不能发消息时，输入框位置的那行说明 */
+.convo.wallpaper .convo-inactive {
+  background: var(--card-solid);
+}
+
+/* ---- 设置里挑背景 ---- */
+.wall-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.wall-card-preview {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+  height: 112px;
+  padding: 10px;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+/* 小图里图案缩小一些，看得出是什么 */
+.wall-card-preview.wallpaper {
+  background-size: auto 210px, auto;
+}
+
+.wall-card-preview.wallpaper.is-waves {
+  background-size: 76px 38px, auto;
+}
+
+.wall-card-preview.wallpaper.is-hive {
+  background-size: 52px auto, auto;
+}
+
+/* 「不要图案」：和真的一样，淡淡的一点渐变（var(--shell) 是整页大的，缩在小图里会变成一块深紫） */
+.wall-card-preview:not(.wallpaper) {
+  background: linear-gradient(170deg, #14163a, #0a1122 55%);
+}
+
+:root[data-theme='light'] .wall-card-preview:not(.wallpaper) {
+  background: linear-gradient(170deg, #e6e1f8, #eef0fa 55%, #dfe4f6);
+}
+
+.wall-card-bubble {
+  width: 52%;
+  height: 15px;
+  border-radius: 8px;
+  background: #1d2743;
+}
+
+:root[data-theme='light'] .wall-card-bubble {
+  background: #ffffff;
+}
+
+.wall-card-bubble.is-mine,
+:root[data-theme='light'] .wall-card-bubble.is-mine {
+  align-self: flex-end;
+  background: var(--bubble-mine);
+}

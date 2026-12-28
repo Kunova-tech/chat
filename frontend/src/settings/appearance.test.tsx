@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import i18n from '../i18n'
 import { setAppearance } from '../lib/appearance'
 import { setAskShot } from '../lib/askShot'
+import { applyWallpaper } from '../lib/wallpaper'
 import { AppearanceSettings } from './AppearanceSettings'
 
 describe('外观设置', () => {
@@ -58,6 +59,23 @@ describe('外观设置', () => {
       <AppearanceSettings />
     </QueryClientProvider>,
   )
+
+  it('聊天背景：默认办公涂鸦，点一套马上换，存到账号里', async () => {
+    const sent = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }))
+    try {
+      show()
+      const group = within(screen.getByRole('radiogroup', { name: '聊天背景' }))
+      expect(group.getAllByRole('radio')).toHaveLength(7)
+      expect(group.getByRole('radio', { name: '办公涂鸦' })).toBeChecked()
+
+      fireEvent.click(group.getByRole('radio', { name: '星空' }))
+      expect(group.getByRole('radio', { name: '星空' })).toBeChecked()
+      await waitFor(() => expect(sent.mock.calls.map(([, init]) => init?.body)).toContain('{"wallpaper":"stars"}'))
+    } finally {
+      sent.mockRestore()
+      act(() => applyWallpaper(null))
+    }
+  })
 
   it('截图后问我要不要发：默认开，关掉只存在这台设备上', () => {
     Object.defineProperty(navigator, 'clipboard', {
