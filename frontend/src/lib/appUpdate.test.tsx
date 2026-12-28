@@ -6,7 +6,7 @@ import { useAttachmentDrafts } from '../chat/attachmentDrafts'
 import { useMessageStore } from '../chat/messageStore'
 import { textDrafts } from '../chat/textDrafts'
 import i18n from '../i18n'
-import { CHECK_EVERY_MS, CHECK_ON_RETURN_AFTER_MS, hasUnsavedWork, onNewVersion, onTakeover, RELOAD_AFTER_HIDDEN_MS, useAppUpdate, watchForUpdates } from './appUpdate'
+import { CHECK_EVERY_MS, CHECK_ON_RETURN_AFTER_MS, hasUnsavedWork, isBusyForRestart, onNewVersion, onTakeover, RELOAD_AFTER_HIDDEN_MS, useAppUpdate, watchForUpdates } from './appUpdate'
 
 let visibility: DocumentVisibilityState = 'visible'
 const setVisibility = (next: DocumentVisibilityState) => {
@@ -147,3 +147,15 @@ describe('app updates', () => {
   })
 })
 
+
+describe('isBusyForRestart', () => {
+  it('ignores half-typed text (kept on this device) but waits for messages that are not sent yet', () => {
+    textDrafts.set('c1', 'half')
+    expect(hasUnsavedWork()).toBe(true)
+    expect(isBusyForRestart()).toBe(false)
+    useMessageStore.setState({ pending: { c1: [{}] } } as never)
+    expect(isBusyForRestart()).toBe(true)
+    useMessageStore.setState({ pending: {} })
+    textDrafts.delete('c1')
+  })
+})

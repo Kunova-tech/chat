@@ -22,6 +22,7 @@ import {
   type MenuItemConstructorOptions,
 } from 'electron'
 import { autoUpdater } from 'electron-updater'
+import { isGoodMoment, parseAttempt, windowAfterInstall, type InstallAttempt } from './autoInstall'
 import { autostartArgs, HIDDEN_FLAG, wantsAutostart, wantsBackground } from './autostart'
 import { clipboardShot } from './clipboardImage'
 import { createLockTracker } from './idle'
@@ -102,6 +103,11 @@ let quitting = false
 let unread = 0
 /** Windows 版：已经下载好、等重启的新版本号；没有是 null */
 let readyVersion: string | null = null
+/** 判断现在能不能自己装新版本（autoInstall.ts）：打开以后有没有人用过、窗口什么时候开始看不见的、正在下载几个文件 */
+const startedAt = Date.now()
+let used = false
+let hiddenSince: number | null = null
+let downloading = 0
 /** Mac 版：服务器上有更新的版本（菜单栏菜单里多一项「下载新版本」） */
 let macRelease: MacRelease | null = null
 let retryTimer: NodeJS.Timeout | undefined
@@ -118,7 +124,7 @@ const text = {
   restart: () => (zh() ? '重启并更新' : 'Restart to update'),
   quit: () => (zh() ? '退出' : 'Quit'),
   updated: () => (zh() ? '新版本已下载' : 'Update downloaded'),
-  updatedBody: () => (zh() ? '下次打开时自动更新，也可以在托盘菜单里「重启并更新」。' : 'It installs next time you open Chat, or choose “Restart to update” in the tray menu.'),
+  updatedBody: () => (zh() ? '电脑空闲时会自动装好，也可以在托盘菜单里「重启并更新」。' : 'It installs by itself when the computer is idle, or choose “Restart to update” in the tray menu.'),
   macUpdate: (version: string) => (zh() ? `下载新版本 ${version}…` : `Download version ${version}…`),
   macUpdateTitle: () => (zh() ? 'Chat 有新版本' : 'A new version of Chat is available'),
   macUpdateBody: (version: string) =>
@@ -314,6 +320,7 @@ function saveDownloadsDirectly() {
     if (!isFromApp(contents.getURL())) return
     const target = savePathFor(app.getPath('downloads'), item.getFilename(), (p) => pending.has(p) || fs.existsSync(p))
     pending.add(target)
+    downloading++
     item.setSavePath(target)
     item.on('updated', () => {
       const total = item.getTotalBytes()
@@ -321,6 +328,7 @@ function saveDownloadsDirectly() {
     })
     item.once('done', (_e, state) => {
       pending.delete(target)
+      downloading--
       win?.setProgressBar(-1)
       if (state === 'cancelled' || !Notification.isSupported()) return
       const ok = state === 'completed'
@@ -485,8 +493,17 @@ function createWindow() {
   // 看到窗口了，任务栏就别再闪
   win.on('focus', () => win?.flashFrame(false))
 
+  // 自己装完新版本重新打开的：窗口照装之前的样子，不弹到人面前
+  const before = windowAfterInstall(readAttempt(), app.getVersion(), Date.now())
   win.once('ready-to-show', () => {
-    if (!process.argv.includes(HIDDEN_FLAG)) win?.show()
+    if (before === 'tray' || process.argv.includes(HIDDEN_FLAG)) return
+    if (before === 'minimized') win?.minimize()
+    else if (before === 'shown') win?.showInactive()
+    else win?.show()
+  })
+  // 点过、打过字才算有人在用；鼠标只是经过不算
+  win.webContents.on('input-event', (_event, input) => {
+    if (['mouseDown', 'mouseWheel', 'rawKeyDown', 'keyDown', 'touchStart'].includes(input.type)) used = true
   })
 
   void win.loadURL(APP_URL)
@@ -541,6 +558,7 @@ function refreshTrayMenu() {
 }
 
 function showWindow() {
+  used = true
   if (!win) return
   if (win.isMinimized()) win.restore()
   win.show()
@@ -635,26 +653,97 @@ function startAutoUpdate() {
   autoUpdater.on('update-available', (info) => debug('update: available', info.version))
   autoUpdater.on('update-downloaded', (info) => {
     debug('update: downloaded', info.version)
+    const again = readyVersion === info.version
     readyVersion = info.version
     refreshTrayMenu()
     // 网页在头像旁边弹更新卡片（frontend/src/app/UpdateCard.tsx）
     win?.webContents.send('update:ready', { version: info.version })
-    if (Notification.isSupported()) {
+    if (again) return
+    // 刚开机、没人在用：直接装，不用通知
+    void installWhenQuiet().then((installing) => {
+      if (installing || !Notification.isSupported()) return
       new Notification({ title: text.updated(), body: text.updatedBody(), icon: path.join(ASSETS, 'icon.png') }).show()
-    }
+    })
   })
   autoUpdater.on('error', (error) => {
     // 更新服务器连不上不影响使用，下次再试
     debug('update: error', error.message)
   })
-  const check = () => void autoUpdater.checkForUpdates().catch(() => undefined)
+  // 刚开机时网络可能还没连上：没查成隔一分钟再试，最多五次，之后等下一个 4 小时
+  const check = (retries = 5) =>
+    void autoUpdater.checkForUpdates().catch(() => {
+      if (retries > 0) setTimeout(() => check(retries - 1), 60_000)
+    })
   check()
-  setInterval(check, UPDATE_EVERY_MS)
+  setInterval(() => check(), UPDATE_EVERY_MS)
+  setInterval(() => void installWhenQuiet(), 5_000)
 }
 
 /** 重启并更新：静默安装，装完自动打开。托盘菜单和网页的更新卡片共用；还没下载好时什么都不做 */
 function installUpdate() {
   if (readyVersion) autoUpdater.quitAndInstall(true, true)
+}
+
+const attemptFile = () => path.join(app.getPath('userData'), '.update-attempt')
+
+function readAttempt(): InstallAttempt | null {
+  try {
+    return parseAttempt(fs.readFileSync(attemptFile(), 'utf8'))
+  } catch {
+    return null
+  }
+}
+
+let asking = false
+
+/**
+ * 没人在用、网页也说不忙，就自己装上下载好的新版本。返回真的去装了没有。
+ * 同一个版本只自己试一次：没装成的话（比如被杀毒软件拦了），下次打开还是旧版，再试就会一直打开又关掉；之后等人点卡片
+ */
+async function installWhenQuiet(): Promise<boolean> {
+  const visible = !!win && win.isVisible() && !win.isMinimized()
+  hiddenSince = visible ? null : (hiddenSince ?? Date.now())
+  if (!win || !readyVersion || asking || quitting) return false
+  const good = () =>
+    isGoodMoment({
+      sinceStartMs: Date.now() - startedAt,
+      used,
+      hiddenMs: hiddenSince === null ? null : Date.now() - hiddenSince,
+      idleSeconds: powerMonitor.getSystemIdleTime(),
+      shellBusy: snipping || pickerOpen || pins.size > 0 || ocrWindows.size > 0 || scrollShot !== null || downloading > 0,
+    })
+  if (!good() || readAttempt()?.version === readyVersion) return false
+  asking = true
+  const busy = await pageBusy()
+  asking = false
+  if (busy || !good() || quitting) return false
+  const attempt: InstallAttempt = { version: readyVersion, window: !win.isVisible() ? 'tray' : win.isMinimized() ? 'minimized' : 'shown', at: Date.now() }
+  try {
+    // 记不下来就不自己装：不然没装成时会一直重试
+    fs.writeFileSync(attemptFile(), JSON.stringify(attempt))
+  } catch {
+    return false
+  }
+  debug('update: installing', readyVersion, attempt.window)
+  installUpdate()
+  return true
+}
+
+/** 问网页忙不忙（通话、录音、上传、没发出去的东西）。没回话（还没加载好、网页是旧的）当成忙 */
+function pageBusy(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const done = (busy: boolean) => {
+      clearTimeout(timer)
+      ipcMain.removeListener('update:busy', onReply)
+      resolve(busy)
+    }
+    const onReply = (event: Electron.IpcMainEvent, busy: unknown) => {
+      if (isFromApp(event.senderFrame?.url)) done(busy !== false)
+    }
+    const timer = setTimeout(() => done(true), 3_000)
+    ipcMain.on('update:busy', onReply)
+    win?.webContents.send('update:ask')
+  })
 }
 
 /**

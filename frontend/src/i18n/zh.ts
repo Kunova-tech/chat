@@ -4,7 +4,7 @@ export const zh = {
   updateCard: {
     label: '更新',
     ready: '新版 {{version}} 已准备好',
-    readyHint: '重启约几秒，登录和打了一半的字都保留。',
+    readyHint: '重启约半分钟，登录和打了一半的字都保留。',
     restart: '重启并更新',
     restarting: '正在重启…',
     available: '有新版 {{version}}',

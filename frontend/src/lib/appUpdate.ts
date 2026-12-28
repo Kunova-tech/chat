@@ -19,19 +19,25 @@ export const RELOAD_AFTER_HIDDEN_MS = 60_000
 /** ready：新版本已经接管了页面，等刷新 */
 export const useAppUpdate = create<{ ready: boolean }>(() => ({ ready: false }))
 
-/** 刷新会丢掉的东西：打了一半的字、还没发出去的消息、正在传或还没发的文件、点了发送在等上传的消息 */
-export function hasUnsavedWork(): boolean {
+/** 还没发出去的消息、正在传或还没发的文件、点了发送在等上传的消息 */
+export function hasUnsent(): boolean {
   const pending = Object.values(useMessageStore.getState().pending).some((list) => list.length > 0)
   const { byConversation, queued } = useAttachmentDrafts.getState()
   const files = [...Object.values(byConversation), ...Object.values(queued)].some((list) => list.length > 0)
-  return pending || files || hasTextDrafts()
+  return pending || files
 }
+
+/** 刷新会丢掉的东西：上面那些，加上打了一半的字 */
+export const hasUnsavedWork = () => hasUnsent() || hasTextDrafts()
 
 /** 正在做、一刷新就断的事：通话（或正在响铃）、录音、往网盘传文件、开着弹窗（可能填了一半） */
 export function isBusy(): boolean {
   const { current, incoming, accepting } = useCallStore.getState()
   return !!(current || incoming || accepting) || VoiceRecorder.recording || hasActiveUploads() || !!document.querySelector('dialog[open]')
 }
+
+/** 桌面版想自己重启装新版本时来问。只打了一半的字不算忙：存在本机，重启后还在；算进来的话留着草稿的人永远装不上 */
+export const isBusyForRestart = () => isBusy() || hasUnsent()
 
 /**
  * 新版本接管了页面：提示一下（电脑上是头像旁边的 UpdateCard，手机上是顶部的 UpdateBanner），人不点的话，等切到别的窗口或最小化满一分钟、

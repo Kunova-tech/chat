@@ -8,7 +8,8 @@ import { adoptUser } from './api/account'
 import './i18n'
 import { startLocalCache } from './chat/localCache'
 import { warmFromAddress } from './chat/useWarmConversation'
-import { onTakeover, watchForUpdates } from './lib/appUpdate'
+import { desktop } from './desktop/bridge'
+import { isBusyForRestart, onTakeover, watchForUpdates } from './lib/appUpdate'
 import { watchStyles } from './lib/styleRepair'
 import { isNativeApp } from './native/bridge'
 import { installAudioUnlock } from './notifications/audioUnlock'
@@ -38,6 +39,9 @@ registerSW({
     if (registration) watchForUpdates(() => void registration.update().catch(() => {}))
   },
 })
+
+// 桌面版（0.7.0 起）没人用的时候自己装新版本，装之前来问忙不忙
+desktop?.setBusyCheck?.(isBusyForRestart)
 
 // 换新版本时样式文件偶尔没拿到，页面会变成没有样式的样子：发现了就自己重新拿（开发时样式由 Vite 插进页面，不用查）
 if (import.meta.env.PROD) watchStyles()

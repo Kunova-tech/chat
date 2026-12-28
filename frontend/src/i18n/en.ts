@@ -5,7 +5,7 @@ export const en: Messages = {
   updateCard: {
     label: 'Update',
     ready: 'Version {{version}} is ready',
-    readyHint: 'Restarting takes a few seconds. You stay signed in and unsent text is kept.',
+    readyHint: 'Restarting takes about half a minute. You stay signed in and unsent text is kept.',
     restart: 'Restart to update',
     restarting: 'Restarting…',
     available: 'Version {{version}} is available',
