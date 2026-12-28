@@ -146,11 +146,11 @@ describe('topics have what channels have', () => {
     // 文件也按天分组
     expect(screen.getByRole('region', { name: /12月9日 2 个$/ })).toBeInTheDocument()
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/files?kind=files&timeZone='))).toBe(true)
-    // PDF 点了在页面里看；旁边能下载、跳到那条消息
+    // PDF 点了在旁边打开（ADR-0037）；这一行能下载、跳到那条消息
     fireEvent.click(screen.getByRole('button', { name: '打开 plan.pdf' }))
-    const viewer = await screen.findByRole('dialog', { name: /plan\.pdf/ })
+    const viewer = await screen.findByRole('region', { name: /plan\.pdf/ })
     fireEvent.click(within(viewer).getByRole('button', { name: '关闭' }))
-    expect(screen.queryByRole('dialog', { name: /plan\.pdf/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: /plan\.pdf/ })).not.toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: '下载' })[0]).toHaveAttribute('href', '/api/files/f0?download=true')
     // 音频点一行就在这里放，不是下载
     const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()

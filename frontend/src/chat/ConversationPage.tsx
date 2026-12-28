@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useMatch, useNavigate, useParams, useSearchParams } from 'react-router'
 import { topicBackOf } from './topicBack'
@@ -16,6 +16,8 @@ import {
 } from '../api/conversations'
 import type { Conversation, NotifyLevel } from '../api/types'
 import { DetailsPanel } from './DetailsPanel'
+import { FilePane } from './FilePane'
+import { FileOpener, type FileOpening, type OpenedFile } from './openFile'
 import { ConvoTabBar, ConvoTabPanel } from './ConvoTabs'
 import { ConversationProfile } from './ConversationProfile'
 import { tabOf, type ConvoTab } from './convoTab'
@@ -106,6 +108,15 @@ export function ConversationPage() {
 function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const { t } = useTranslation()
   const me = useMe().data!
+  // 在旁边打开的文件（ADR-0037）：离开这个会话就关了。电脑上左边的会话列表收起来（styles/chat.css 的 .file-pane）
+  const [opened, setOpened] = useState<OpenedFile | null>(null)
+  const [wide, setWide] = useState(false)
+  const openFile = useCallback<FileOpening['open']>((file, source, place) =>
+    setOpened((old) => ({ file, source, place, at: (old?.at ?? 0) + 1 })), [])
+  const openId = opened?.file.id ?? null
+  const opener = useMemo(() => ({ openId, open: openFile }), [openId, openFile])
+  // 放不下两栏：文件盖住聊天
+  const alone = useMediaQuery('(max-width: 980px)')
   // 频道在团队页里，网页标题带团队名；聊天不属于团队
   const team = useCurrentTeam()
   const members = usePeopleMap(c.teamId)
@@ -270,6 +281,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
     }
   }, [c.type, title, place])
 
+  const covered = opened !== null && (mobile || alone || wide)
+
   if (profileOpen) {
     return (
       <>
@@ -302,8 +315,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   }
 
   return (
-    <>
-    <div className={`convo${showPanel ? '' : wallpaperClass(wallpaper)}${dragging ? ' is-dragging' : ''}`} style={wallpaperStyle(wallpaper, wallpaperPhoto)} {...drop}>
+    <FileOpener value={opener}>
+    <div inert={covered && !mobile} className={`convo${showPanel ? '' : wallpaperClass(wallpaper)}${dragging ? ' is-dragging' : ''}`} style={wallpaperStyle(wallpaper, wallpaperPhoto)} {...drop}>
       {dragging && (
         <div className="convo-drop" aria-hidden="true">
           <PaperclipIcon width={28} height={28} />
@@ -380,7 +393,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           onFiles={() => setTab('files')}
           onProfile={canProfile ? () => setTab('profile') : undefined}
         />
-        {!mobile && !activityView && (
+        {!mobile && !activityView && !opened && (
           <button
             type="button"
             className={`icon-button convo-details-toggle${detailsOpen ? ' is-on' : ''}`}
@@ -415,6 +428,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
             title={title}
             members={members}
             canPost={!announcementOnly}
+            covered={covered}
             highlightId={activityView ? (activityTarget ?? undefined) : undefined}
           />
         </>
@@ -446,8 +460,15 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       )}
       </HideWhileSelecting>
     </div>
-    {detailsOpen && <DetailsPanel conversation={c} title={title} members={members} infoPath={infoPath} />}
-    </>
+    {detailsOpen && !opened && <DetailsPanel conversation={c} title={title} members={members} infoPath={infoPath} />}
+    {opened && (
+      <FilePane conversationId={c.id} opened={opened} members={members} phone={mobile} wide={wide} alone={alone}
+        canQuote={!inactive && !announcementOnly} onWide={setWide} onClose={() => {
+          setOpened(null)
+          setWide(false)
+        }} />
+    )}
+    </FileOpener>
   )
 }
 

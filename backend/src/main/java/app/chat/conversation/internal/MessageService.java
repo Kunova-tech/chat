@@ -8,6 +8,8 @@ import app.chat.conversation.MessageEvents.MessagePosted;
 import app.chat.conversation.internal.ConversationDtos.ChannelChanged;
 import app.chat.conversation.internal.ConversationDtos.ChannelSettings;
 import app.chat.conversation.internal.ConversationDtos.Conversation;
+import app.chat.conversation.internal.ConversationDtos.FileQuote;
+import app.chat.conversation.internal.ConversationDtos.FileQuoteRequest;
 import app.chat.conversation.internal.ConversationDtos.ForwardedFrom;
 import app.chat.conversation.internal.ConversationDtos.Message;
 import app.chat.conversation.internal.ConversationDtos.MessagePage;
@@ -108,20 +110,21 @@ class MessageService implements MeetingCards, FileNotices {
     SendResult send(UUID conversationId, UUID senderId, UUID clientMsgId, String body, UUID replyToId,
                     Collection<UUID> mentionIds, boolean mentionsAll, List<UUID> attachmentIds, UUID stickerId) {
         return send(conversationId, senderId, clientMsgId, body, replyToId, mentionIds, mentionsAll, attachmentIds,
-            stickerId, true);
+            stickerId, true, null);
     }
 
     /**
      * linkPreview：正文里有网址时带不带卡片（{@link LinkPreviewService#choose} 定用哪个网址）。
      * 网址还没抓过的先发出去，抓到了再推 message.updated 补上卡片。
+     * fileQuote：引用这个会话里某个文件的一页或一格（ADR-0037），和回复一样要写点字或带附件，不能和贴纸一起。
      */
     SendResult send(UUID conversationId, UUID senderId, UUID clientMsgId, String body, UUID replyToId,
                     Collection<UUID> mentionIds, boolean mentionsAll, List<UUID> attachmentIds, UUID stickerId,
-                    boolean linkPreview) {
+                    boolean linkPreview, FileQuoteRequest fileQuote) {
         var files = attachmentIds.stream().distinct().toList();
-        if (stickerId != null && (!body.isBlank() || !files.isEmpty())) {
+        if (stickerId != null && (!body.isBlank() || !files.isEmpty() || fileQuote != null)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "validation_failed",
-                "A sticker is sent on its own, without text or attachments");
+                "A sticker is sent on its own, without text, attachments or a file quote");
         }
         if (stickerId == null && body.isBlank() && files.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "validation_failed", "A message needs text or an attachment");
@@ -147,6 +150,9 @@ class MessageService implements MeetingCards, FileNotices {
                     }
                     replyToSenderId = original.senderId();
                 }
+                // 先查好再取号：读格子里的字要开文件，不在锁着会话的时候做
+                var quote = fileQuote == null ? null : attachments.quote(conversationId, fileQuote.attachmentId(),
+                    fileQuote.page(), fileQuote.sheet(), fileQuote.cell());
                 var sticker = stickerId == null ? null : stickers.forMessage(stickerId, senderId);
                 long seq = messages.nextSeq(conversationId);
                 var row = sticker != null
@@ -154,6 +160,9 @@ class MessageService implements MeetingCards, FileNotices {
                         false, null, null, sticker)
                     : messages.insert(conversation.teamId(), conversationId, seq, senderId, clientMsgId, body,
                         replyToId, mentionsAll && conversation.isChannel());
+                if (quote != null) {
+                    row = messages.setFileQuote(row.id(), quote);
+                }
                 if (!files.isEmpty()) {
                     attachments.attach(row.id(), conversationId, senderId, files);
                 }
@@ -798,11 +807,14 @@ class MessageService implements MeetingCards, FileNotices {
         var files = attachments.forMessages(Stream.concat(ids.stream(), originals.keySet().stream())
             .collect(Collectors.toSet()));
         var cards = previewRows.forMessages(ids);
+        var quoted = attachments.quoted(rows.stream().map(MessageRow::fileQuote).filter(Objects::nonNull)
+            .map(MessageAttachments.FileQuote::attachmentId).collect(Collectors.toSet()));
         return rows.stream().map(r -> {
             var original = r.replyToId() == null ? null : originals.get(r.replyToId());
             return Message.of(r, original == null ? null : ReplyPreview.of(original, files.get(original.id())),
                 mentions.get(r.id()),
-                reactions.get(r.id()), files.get(r.id()), deadlines(r), cards.get(r.id()));
+                reactions.get(r.id()), files.get(r.id()), deadlines(r), cards.get(r.id()),
+                FileQuote.of(r.fileQuote(), r.fileQuote() == null ? null : quoted.get(r.fileQuote().attachmentId())));
         }).toList();
     }
 

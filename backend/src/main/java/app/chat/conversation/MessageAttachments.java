@@ -1,5 +1,6 @@
 package app.chat.conversation;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,23 @@ public interface MessageAttachments {
 
     /** 一批消息的附件，按上传时的顺序。没有附件的消息不在结果里。 */
     Map<UUID, List<Attachment>> forMessages(Collection<UUID> messageIds);
+
+    /**
+     * 引用文件里的一个位置（ADR-0037）：page（第几页），或者 sheet 加 cell（「B2」）。文件必须是这个会话里发过的，
+     * 而且能这样看，否则抛 400 invalid_quote。返回要存进消息的内容；格子里的字由服务器自己读，不用调用方给。
+     */
+    FileQuote quote(UUID conversationId, UUID attachmentId, Integer page, String sheet, String cell);
+
+    /** 被引用的文件；撤回了的不在结果里 */
+    Map<UUID, QuotedFile> quoted(Collection<UUID> attachmentIds);
+
+    /** 存在消息里的引用：第几页，或者哪张工作表的哪一格、当时格子里的字（可能是 null） */
+    record FileQuote(UUID attachmentId, Integer page, String sheet, String cell, String text) {
+    }
+
+    /** 被引用的文件：文件信息、在哪条消息里、谁发的、什么时候 */
+    record QuotedFile(Attachment attachment, UUID messageId, UUID senderId, Instant sentAt) {
+    }
 
     /** 撤回消息时删掉它的附件（记录马上删，硬盘上的文件等事务提交后删）。 */
     void removeForMessage(UUID messageId);

@@ -41,6 +41,9 @@ dependencies {
     // Argon2id 密码哈希需要 Bouncy Castle（ADR-0009）
     implementation("org.bouncycastle:bcprov-jdk18on:1.87")
 
+    // 把 xlsx 读成页面里的表格（SheetGrids，ADR-0037）
+    implementation("org.apache.poi:poi-ooxml:5.5.1")
+
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.springframework.modulith:spring-modulith-starter-test")

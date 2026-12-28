@@ -2302,6 +2302,17 @@ paths:
                   description: |
                     发贴纸（任何一个包里的贴纸都行，不用先加到自己的面板）。这时 body 要是空字符串、不能带附件（400 validation_failed），
                     提及会被忽略；可以带 replyToId。贴纸按现在的样子存进消息（Message.sticker），以后被删也照样显示。贴纸不在了：400 invalid_sticker
+                fileQuote:
+                  type: object
+                  description: |
+                    引用这个会话里一个文件的位置（ADR-0037）：page，或者 sheet 加 cell。要和正文或附件一起发，不能和贴纸一起。
+                    格子里的字由服务器读。文件不在这个会话里、已撤回、没有这一格：400 invalid_quote
+                  required: [attachmentId]
+                  properties:
+                    attachmentId: { type: string, format: uuid }
+                    page: { type: integer, minimum: 1, description: 第几页（PPT 是第几张） }
+                    sheet: { type: string, description: 工作表的名字 }
+                    cell: { type: string, example: B2 }
                 linkPreview:
                   type: boolean
                   default: true
@@ -2885,6 +2896,31 @@ paths:
         "200": { description: 图片 }
         "403": { description: not_member }
         "404": { description: file_not_found }
+
+  /api/files/{attachmentId}/preview:
+    parameters: [{ $ref: "#/components/parameters/AttachmentId" }]
+    get:
+      tags: [files]
+      summary: 在聊天里一页一页看（ADR-0037）：PDF 给原文件，Word、PPT、xls、ods、csv 给转成的 PDF（第一次要等几秒）。权限同上
+      responses:
+        "200": { description: PDF, content: { application/pdf: {} } }
+        "403": { description: not_member }
+        "404": { description: file_not_found }
+        "413": { description: preview_too_large（超过 50 MB） }
+        "415": { description: no_preview（这种文件不能这样看；xlsx 用 /sheets） }
+        "422": { description: preview_failed（坏了、有密码） }
+        "503": { description: preview_unavailable }
+
+  /api/files/{attachmentId}/sheets:
+    parameters: [{ $ref: "#/components/parameters/AttachmentId" }]
+    get:
+      tags: [files]
+      summary: xlsx、xlsm、xltx、xltm 读成表格（ADR-0037）。公式给存着的结果；隐藏的表、行、列不给。错误同 /preview
+      responses:
+        "200":
+          description: 表格
+          content: { application/json: { schema: { $ref: "#/components/schemas/Workbook" } } }
+        "415": { description: no_preview }
 
   /api/drive/items:
     get:
@@ -4964,6 +5000,26 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    Workbook:
+      type: object
+      properties:
+        styles:
+          type: array
+          items:
+            type: object
+            description: b 粗体、bg 底色、fg 字色（#rrggbb）、al 对齐；没有的不给
+            properties: { b: { type: boolean }, bg: { type: string }, fg: { type: string }, al: { type: string, enum: [left, center, right] } }
+        sheets:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              cols: { type: array, description: 列宽（像素），i 从 0 起，w 为 0 是隐藏, items: { type: object, properties: { i: { type: integer }, w: { type: integer } } } }
+              rows: { type: array, description: "r 是行号（1 起），c 里每格是 [列（0 起）, 显示的字, styles 里的第几个]", items: { type: object, properties: { r: { type: integer }, c: { type: array, items: { type: array, items: {} } } } } }
+              merges: { type: array, description: "[第一行, 第一列, 最后一行, 最后一列]", items: { type: array, items: { type: integer } } }
+              hiddenRows: { type: array, items: { type: integer } }
+              cut: { type: boolean, description: 太大，只给了前面一部分 }
     MyPresence:
       type: object
       required: [status]
@@ -5568,6 +5624,18 @@ components:
           description: |
             贴纸消息才有（body 为空字符串）；普通消息为 null，撤回后也是 null。贴纸消息能回复、加表情、置顶、转发（转发的还是这张贴纸）、撤回，
             不能编辑（400 sticker_readonly），不出现在搜索里。通知文字是「贴纸 😂」
+        fileQuote:
+          type: object
+          description: 引用的文件位置（ADR-0037）；没有引用时没有这个字段。文件撤回了只有 attachment（null）
+          properties:
+            attachment: { oneOf: [{ $ref: "#/components/schemas/Attachment" }, { type: "null" }] }
+            messageId: { type: string, format: uuid, description: 文件在哪条消息里 }
+            senderId: { type: string, format: uuid }
+            sentAt: { type: string, format: date-time }
+            page: { type: integer }
+            sheet: { type: string }
+            cell: { type: string }
+            text: { type: string, description: 引用时格子里的字；空格子没有 }
         linkPreview:
           oneOf:
             - $ref: "#/components/schemas/LinkPreview"

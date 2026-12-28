@@ -16,7 +16,7 @@ import {
   sendMessage,
   type Outgoing,
 } from '../api/conversations'
-import type { Attachment, Message, StickerInfo } from '../api/types'
+import type { Attachment, FileQuote, Message, StickerInfo } from '../api/types'
 import { uuid } from '../lib/uuid'
 import { withNewMessage } from './lastMessage'
 import { dropCachedConversation, mayHaveCached, takeCachedConversation } from './localCache'
@@ -310,7 +310,7 @@ async function acceptFrom(request: Promise<Message>) {
   if (!outdated()) accept(message)
 }
 
-export async function edit(message: Message, change: Omit<Outgoing, 'replyToId'>) {
+export async function edit(message: Message, change: Omit<Outgoing, 'replyToId' | 'fileQuote'>) {
   await acceptFrom(editMessage(message.id, change))
 }
 
@@ -405,7 +405,7 @@ const queues = new Map<string, Promise<void>>()
  */
 export function send(
   conversationId: string,
-  message: Omit<Outgoing, 'attachmentIds' | 'stickerId'> & { attachments?: Attachment[]; sticker?: StickerInfo },
+  message: Omit<Outgoing, 'attachmentIds' | 'stickerId' | 'fileQuote'> & { attachments?: Attachment[]; sticker?: StickerInfo; fileQuote?: FileQuote },
   options: { clientMsgId?: string; createdAt?: string } = {},
 ): string {
   const pending: PendingMessage = {
@@ -418,6 +418,7 @@ export function send(
     attachments: message.attachments ?? [],
     sticker: message.sticker ?? null,
     ...(message.linkPreview === false ? { noLinkPreview: true } : {}),
+    ...(message.fileQuote ? { fileQuote: message.fileQuote } : {}),
     createdAt: options.createdAt ?? new Date().toISOString(),
     status: 'sending',
   }
@@ -505,6 +506,9 @@ async function attempt(p: PendingMessage): Promise<{ status: number; code: strin
       attachmentIds: p.attachments.map((a) => a.id),
       ...(p.sticker ? { stickerId: p.sticker.id } : {}),
       ...(p.noLinkPreview ? { linkPreview: false } : {}),
+      ...(p.fileQuote?.attachment ? {
+        fileQuote: { attachmentId: p.fileQuote.attachment.id, page: p.fileQuote.page, sheet: p.fileQuote.sheet, cell: p.fileQuote.cell },
+      } : {}),
     })
     // 等回答时退出登录、登录过期了：只记下这条发出去了，不放进消息、不改下一个人的会话列表
     if (outdated()) {

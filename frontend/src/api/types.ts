@@ -263,6 +263,21 @@ export interface StickerInfo {
   emoji: string | null
 }
 
+/**
+ * 消息里引用的文件位置（ADR-0037）：page 是第几页（PPT 是第几张）；表格是 sheet 加 cell（「B2」），text 是引用时格子里的字。
+ * 文件撤回了 attachment 是 null，别的都没有
+ */
+export interface FileQuote {
+  attachment: Attachment | null
+  messageId?: string
+  senderId?: string
+  sentAt?: string
+  page?: number
+  sheet?: string
+  cell?: string
+  text?: string
+}
+
 export interface Message {
   id: string
   conversationId: string
@@ -304,6 +319,8 @@ export interface Message {
    * 刚发出时可能还没有，服务器抓到了再推 message.updated 补上
    */
   linkPreview?: LinkPreview | null
+  /** 引用了文件里的一个位置才有 */
+  fileQuote?: FileQuote | null
 }
 
 /** 链接卡片。title、description 至少有一个；image 是服务器缩小过的图（最长边 720） */

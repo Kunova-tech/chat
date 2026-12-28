@@ -1,0 +1,290 @@
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useDriveActions } from '../api/drive'
+import { fileUrl, formatSize } from '../api/files'
+import { filePreviewUrl, useWorkbook, type Workbook } from '../api/sheets'
+import type { FileQuote } from '../api/types'
+import { fileTime } from '../files/fileKind'
+import { FileBadgeIcon } from '../files/parts'
+import '../styles/files.css'
+import { PdfPages } from '../files/drive/PdfPages'
+import { errorMessage } from '../lib/errors'
+import { ArrowLeftIcon, CloseIcon, DownloadIcon, FolderIcon, ForwardIcon, MaximizeIcon, MinimizeIcon, MoreIcon, ReplyIcon } from '../ui/icons'
+import { ApiError } from '../api/client'
+import { ConvoMenu } from './ConvoMenu'
+import { startFileQuote } from './fileQuoteDraft'
+import { ForwardDialog } from './ForwardDialog'
+import { displayName, type MemberMap } from './names'
+import { isSlides, MAX_OPEN_BYTES, openedAs, quotePlace, type OpenedFile } from './openFile'
+import { SheetGrid, type PickedCell } from './SheetGrid'
+import { cellName, parseCell } from './sheetLayout'
+
+interface Props {
+  conversationId: string
+  opened: OpenedFile
+  members: MemberMap
+  /** 手机：整屏盖住，左上角是返回 */
+  phone: boolean
+  /** 占满聊天和文件两栏 */
+  wide: boolean
+  /** 窗口太窄，本来就盖住聊天：没有放大、缩回 */
+  alone: boolean
+  /** 能不能在这个会话里发消息：不能就没有「引用」 */
+  canQuote: boolean
+  onWide: (wide: boolean) => void
+  onClose: () => void
+}
+
+/** 在聊天里打开的文件（ADR-0037）：上面是名字和按钮，中间是内容，下面是第几页（工作表）和「引用」。只能看不能改 */
+export function FilePane({ conversationId, opened, members, phone, wide, alone, canQuote, onWide, onClose }: Props) {
+  const { t, i18n } = useTranslation()
+  const { file, source } = opened
+  const dialog = useRef<HTMLDialogElement>(null)
+  const pane = useRef<HTMLElement>(null)
+  const more = useRef<HTMLButtonElement>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; container?: Element } | null>(null)
+  const [forwarding, setForwarding] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+  const { saveAttachment } = useDriveActions()
+
+  useEffect(() => {
+    const d = dialog.current
+    if (d && !d.open && typeof d.showModal === 'function') d.showModal()
+  }, [phone])
+  // 电脑上打开了就把焦点放过来：方向键能滚、能选格子，Esc 能关
+  useEffect(() => {
+    if (!phone) pane.current?.focus({ preventScroll: true })
+  }, [phone, file.id])
+  useEffect(() => {
+    if (!note) return
+    const timer = window.setTimeout(() => setNote(null), 4000)
+    return () => window.clearTimeout(timer)
+  }, [note])
+
+  const quote = (place: Pick<FileQuote, 'page' | 'sheet' | 'cell' | 'text'>) => {
+    if (phone || alone) onClose()
+    else onWide(false)
+    const draft: FileQuote = { attachment: file, messageId: source.messageId, senderId: source.senderId, sentAt: source.sentAt, ...place }
+    // 手机上等整屏的那层关掉，输入框才拿得到焦点
+    if (phone) window.setTimeout(() => startFileQuote(conversationId, draft))
+    else startFileQuote(conversationId, draft)
+  }
+  const save = () =>
+    saveAttachment.mutate({ attachmentId: file.id }, {
+      onSuccess: () => setNote(t('drive.savedToDrive')),
+      onError: (e) => setNote(errorMessage(e, t)),
+    })
+
+  const size = formatSize(file.size, i18n.language)
+  const download = (
+    <a className="btn btn-quiet" href={fileUrl(file.id, true)} download={file.fileName}>
+      <DownloadIcon width={16} height={16} aria-hidden="true" />
+      {t('openFile.downloadOriginal')}
+    </a>
+  )
+  const views = { opened, download, quote: canQuote ? quote : undefined, phone }
+  const content = (
+    <>
+      <header className="file-pane-head">
+        {phone && (
+          <button type="button" className="icon-button" aria-label={t('common.back')} onClick={onClose}>
+            <ArrowLeftIcon />
+          </button>
+        )}
+        {!phone && <FileBadgeIcon file={file} />}
+        <div className="file-pane-title">
+          <h2 className="name-clip" title={file.fileName}>{file.fileName}</h2>
+          <p className="name-clip">
+            {displayName(members, source.senderId, t)} · {fileTime(source.sentAt, i18n.language, t)} · {size}
+          </p>
+        </div>
+        <a className="icon-button" href={fileUrl(file.id, true)} download={file.fileName} aria-label={t('files.download')} title={t('files.download')}>
+          <DownloadIcon />
+        </a>
+        <button ref={more} type="button" className="icon-button" aria-haspopup="menu" aria-expanded={menu !== null} aria-label={t('openFile.more')}
+          title={t('openFile.more')} onClick={() => {
+            const box = more.current!.getBoundingClientRect()
+            setMenu({ x: box.right, y: box.bottom + 6, container: dialog.current ?? undefined })
+          }}>
+          <MoreIcon />
+        </button>
+        {!phone && !alone && (
+          <button type="button" className="icon-button" aria-label={t(wide ? 'openFile.shrink' : 'openFile.expand')}
+            title={t(wide ? 'openFile.shrink' : 'openFile.expand')} onClick={() => onWide(!wide)}>
+            {wide ? <MinimizeIcon /> : <MaximizeIcon />}
+          </button>
+        )}
+        {!phone && (
+          <button type="button" className="icon-button" aria-label={t('common.close')} title={t('common.close')} onClick={onClose}>
+            <CloseIcon />
+          </button>
+        )}
+      </header>
+      {note && <p className="file-pane-note" role="status">{note}</p>}
+      {/* key：换了文件从头来，不带上一个文件看到哪、选了哪格 */}
+      {file.size > MAX_OPEN_BYTES
+        ? <Status title={t('openFile.tooLarge')} text={t('openFile.tooLargeText')} action={download} />
+        : openedAs(file) === 'sheet' ? <SheetView key={file.id} {...views} /> : <PagesView key={file.id} {...views} />}
+      {menu && (
+        <ConvoMenu x={menu.x} y={menu.y} alignRight label={t('openFile.more')} container={menu.container}
+          items={[
+            { key: 'forward', label: t('chat.forward'), icon: <ForwardIcon />, onSelect: () => setForwarding(true) },
+            { key: 'save', label: t('drive.saveToDrive'), icon: <FolderIcon />, disabled: saveAttachment.isPending, onSelect: save },
+          ]}
+          onClose={(back) => {
+            setMenu(null)
+            if (back) more.current?.focus()
+          }} />
+      )}
+    </>
+  )
+  const label = t('drive.preview.title', { name: file.fileName })
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || e.defaultPrevented || menu) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (wide) onWide(false)
+    else onClose()
+  }
+  return (
+    <>
+      {phone ? (
+        <dialog ref={dialog} className="file-pane is-phone" aria-label={label} onCancel={(e) => {
+          if (e.target !== e.currentTarget) return
+          e.preventDefault()
+          onClose()
+        }}>
+          {content}
+        </dialog>
+      ) : (
+        <section ref={pane} className={`file-pane${wide ? ' is-wide' : ''}`} aria-label={label} tabIndex={-1} onKeyDown={onKeyDown}>
+          {content}
+        </section>
+      )}
+      {forwarding && (
+        <ForwardDialog messages={[{ id: source.messageId, seq: source.seq }]} attachmentId={file.id} onClose={(count) => {
+          setForwarding(false)
+          if (count > 0) setNote(t('chat.forwarded', { count }))
+        }} />
+      )}
+    </>
+  )
+}
+
+interface ViewProps {
+  opened: OpenedFile
+  download: ReactNode
+  phone: boolean
+  quote?: (place: Pick<FileQuote, 'page' | 'sheet' | 'cell' | 'text'>) => void
+}
+
+function Status({ title, text, action, busy }: { title: string; text: string; action: ReactNode; busy?: boolean }) {
+  return (
+    <div className="file-pane-status" role={busy ? 'status' : 'alert'}>
+      {busy && <span className="file-pane-spinner" aria-hidden="true" />}
+      <strong>{title}</strong>
+      <p>{text}</p>
+      {action}
+    </div>
+  )
+}
+
+/** 还没好、打不开：说清楚是哪一种，都能下载原文件 */
+function Waiting({ error, download, convert }: { error: unknown; download: ReactNode; convert: boolean }) {
+  const { t } = useTranslation()
+  if (!error) return <Status busy title={t('openFile.preparing')} text={convert ? t('openFile.preparingText') : ''} action={download} />
+  const code = error instanceof ApiError ? error.code : ''
+  const status = error instanceof ApiError ? error.status : 0
+  if (code === 'preview_too_large') return <Status title={t('openFile.tooLarge')} text={t('openFile.tooLargeText')} action={download} />
+  if (status === 404) return <Status title={t('openFile.gone')} text={t('openFile.goneText')} action={null} />
+  if (code === 'preview_unavailable' || code === 'network' || status >= 500) {
+    return <Status title={t('openFile.unavailable')} text={t('openFile.unavailableText')} action={download} />
+  }
+  return <Status title={t('openFile.broken')} text={t('openFile.brokenText')} action={download} />
+}
+
+function QuoteButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="btn btn-primary file-pane-quote" onClick={onClick}>
+      <ReplyIcon width={16} height={16} aria-hidden="true" />
+      {label}
+    </button>
+  )
+}
+
+function PagesView({ opened, download, phone, quote }: ViewProps) {
+  const { t } = useTranslation()
+  const { file, place, at } = opened
+  const slides = isSlides(file)
+  const [page, setPage] = useState(place?.page ?? 1)
+  const [total, setTotal] = useState(0)
+  const [target, setTarget] = useState(place?.page ? { page: place.page, at } : null)
+  // 又点了一次引用（可能是同一页）：再跳一次
+  if (place?.page && target?.at !== at) setTarget({ page: place.page, at })
+  const status = useCallback((error: unknown) => (
+    <Waiting error={error} download={download} convert={file.mimeType !== 'application/pdf'} />
+  ), [download, file.mimeType])
+  return (
+    <>
+      <div className="file-pane-body">
+        <PdfPages url={filePreviewUrl(file.id)} narrow={phone} pane onPage={setPage} onTotal={setTotal} jump={target} status={status} />
+      </div>
+      {total > 0 && (
+        <footer className="file-pane-foot">
+          <span>{t(slides ? 'openFile.slideOf' : 'openFile.pageOf', { n: page, total })}</span>
+          {quote && <QuoteButton label={t(slides ? 'openFile.quoteSlide' : 'openFile.quotePage')} onClick={() => quote({ page })} />}
+        </footer>
+      )}
+    </>
+  )
+}
+
+function SheetView({ opened, download, quote }: ViewProps) {
+  const book = useWorkbook(opened.file.id)
+  if (!book.data) return <Waiting error={book.error} download={download} convert={false} />
+  if (book.data.sheets.length === 0) return <Waiting error={new ApiError(422, 'preview_failed')} download={download} convert={false} />
+  return <WorkbookView book={book.data} opened={opened} quote={quote} />
+}
+
+function WorkbookView({ book, opened, quote }: { book: Workbook; opened: OpenedFile; quote: ViewProps['quote'] }) {
+  const { t } = useTranslation()
+  const { file, place, at } = opened
+  const startAt = () => {
+    const found = place?.sheet ? book.sheets.findIndex((s) => s.name === place.sheet) : 0
+    return { at, sheet: Math.max(0, found), cell: (found >= 0 && parseCell(place?.cell)) || { row: 1, col: 0 } }
+  }
+  const [state, setState] = useState<{ at: number; sheet: number; cell: PickedCell }>(startAt)
+  if (state.at !== at && place?.cell) setState(startAt())
+  const sheet = book.sheets[state.sheet]
+  const name = cellName(state.cell.row, state.cell.col)
+  const text = sheet.rows.find((r) => r.r === state.cell.row)?.c.find(([col]) => col === state.cell.col)?.[1] ?? ''
+  const picked = { sheet: sheet.name, cell: name, text: text || undefined }
+  return (
+    <>
+      <div className="file-pane-cell">
+        <b>{name}</b>
+        <span>{text}</span>
+      </div>
+      {sheet.cut && <p className="file-pane-note">{t('openFile.cut')}</p>}
+      <div className="file-pane-body is-sheet">
+        <SheetGrid key={state.sheet} sheet={sheet} styles={book.styles} picked={state.cell} jump={state.at}
+          onPick={(cell) => setState((s) => ({ ...s, cell }))} />
+      </div>
+      <footer className="file-pane-foot">
+        <div className="file-pane-tabs" role="group" aria-label={t('openFile.sheets')}>
+          {book.sheets.map((s, i) => (
+            <button key={s.name} type="button" aria-pressed={i === state.sheet}
+              onClick={() => i !== state.sheet && setState((old) => ({ ...old, sheet: i, cell: { row: 1, col: 0 } }))}>
+              {s.name}
+            </button>
+          ))}
+        </div>
+        {quote && (
+          <span title={quotePlace({ attachment: file, ...picked }, t)}>
+            <QuoteButton label={t('openFile.quoteCell', { cell: name })} onClick={() => quote(picked)} />
+          </span>
+        )}
+      </footer>
+    </>
+  )
+}

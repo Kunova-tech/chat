@@ -1,6 +1,7 @@
 package app.chat.conversation.internal;
 
 import app.chat.conversation.MeetingCards;
+import app.chat.conversation.MessageAttachments;
 import app.chat.conversation.MessageAttachments.Attachment;
 import app.chat.conversation.internal.ConversationRepository.ConversationRow;
 import app.chat.conversation.internal.MessageRepository.MessageRow;
@@ -8,6 +9,7 @@ import app.chat.conversation.internal.MessageRepository.Reaction;
 import app.chat.shared.tally.SharedTally;
 import app.chat.shared.web.ApiException;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -54,7 +56,36 @@ final class ConversationDtos {
      */
     record SendRequest(@NotNull UUID clientMsgId, @NotNull @Size(max = 4000) String body, UUID replyToId,
                        @Size(max = 50) List<@NotNull UUID> mentionIds, Boolean mentionsAll,
-                       @Size(max = 10) List<@NotNull UUID> attachmentIds, UUID stickerId, Boolean linkPreview) {
+                       @Size(max = 10) List<@NotNull UUID> attachmentIds, UUID stickerId, Boolean linkPreview,
+                       @Valid FileQuoteRequest fileQuote) {
+    }
+
+    /** 引用文件里的一个位置：page，或者 sheet 加 cell（「B2」） */
+    record FileQuoteRequest(@NotNull UUID attachmentId, Integer page, @Size(max = 100) String sheet,
+                            @Size(max = 10) String cell) {
+    }
+
+    /**
+     * 消息里引用的文件位置（ADR-0037）：第几页，或者哪张工作表的哪一格、当时格子里的字（空格子没有）。
+     * 文件撤回了 attachment 是 null，也不再给别的内容。
+     */
+    record FileQuote(@JsonInclude Attachment attachment,
+                     @JsonInclude(JsonInclude.Include.NON_NULL) UUID messageId,
+                     @JsonInclude(JsonInclude.Include.NON_NULL) UUID senderId,
+                     @JsonInclude(JsonInclude.Include.NON_NULL) Instant sentAt,
+                     @JsonInclude(JsonInclude.Include.NON_NULL) Integer page,
+                     @JsonInclude(JsonInclude.Include.NON_NULL) String sheet,
+                     @JsonInclude(JsonInclude.Include.NON_NULL) String cell,
+                     @JsonInclude(JsonInclude.Include.NON_NULL) String text) {
+
+        static FileQuote of(MessageAttachments.FileQuote saved, MessageAttachments.QuotedFile file) {
+            if (saved == null) {
+                return null;
+            }
+            return file == null ? new FileQuote(null, null, null, null, null, null, null, null)
+                : new FileQuote(file.attachment(), file.messageId(), file.senderId(), file.sentAt(), saved.page(),
+                    saved.sheet(), saved.cell(), saved.text());
+        }
     }
 
     /**
@@ -344,7 +375,8 @@ final class ConversationDtos {
                    boolean mentionsAll, List<Reaction> reactions, List<Attachment> attachments, Instant editedAt,
                    Instant deletedAt, Instant createdAt, CallInfo call, SystemEvent systemEvent,
                    ForwardedFrom forwardedFrom, StickerInfo sticker, Instant editableUntil, Instant recallableUntil,
-                   LinkPreview linkPreview) {
+                   LinkPreview linkPreview,
+                   @JsonInclude(JsonInclude.Include.NON_NULL) FileQuote fileQuote) {
 
         /** 发出后到这个时间为止还能编辑、撤回（服务器时间）。null：不能改（系统消息、已撤回）或不限时 */
         record Deadlines(Instant edit, Instant recall) {
@@ -352,13 +384,14 @@ final class ConversationDtos {
         }
 
         static Message of(MessageRow row, ReplyPreview replyTo, List<UUID> mentionIds, List<Reaction> reactions,
-                          List<Attachment> attachments, Deadlines deadlines, LinkPreview linkPreview) {
+                          List<Attachment> attachments, Deadlines deadlines, LinkPreview linkPreview,
+                          FileQuote fileQuote) {
             return new Message(row.id(), row.conversationId(), row.seq(), row.updatedSeq(), row.senderId(),
                 row.clientMsgId(), row.body(), row.replyToId(), replyTo,
                 mentionIds == null ? List.of() : mentionIds, row.mentionsAll(),
                 reactions == null ? List.of() : reactions, attachments == null ? List.of() : attachments,
                 row.editedAt(), row.deletedAt(), row.createdAt(), row.callInfo(), row.systemEvent(),
-                row.forwardedFrom(), row.sticker(), deadlines.edit(), deadlines.recall(), linkPreview);
+                row.forwardedFrom(), row.sticker(), deadlines.edit(), deadlines.recall(), linkPreview, fileQuote);
         }
     }
 
