@@ -2,6 +2,25 @@ import type { Messages } from './zh'
 
 export const en: Messages = {
   app: { name: 'Chat', updateReady: 'A new version is ready.', updateNow: 'Refresh', tryAgain: 'Try again', reloadToUse: 'Refresh the page to use this. Unsent text and images stay after refreshing.' },
+  updateCard: {
+    label: 'Update',
+    ready: 'Version {{version}} is ready',
+    readyHint: 'Restarting takes a few seconds. You stay signed in and unsent text is kept.',
+    restart: 'Restart to update',
+    restarting: 'Restarting…',
+    available: 'Version {{version}} is available',
+    availableHint: 'Download it, then double-click to install. You stay signed in.',
+    availableHintMac: 'Download it, then drag Chat into Applications to replace the old one.',
+    download: 'Download',
+    downloading: 'Downloading {{version}}',
+    downloadingHint: 'When it finishes, double-click the installer in your Downloads folder.',
+    downloadingHintMac: 'When it finishes, open it and drag Chat into Applications.',
+    gotIt: 'Got it',
+    small: 'Small update ready',
+    smallHint: 'Just refresh. Unsent text is kept.',
+    busy: 'A recording or upload is still going. Update once it finishes.',
+    later: 'Later',
+  },
   common: {
     back: 'Back',
     cancel: 'Cancel',

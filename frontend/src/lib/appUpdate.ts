@@ -34,7 +34,7 @@ export function isBusy(): boolean {
 }
 
 /**
- * 新版本接管了页面：在顶部提示（UpdateBanner），人不点的话，等切到别的窗口或最小化满一分钟、
+ * 新版本接管了页面：提示一下（电脑上是头像旁边的 UpdateCard，手机上是顶部的 UpdateBanner），人不点的话，等切到别的窗口或最小化满一分钟、
  * 没有会丢的东西、也没在通话这些时悄悄刷新；有就过一分钟再看，不会在人用着的时候突然刷新。
  */
 export function onNewVersion(reload: () => void = () => window.location.reload()) {

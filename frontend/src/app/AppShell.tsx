@@ -10,7 +10,7 @@ import type { Team } from '../api/types'
 import { CallGate } from '../calls/CallGate'
 import { IncomingCall } from '../calls/IncomingCall'
 import { ConnectionBanner } from '../chat/ConnectionBanner'
-import { UpdateBanner } from './UpdateBanner'
+import { UpdateCard } from './UpdateCard'
 import { ChatList, NEW_CHAT_EVENT } from '../chat/ConversationList'
 import { FilesSidebar } from '../files/FilesSidebar'
 import { SidebarHeading } from './SidebarHeading'
@@ -135,12 +135,12 @@ export function AppShell() {
           {inTeams && <TeamsSidebar />}
           {inFiles && <FilesSidebar />}
           <main className="app-main" id="main">
-            <UpdateBanner />
             <ConnectionBanner />
             <IosPushBanner />
             {current && !inActivity && <TeamTabs team={current} />}
             <Outlet context={current} />
           </main>
+          <UpdateCard />
           <IncomingCall />
           <span className="visually-hidden" aria-live="polite">
             {(inActivity ? t('activity.title') : current?.name) ?? (inChats ? t('chats.title') : inTeams ? t('teams.title') : inCalendar ? t('calendar.title') : inFiles ? t('files.title') : '')}

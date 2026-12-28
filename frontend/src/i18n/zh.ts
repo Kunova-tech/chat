@@ -1,6 +1,25 @@
 // 界面上的所有文字都放在这里，不要直接写在组件里
 export const zh = {
   app: { name: 'Chat', updateReady: '有新版本了。', updateNow: '刷新', tryAgain: '再试一次', reloadToUse: '这个功能要刷新页面后才能用。打了一半的字和还没发的图片刷新后还在。' },
+  updateCard: {
+    label: '更新',
+    ready: '新版 {{version}} 已准备好',
+    readyHint: '重启约几秒，登录和打了一半的字都保留。',
+    restart: '重启并更新',
+    restarting: '正在重启…',
+    available: '有新版 {{version}}',
+    availableHint: '下载后双击安装，登录会保留。',
+    availableHintMac: '下载后把 Chat 拖进「应用程序」，替换旧的。',
+    download: '下载新版',
+    downloading: '正在下载 {{version}}',
+    downloadingHint: '下好后在「下载」文件夹里双击安装包。',
+    downloadingHintMac: '下好后打开它，把 Chat 拖进「应用程序」。',
+    gotIt: '知道了',
+    small: '界面有小更新',
+    smallHint: '刷新一下就好，打了一半的字会保留。',
+    busy: '正在录音或上传文件，等它完成再更新。',
+    later: '稍后',
+  },
   common: {
     back: '返回',
     cancel: '取消',

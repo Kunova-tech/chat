@@ -41,20 +41,25 @@ export function formatInstallerSize(bytes: number): string {
 
 const cached = new Map<DesktopDownload['platform'], Promise<DesktopDownload | null>>()
 
-function loadDownload(platform: DesktopDownload['platform']): Promise<DesktopDownload | null> {
+/** 现在去服务器问最新的安装包（不用记住的结果）；没有、连不上是 null */
+export function fetchDownload(platform: DesktopDownload['platform']): Promise<DesktopDownload | null> {
   const [url, parse] =
     platform === 'mac'
       ? ['/desktop/mac/latest-mac.json', async (res: Response) => parseMacManifest(await res.json())]
       : ['/desktop/latest.yml', async (res: Response) => parseLatestYml(await res.text())]
+  return fetch(url, { cache: 'no-cache' })
+    .then(async (res) => {
+      // 开发时 Vite 对不存在的地址回首页（text/html），当作没有安装包
+      if (!res.ok || (res.headers.get('content-type') ?? '').includes('text/html')) return null
+      return parse(res)
+    })
+    .catch(() => null)
+}
+
+function loadDownload(platform: DesktopDownload['platform']): Promise<DesktopDownload | null> {
   let pending = cached.get(platform)
   if (!pending) {
-    pending = fetch(url, { cache: 'no-cache' })
-      .then(async (res) => {
-        // 开发时 Vite 对不存在的地址回首页（text/html），当作没有安装包
-        if (!res.ok || (res.headers.get('content-type') ?? '').includes('text/html')) return null
-        return parse(res)
-      })
-      .catch(() => null)
+    pending = fetchDownload(platform)
     cached.set(platform, pending)
   }
   return pending

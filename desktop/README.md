@@ -98,7 +98,7 @@ cd release/next; python -m http.server 8099 --bind 127.0.0.1
 ```
 
 然后用 `CHAT_DESKTOP_DEBUG=1` 启动装好的 Chat.exe，终端会打印 `update: available` → `update: downloaded`，
-托盘菜单出现「重启并更新」，点了以后静默装好新版本并自动打开。
+托盘菜单出现「重启并更新」，网页左下角头像旁边也弹更新卡片（0.7.0 起，`frontend/src/app/UpdateCard.tsx`；更早的外壳和 Mac 是网页自己查清单、给下载链接，`desktop/shellUpdate.ts`），点了以后静默装好新版本并自动打开。
 
 ## 截图
 
