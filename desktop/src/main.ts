@@ -832,7 +832,7 @@ let snipping = false
 /** 上一个截图窗口关掉的时刻：之后马上再按，要等屏幕画面里没有它了（不然定格的是刚关掉的、已经压暗的那张，看起来闪一下） */
 let snipClosedAt = 0
 const snipFile = () => path.join(app.getPath('userData'), 'snip-shortcut')
-/** 一直开着的屏幕画面（screenFeed.ts）：按快捷键时直接取最新一帧，不用等 desktopCapturer 现截 */
+/** 取屏窗口（screenFeed.ts）：按快捷键时现开画面拿一帧就关（约 0.12 秒），不用等 desktopCapturer（约 1 秒） */
 let screenFeed: ScreenFeed | null = null
 /** 一直开着的 windows.exe（windowHelper.ts）：按快捷键时约 20 毫秒拿到窗口位置，不用每次现启动 */
 let windowHelper: WindowHelper | null = null
@@ -842,7 +842,7 @@ function applySnipShortcut(next: SnipShortcut): boolean {
   if (snipRegistered && snipShortcut !== 'off') globalShortcut.unregister(toAccelerator(snipShortcut, IS_MAC))
   snipShortcut = next
   snipRegistered = next === 'off' ? false : globalShortcut.register(toAccelerator(next, IS_MAC), () => void startSnip())
-  // 截图快捷键关掉了：屏幕画面也不开（托盘、剪刀截图还能用，只是慢一点）
+  // 截图快捷键关掉了：取屏窗口也不留（托盘、剪刀截图还能用，只是慢一点）
   if (next === 'off') {
     screenFeed?.stop()
     windowHelper?.stop()
@@ -1005,6 +1005,7 @@ const snipMark = (step: string) => debug('snip time', step, Math.round(performan
 async function startSnip(fromChat = false) {
   if (snipping) return
   snipping = true
+  cancelOverlayRenewal()
   snipStarted = performance.now()
   // 点的是输入框旁的剪刀：要截的是别的东西，先让 Chat 窗口看不见（透明，不藏到托盘，任务栏不闪），截完马上恢复。
   // 按全局快捷键、托盘菜单截的，Chat 窗口照常截进去（和微信一样，常常就是要截聊天窗口本身）
@@ -1027,8 +1028,7 @@ async function startSnip(fromChat = false) {
     snipMark('window created')
     if (hideChat) {
       win!.setOpacity(0)
-      // 一直开着的画面最多每秒 5 帧：多等一下，取到的是 Chat 已经看不见之后的那一帧
-      await wait(screenFeed?.running ? 260 : 180)
+      await wait(180)
     }
     // 截屏的同时列出窗口的位置（约 0.05 秒），鼠标停在窗口上时框住整个窗口；
     // 再读一份带「窗口里占大部分的那一块」的（浏览器地址栏下面的网页，约 0.2 秒），停在网页上框网页（和微信一样）
@@ -1041,7 +1041,7 @@ async function startSnip(fromChat = false) {
       const first = askWindows(display, skip, `under ${Math.round(at.x)} ${Math.round(at.y)}`)
       overlay.setWindows(first, first.then(() => askWindows(display, skip, 'parts')))
     } else overlay.setWindows(listWindows(display, skip), listWindows(display, skip, true))
-    // 先取一直开着的画面（约 30 毫秒），没有再现截（0.5–1 秒）
+    // 先用取屏窗口（约 0.12 秒），拿不到再用 desktopCapturer（约 1 秒）
     // 关掉窗口后屏幕上真的没有它要一帧（约 16 毫秒）：要这以后截的画面
     const fromMac = await macShotting
     if (fromMac === 'denied') {
@@ -1541,6 +1541,48 @@ function prepareOverlay() {
   ensureOverlay(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()))
 }
 
+/** 截完闲这么久就把框选窗口换成新的、清一次缓存 */
+const RENEW_OVERLAY_AFTER_MS = 12_000
+let renewOverlayTimer: NodeJS.Timeout | null = null
+
+/**
+ * 每截一次，框选页面那几张整屏大小的 canvas 会在显卡进程里留下几十 MB，重新加载页面也不还，连截 9 次实测多占 300 MB。
+ * 关掉那个窗口（连它的进程）再建新的，然后告诉 Chromium「内存紧张」，它才把显卡进程里的缓存也放掉。
+ * 比取屏窗口换新的（截完 10 秒）晚一点，一次清干净。只在 Windows 上做：Mac 上没试过
+ */
+function renewOverlayLater() {
+  cancelOverlayRenewal()
+  if (process.platform !== 'win32') return
+  renewOverlayTimer = setTimeout(() => {
+    renewOverlayTimer = null
+    if (snipping) return
+    dropWarmOverlay()
+    prepareOverlay()
+    const fresh = overlayWindow
+    fresh?.webContents.once('did-finish-load', () => void releaseCaches(fresh))
+  }, RENEW_OVERLAY_AFTER_MS)
+}
+
+function cancelOverlayRenewal() {
+  if (renewOverlayTimer) clearTimeout(renewOverlayTimer)
+  renewOverlayTimer = null
+}
+
+/** Electron 没有清显卡缓存的接口，借调试协议发一次「内存紧张」。管整个程序，从哪个窗口发都一样；失败了只是没省下来 */
+async function releaseCaches(window: BrowserWindow) {
+  if (window.isDestroyed()) return
+  const tools = window.webContents.debugger
+  try {
+    tools.attach('1.3')
+    await tools.sendCommand('Memory.simulatePressureNotification', { level: 'critical' })
+    debug('snip: caches released')
+  } catch {
+    debug('snip: release caches failed')
+  } finally {
+    if (!window.isDestroyed() && tools.isAttached()) tools.detach()
+  }
+}
+
 function dropWarmOverlay() {
   if (overlayWindow && !overlayWindow.isDestroyed()) overlayWindow.destroy()
   overlayWindow = null
@@ -1632,6 +1674,7 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
     overlay.setOpacity(0)
     overlay.hide()
     reloadOverlay(overlay)
+    renewOverlayLater()
   }
   let pageReady = readyOverlays.has(overlay.webContents)
   let windows: Rect[] | null = null
