@@ -1239,8 +1239,8 @@ const RowBody = memo(function RowBody({
     setMenu(null)
     if (restoreFocus) (fromMore ? more : link).current?.focus()
   }
-  // 频道是小标题，右边「＋」：和菜单里的「新话题」「新工作组」一样；两样都能开就先选
-  const canAddTopic = canOpen || canOpenGroup
+  // 手机上频道右边的「＋」：和长按菜单里的「新话题」「新工作组」一样；两样都能开就先选。电脑上不放，⋯ 菜单里已经有
+  const canAddTopic = mobile && (canOpen || canOpenGroup)
   const openAdd = () => {
     if (addMenu) return setAddMenu(null)
     if (!canOpenGroup) return setNewTopic(true)
@@ -1282,7 +1282,7 @@ const RowBody = memo(function RowBody({
           title={t(collapsed ? 'topics.expand' : 'topics.collapse', { channel: c.name ?? '' })}
           onClick={() => topicState.toggle(c.id)}
         >
-          <ChevronDownIcon width={14} height={14} />
+          <ChevronDownIcon />
         </button>
       )}
       {sortable && (

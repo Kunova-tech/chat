@@ -84,8 +84,13 @@ export function NewChannelDialog({ teamId, open, onClose }: DialogProps) {
         open={open}
         title={t('chat.pickChannelPeopleTitle', { name: name.trim() })}
         onClose={close}
+        // 上一步已经填了名字，这一步一个人没选也不能误关
+        keepOpen
         actions={
           <>
+            <Button variant="quiet" className="dialog-action-start" onClick={close}>
+              {t('common.cancel')}
+            </Button>
             <Button variant="quiet" onClick={() => setStep('details')}>
               {t('chat.previousStep')}
             </Button>

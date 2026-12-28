@@ -144,8 +144,6 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const fromActivity = useMatch('/activity/*') !== null
   // 话题返回点开它的那一页（比如手机「团队」页），没记下就回所属频道
   const location = useLocation()
-  // 上面那行「# 频道 的话题」写的是所属频道，点了就去所属频道（不管从哪一页点进来的：
-  // 电脑上从别的频道点左边的话题进来时，记下的是那个频道，不能跳过去）
   const channelPath = c.parentId ? `/t/${c.teamId}/c/${c.parentId}` : null
   const topicBack = c.parentId ? (topicBackOf(location.state) ?? channelPath) : null
   const home = fromActivity
@@ -337,17 +335,6 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           )}
         </span>
         <div className="convo-head-text">
-          {channelPath && (
-            // 话题是频道的分支：上面一行写明是哪个频道的话题，点了回到频道
-            <Link to={channelPath} className="topic-crumb">
-              <span className="topic-crumb-channel"># {c.parentName}</span>
-              <span>{t(c.workgroup ? 'workgroups.crumbSuffix' : 'topics.crumbSuffix')}</span>
-              <span className="topic-crumb-count">
-                {' · '}
-                {t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}
-              </span>
-            </Link>
-          )}
           <h1 className="convo-title name-clip" title={headName}>
             {infoFor ? (
               <button type="button" className="convo-title-button" onClick={openInfo}>
@@ -358,7 +345,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
             )}
             {isTopic && c.closed && <span className="topic-closed-tag">{t('topics.closed')}</span>}
           </h1>
-          {/* 有说明时显示说明（太长省略，鼠标停上去看全文），没有时显示人数；话题上面已经有频道那一行，不再写 */}
+          {/* 有说明时显示说明（太长省略，鼠标停上去看全文），没有时显示人数；话题只写自己的名字，
+              不写所属频道和人数（用户 2026-12-28 定的：那一行点了会跳去频道，容易误点） */}
           {!isTopic && <p className="convo-sub" title={c.type !== 'dm' && c.topic ? c.topic : undefined}>
             {c.type !== 'self' && c.type !== 'dm' && c.topic ? c.topic : headSub}
           </p>}

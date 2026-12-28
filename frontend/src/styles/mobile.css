@@ -4521,7 +4521,7 @@ html[data-keyboard] .app-mobile .m-tabs {
 
 .app-mobile .team-channels.convo-list li.is-heading > .convo-item {
   height: 44px;
-  padding-left: 32px;
+  padding-left: 44px;
   font-size: var(--text-md);
 }
 
@@ -4536,7 +4536,12 @@ html[data-keyboard] .app-mobile .m-tabs {
 
 .app-mobile .team-channels li.is-heading > .topic-toggle {
   left: 0;
-  width: 32px;
+  width: 44px;
+}
+
+.app-mobile .team-channels .topic-toggle svg {
+  width: 20px;
+  height: 20px;
 }
 
 .app-mobile .topic-add {
