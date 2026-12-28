@@ -110,7 +110,7 @@ final class Dtos {
     record UpdateMeRequest(
         @Pattern(regexp = "zh-CN|en") String locale,
         @Pattern(regexp = "system|dark|light") String theme,
-        @Pattern(regexp = "none|doodle|stars") String wallpaper,
+        @Pattern(regexp = "none|doodle|stars|photo") String wallpaper,
         @Size(max = 32) @Pattern(regexp = PHONE_RULE) String phone) {
 
         UpdateMeRequest {
@@ -130,12 +130,13 @@ final class Dtos {
      * department 是部门（中英文名，管理员定），phone 自己填；没填时为空。
      * mustChangePassword 为真表示还在用管理员发的临时密码，先换成自己的密码才能用别的功能。
      * platformAdmin 为真是超级管理员：能开公司、停用公司、管各家公司的管理员（ADR-0025），和 role 无关。
-     * wallpaper 是选的聊天背景，没选过时为空（前端用默认那套）。
+     * wallpaper 是选的聊天背景，没选过时为空（前端用默认那套），photo 是自己上传的图片；
+     * wallpaperUrl 是那张图片的地址，没在用也给（好换回来），没有图片时为空。
      */
     record Me(UUID id, String email, String displayName, String locale, String theme, boolean policyAccepted,
               String companyName, String role, String avatarUrl,
               Department department, String phone, boolean mustChangePassword, boolean platformAdmin, String coverUrl,
-              String wallpaper) {
+              String wallpaper, String wallpaperUrl) {
     }
 
     /** 换了封面以后的新地址。 */

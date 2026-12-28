@@ -1,4 +1,4 @@
-/* 聊天背景（lib/wallpaper.ts，设置 → 外观）：两套图案，每套浅色、夜间各一张，由 scripts/make-wallpapers.mjs 画。
+/* 聊天背景（lib/wallpaper.ts，设置 → 外观）：两套图案和自己的图片；图案每套浅色、夜间各一张，由 scripts/make-wallpapers.mjs 画。
    --wall 是这套的底色（一个颜色，给要和背景同色的边用），--wall-base 是真正铺的底（可以是渐变），--wall-pic 是图案 */
 .wallpaper {
   /* 渐变撑满，图案平铺；挂在不滚动的那一层上，翻消息时背景不动 */
@@ -43,6 +43,29 @@
   --wall-milky: url('./wallpapers/stars-milky-light.svg');
 }
 
+/* 自己的图片：铺满，上面盖一层薄薄的底色，免得太亮太花抢了字（夜间盖得多一些）。
+   大小按整个屏幕的高算（lib/wallpaper.ts 的 wallpaperStyle），手机弹出键盘时图片不会跟着缩；宽高比还不知道时先用 cover */
+.wallpaper.is-photo {
+  --wall: #0d1529;
+  --wall-veil: rgb(8 13 28 / 0.42);
+  background:
+    linear-gradient(var(--wall-veil), var(--wall-veil)),
+    var(--wall-photo) 50% 50% / var(--wall-size, cover) no-repeat,
+    var(--wall);
+}
+
+:root[data-theme='light'] .wallpaper.is-photo {
+  --wall: #eceaf8;
+  --wall-veil: rgb(240 238 250 / 0.16);
+}
+
+@media (max-width: 760px) {
+  /* 手机上从顶上开始铺：居中的话，弹出键盘时图片会跟着往上挪 */
+  .convo.wallpaper.is-photo {
+    background-position: 0 0, 50% 0, 0 0;
+  }
+}
+
 /* ---- 有图案时，直接写在背景上的东西要看得清 ---- */
 
 /* 对方的气泡平时是半透明的，图案会从字后面透出来：换成实色。压在气泡边上的表情、头像上的圆点，边和背景同色 */
@@ -77,6 +100,20 @@
 /* 名字、时间、「已读」、正在输入：字的周围垫一圈背景色，线条不会穿过字 */
 .convo.wallpaper :is(.msg-meta, .msg-foot, .msg-receipt, .msg-stamp.is-under, .msg-editing-note, .typing-line) {
   text-shadow: 0 0 2px var(--wall), 0 0 3px var(--wall), 0 0 5px var(--wall);
+}
+
+/* 图片上什么颜色都有，光垫一圈不够：名字、时间这些字放在一块底色上 */
+.convo.wallpaper.is-photo :is(.msg-meta, .msg-foot, .msg-receipt, .msg-stamp.is-under, .msg-editing-note, .typing-line:not(:empty)) {
+  width: fit-content;
+  padding: 1px 8px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--wall) 82%, transparent);
+  text-shadow: none;
+}
+
+/* 输入框平时是毛玻璃，花的图片会让提示字看不清：垫实一些 */
+.convo.wallpaper.is-photo .composer {
+  --glass: color-mix(in srgb, var(--card-solid) 90%, transparent);
 }
 
 /* 部门小标签：实底 */
@@ -131,8 +168,46 @@
 /* ---- 设置里挑背景 ---- */
 .wall-cards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
+  margin-bottom: 10px;
+}
+
+@media (max-width: 760px) {
+  .wall-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* 「上传图片」那一格 */
+.wall-card-add {
+  font: inherit;
+  color: inherit;
+  text-align: start;
+}
+
+.wall-card-add:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.wall-card-drop {
+  display: grid;
+  place-items: center;
+  height: 112px;
+  border: 1.5px dashed var(--line-strong, var(--line));
+  border-radius: 10px;
+  color: var(--accent);
+}
+
+.wall-photo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.wall-photo-error {
   margin-bottom: 10px;
 }
 

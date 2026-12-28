@@ -880,6 +880,72 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { description: avatar_not_found }
 
+  /api/me/wallpaper:
+    put:
+      tags: [me]
+      summary: 上传自己的图片当聊天背景，马上用上
+      description: |
+        multipart，字段名 file，最大 10 MB，每人每小时 20 次。只认 JPEG 和 PNG（看文件头）；按 EXIF 转正，最长边缩到 2560，
+        存成不带元数据的 JPEG，wallpaper 变成 photo。浏览器先缩小再传。旧图片在事务提交后删掉。自己的所有设备收到 me.updated。
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "200":
+          description: 改好的自己
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "400":
+          description: invalid_image：不是 JPEG / PNG 或解不开
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "413":
+          description: file_too_large：超过 10 MB
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+    delete:
+      tags: [me]
+      summary: 删掉自己的背景图片
+      description: 正用着它就回到没选过（wallpaper 变成 null），用着别的背景就不变。本来就没有图片也算成功。
+      responses:
+        "200":
+          description: 改好的自己
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Me" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /api/me/wallpaper/{version}:
+    get:
+      tags: [me]
+      summary: 自己的聊天背景图片
+      description: 只有自己打得开。地址带版本号，换了图片地址就变，可以长期缓存。
+      parameters:
+        - { name: version, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: 图片
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: wallpaper_not_found：没有图片，或者版本不对
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /api/me/cover:
     put:
       tags: [me]
@@ -5158,7 +5224,7 @@ components:
       properties:
         locale: { type: string, enum: [zh-CN, en] }
         theme: { type: string, enum: [system, dark, light] }
-        wallpaper: { type: string, enum: [none, doodle, stars], description: 聊天背景；none 是不要图案 }
+        wallpaper: { type: string, enum: [none, doodle, stars, photo], description: 聊天背景；none 是不要图案，photo 是自己上传的图片（还没上传过是 400 wallpaper_not_found） }
         phone:
           type: string
           maxLength: 32
@@ -5176,8 +5242,11 @@ components:
         theme: { type: string, enum: [system, dark, light] }
         wallpaper:
           type: [string, 'null']
-          enum: [none, doodle, stars, null]
-          description: 聊天背景，只有自己看得到。没选过是 null，前端用默认的 doodle
+          enum: [none, doodle, stars, photo, null]
+          description: 聊天背景，只有自己看得到。没选过是 null，前端用默认的 doodle；photo 是自己的图片（wallpaperUrl）
+        wallpaperUrl:
+          type: [string, 'null']
+          description: 自己上传的背景图片的地址（GET /api/me/wallpaper/{version}），没在用也给；没有图片是 null
         policyAccepted:
           type: boolean
           description: 是否同意了当前版本的隐私政策。false 时前端先显示同意页

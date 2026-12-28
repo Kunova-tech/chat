@@ -1,15 +1,12 @@
 package app.chat.identity.internal;
 
 import app.chat.shared.web.ApiException;
-import app.chat.shared.image.Images;
 import app.chat.shared.ratelimit.RateLimiter;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.file.NoSuchFileException;
 import java.time.Duration;
-import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -32,13 +29,9 @@ class CoverService {
 
     private static final Logger log = LoggerFactory.getLogger(CoverService.class);
 
-    static final long MAX_BYTES = 10L * 1024 * 1024;
     static final int UPLOADS_PER_HOUR = 20;
     /** 存下来的最长边 */
     static final int MAX_SIDE = 1600;
-    /** 超过这么多像素就隔行隔列读，免得一张图占太多内存 */
-    private static final long MAX_DECODE_PIXELS = 24_000_000L;
-    private static final Set<String> TYPES = Set.of("image/jpeg", "image/png");
     private static final Pattern VERSION = Pattern.compile("[0-9a-f]{10}");
 
     private final UserRepository users;
@@ -65,7 +58,7 @@ class CoverService {
         if (wait > 0) {
             throw ApiException.tooManyAttempts(wait);
         }
-        var jpeg = reencode(read(file));
+        var jpeg = PhotoUpload.jpeg(file, MAX_SIDE);
         var key = AvatarStorage.newCoverKey(userId);
         try {
             storage.put(key, jpeg);
@@ -142,53 +135,6 @@ class CoverService {
         } catch (IOException | RuntimeException e) {
             log.warn("cover.delete_failed user_file={}", key.length());
         }
-    }
-
-    private static byte[] read(MultipartFile file) {
-        if (file.getSize() > MAX_BYTES) {
-            throw tooLarge();
-        }
-        byte[] bytes;
-        try (InputStream in = file.getInputStream()) {
-            bytes = in.readNBytes((int) MAX_BYTES + 1);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-        if (bytes.length > MAX_BYTES) {
-            throw tooLarge();
-        }
-        return bytes;
-    }
-
-    private static byte[] reencode(byte[] bytes) {
-        var mime = Images.sniff(bytes, bytes.length);
-        if (mime == null || !TYPES.contains(mime)) {
-            throw invalidImage();
-        }
-        try {
-            var size = Images.size(new ByteArrayInputStream(bytes));
-            int orientation = mime.equals("image/jpeg") ? Images.exifOrientation(bytes, bytes.length) : 1;
-            var jpeg = Images.screenJpeg(new ByteArrayInputStream(bytes), size, orientation, MAX_SIDE, MAX_DECODE_PIXELS);
-            if (jpeg == null) {
-                // 太大解不开，或者带透明通道（浏览器传来的都是 JPEG，不会走到这里）
-                throw invalidImage();
-            }
-            return jpeg;
-        } catch (IOException | RuntimeException e) {
-            if (e instanceof ApiException api) {
-                throw api;
-            }
-            log.info("cover.not_an_image bytes={}", bytes.length);
-            throw invalidImage();
-        }
-    }
-
-    private static ApiException invalidImage() {
-        return new ApiException(HttpStatus.BAD_REQUEST, "invalid_image", "The cover must be a JPEG or PNG image");
-    }
-
-    private static ApiException tooLarge() {
-        return new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "file_too_large", "The cover can be at most 10 MB");
     }
 
     private static ApiException notFound() {

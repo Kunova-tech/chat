@@ -90,7 +90,7 @@ class AdminService {
         });
         var after = users.findById(employeeId).orElseThrow();
         if (!before.displayName().equals(after.displayName())) {
-            events.publishEvent(new ProfileChanged(after.id(), after.displayName(), after.locale(), after.theme(), after.wallpaper(), true,
+            events.publishEvent(new ProfileChanged(after.id(), after.displayName(), after.locale(), after.theme(), after.wallpaper(), WallpaperService.url(after.wallpaperKey()), true,
                 AvatarService.url(after.id(), after.avatarKey()), false, false));
         }
         return employee(after);
@@ -116,7 +116,7 @@ class AdminService {
         });
         var after = users.findById(employeeId).orElseThrow();
         if (Boolean.TRUE.equals(changed)) {
-            events.publishEvent(new ProfileChanged(after.id(), after.displayName(), after.locale(), after.theme(), after.wallpaper(), false,
+            events.publishEvent(new ProfileChanged(after.id(), after.displayName(), after.locale(), after.theme(), after.wallpaper(), WallpaperService.url(after.wallpaperKey()), false,
                 AvatarService.url(after.id(), after.avatarKey()), false, true));
         }
         return employee(after);
@@ -145,7 +145,7 @@ class AdminService {
         });
         for (var id : moved) {
             users.findById(id).ifPresent(u -> events.publishEvent(new ProfileChanged(u.id(), u.displayName(), u.locale(),
-                u.theme(), u.wallpaper(), false, AvatarService.url(u.id(), u.avatarKey()), false, true)));
+                u.theme(), u.wallpaper(), WallpaperService.url(u.wallpaperKey()), false, AvatarService.url(u.id(), u.avatarKey()), false, true)));
         }
         return departments.row(companyId, departmentId);
     }
@@ -392,6 +392,9 @@ class AdminService {
             if (cover != null) {
                 avatars.discardFile(cover);
             }
+            if (user.wallpaperKey() != null) {
+                avatars.discardFile(user.wallpaperKey());
+            }
             if (user.avatarKey() != null) {
                 avatars.discardFile(user.avatarKey());
             }
@@ -402,7 +405,7 @@ class AdminService {
             revoker.revoke(user.id());
         });
         var gone = users.findById(employeeId).orElseThrow();
-        events.publishEvent(new ProfileChanged(gone.id(), gone.displayName(), gone.locale(), gone.theme(), gone.wallpaper(), true,
+        events.publishEvent(new ProfileChanged(gone.id(), gone.displayName(), gone.locale(), gone.theme(), gone.wallpaper(), WallpaperService.url(gone.wallpaperKey()), true,
             null, true, true));
     }
 

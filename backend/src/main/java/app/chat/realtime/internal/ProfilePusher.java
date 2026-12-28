@@ -27,7 +27,7 @@ class ProfilePusher {
     }
 
     record MeUpdated(String displayName, String locale, String theme, String avatarUrl, Department department,
-                     String phone, String wallpaper) {
+                     String phone, String wallpaper, String wallpaperUrl) {
     }
 
     private final UserDirectory users;
@@ -46,7 +46,7 @@ class ProfilePusher {
         pusher.push(List.of(event.userId()), RealtimeEvent.of("me.updated", null, null,
             new MeUpdated(event.displayName(), event.locale(), event.theme(), event.avatarUrl(),
                 field(details, UserSummary::department),
-                field(details, UserSummary::phone), event.wallpaper())));
+                field(details, UserSummary::phone), event.wallpaper(), event.wallpaperUrl())));
         if (event.nameChanged() || event.avatarChanged() || event.detailsChanged()) {
             // 只推给在线的同事：不在线的推了也收不到，人多时白白堵住推送通道
             var active = users.colleagueIds(event.userId());

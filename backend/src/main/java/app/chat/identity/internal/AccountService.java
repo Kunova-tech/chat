@@ -217,6 +217,9 @@ class AccountService {
         var newLocale = locale == null ? user.locale() : locale;
         var newTheme = theme == null ? user.theme() : theme;
         var newWallpaper = wallpaper == null ? user.wallpaper() : wallpaper;
+        if ("photo".equals(wallpaper) && user.wallpaperKey() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "wallpaper_not_found", "Upload a picture first");
+        }
         var prefsChanged = !newLocale.equals(user.locale()) || !newTheme.equals(user.theme())
             || !Objects.equals(newWallpaper, user.wallpaper());
         if (prefsChanged) {
@@ -228,7 +231,8 @@ class AccountService {
             users.updatePhone(userId, newPhone);
         }
         if (prefsChanged || phoneChanged) {
-            events.publishEvent(new ProfileChanged(userId, user.displayName(), newLocale, newTheme, newWallpaper, false,
+            events.publishEvent(new ProfileChanged(userId, user.displayName(), newLocale, newTheme, newWallpaper,
+                WallpaperService.url(user.wallpaperKey()), false,
                 AvatarService.url(user.id(), user.avatarKey()), false, phoneChanged));
         }
         return me(userId);
@@ -241,7 +245,8 @@ class AccountService {
             consents.hasAccepted(user.id(), policyVersion), company(user).name(),
             user.superadmin() ? "superadmin" : "employee", AvatarService.url(user.id(), user.avatarKey()),
             user.department(), user.phone(), user.mustChangePassword(),
-            user.platformAdmin(), CoverService.url(user.id(), user.coverKey()), user.wallpaper());
+            user.platformAdmin(), CoverService.url(user.id(), user.coverKey()), user.wallpaper(),
+            WallpaperService.url(user.wallpaperKey()));
     }
 
     /** 找到的账号和它的公司。 */

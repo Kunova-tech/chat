@@ -44,8 +44,8 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
   （消息 `chat/MessageItem.tsx`，图片的右键菜单 `chat/imageMenu.tsx`）。报「已读」只走 `chat/reportRead.ts`，没报上去会自己补。
   截图后输入框上方的「刚截的图，要发吗？」：怎么知道截了图在 `chat/useShotSuggestions.ts`（浏览器、桌面版听剪贴板变化，安卓 App 看相册），画在 `chat/PasteCopiedImage.tsx`；
   自己往剪贴板放图片只走 `snip/imageClipboard.ts`，不然会被当成刚截的图来问。
-  聊天背景（设置 → 外观，办公涂鸦、星空两套图案）：`lib/wallpaper.ts`，存在账号里（`users.wallpaper` V77、V78，没选过是 NULL，用 `doodle`），样子和「有图案时字要看得清」在 `styles/wallpaper.css`，
-  图案由 `scripts/make-wallpapers.mjs` 画（自己画的，不用 WhatsApp 的；办公涂鸦的图案和位置在 `scripts/wallpaper/`，加了图案先跑 `pack-doodles.mjs`）；聊天里新加直接写在背景上的字，两种都要看：有图案、`none`。
+  聊天背景（设置 → 外观，办公涂鸦、星空两套图案，或自己上传的图片：`WallpaperService`、`users.wallpaper_key` V79，前端 `settings/WallpaperCards.tsx`）：`lib/wallpaper.ts`，存在账号里（`users.wallpaper` V77、V78，没选过是 NULL，用 `doodle`），样子和「有图案时字要看得清」在 `styles/wallpaper.css`，
+  图案由 `scripts/make-wallpapers.mjs` 画（自己画的，不用 WhatsApp 的；办公涂鸦的图案和位置在 `scripts/wallpaper/`，加了图案先跑 `pack-doodles.mjs`）；聊天里新加直接写在背景上的字，三种都要看：有图案、自己的图片、`none`。
   样式在 `styles/`（`app.css` 外框和团队页，`chat.css` 聊天，`controls.css` 通用控件）。
 - 桌面版外壳：`desktop/src/main.ts`（托盘、通知、角标、自动更新），网页能调的接口在 `preload.ts`。
   Mac 版（ADR-0033）同一套代码按 `IS_MAC` 分：ad-hoc 签名不公证、在 GitHub Actions「Desktop (Mac)」上打 universal dmg，

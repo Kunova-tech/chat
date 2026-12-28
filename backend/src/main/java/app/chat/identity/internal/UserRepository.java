@@ -20,7 +20,7 @@ class UserRepository {
     private static final String COLUMNS = """
         id, company_id, email, email_verified_at, password_hash, display_name, locale, theme, username, status,
         company_role, must_change_password, temp_password_expires_at, last_sign_in_at, created_at,
-        avatar_key, department_id, phone, platform_admin, cover_key, wallpaper,
+        avatar_key, department_id, phone, platform_admin, cover_key, wallpaper, wallpaper_key,
         (SELECT d.name_zh FROM departments d WHERE d.id = users.department_id) AS department_zh,
         (SELECT d.name_en FROM departments d WHERE d.id = users.department_id) AS department_en
         """;
@@ -201,6 +201,29 @@ class UserRepository {
         return old.isEmpty() ? null : old.getFirst();
     }
 
+    /** 这家公司所有人的聊天背景图片文件名（删公司时一起删） */
+    List<String> wallpaperKeysOf(UUID companyId) {
+        return jdbc.sql("SELECT wallpaper_key FROM users WHERE company_id = :company AND wallpaper_key IS NOT NULL")
+            .param("company", companyId)
+            .query(String.class)
+            .list();
+    }
+
+    /** 换聊天背景图片并用上；null 是删掉，正用着它就回到没选过。先锁住这一行，返回原来的文件名 */
+    String setWallpaperKey(UUID id, String key) {
+        var old = jdbc.sql("SELECT wallpaper_key FROM users WHERE id = :id FOR UPDATE")
+            .param("id", id)
+            .query((rs, row) -> rs.getString(1))
+            .list();
+        jdbc.sql("""
+                UPDATE users SET wallpaper_key = :key, wallpaper = :wallpaper, updated_at = now() WHERE id = :id
+                """.replace(":wallpaper", key == null ? "NULLIF(wallpaper, 'photo')" : "'photo'"))
+            .param("id", id)
+            .param("key", key)
+            .update();
+        return old.isEmpty() ? null : old.getFirst();
+    }
+
     List<String> avatarKeysOf(UUID companyId) {
         return jdbc.sql("SELECT avatar_key FROM users WHERE company_id = :company AND avatar_key IS NOT NULL")
             .param("company", companyId)
@@ -342,7 +365,7 @@ class UserRepository {
     void markDeleted(UUID id, String displayName) {
         jdbc.sql("""
                 UPDATE users SET status = 'deleted', email = :email, display_name = :name, password_hash = NULL,
-                    company_role = NULL, platform_admin = false, avatar_key = NULL, cover_key = NULL, department = NULL, department_id = NULL, job_title = NULL, phone = NULL,
+                    company_role = NULL, platform_admin = false, avatar_key = NULL, cover_key = NULL, wallpaper = NULL, wallpaper_key = NULL, department = NULL, department_id = NULL, job_title = NULL, phone = NULL,
                     updated_at = now()
                 WHERE id = :id
                 """)
@@ -519,6 +542,7 @@ class UserRepository {
             rs.getString("phone"),
             rs.getBoolean("platform_admin"),
             rs.getString("cover_key"),
-            rs.getString("wallpaper"));
+            rs.getString("wallpaper"),
+            rs.getString("wallpaper_key"));
     }
 }

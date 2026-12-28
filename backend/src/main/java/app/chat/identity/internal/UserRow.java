@@ -34,7 +34,9 @@ record UserRow(
     /** 个人资料页的封面照片文件名（V67），没有是 null */
     String coverKey,
     /** 选的聊天背景（V77），没选过是 null */
-    String wallpaper
+    String wallpaper,
+    /** 自己上传的背景图片文件名（V79），没有是 null；wallpaper 是 photo 时才在用 */
+    String wallpaperKey
 ) {
 
     boolean verified() {

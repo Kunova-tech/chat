@@ -6,6 +6,10 @@ import { setAppearance } from '../lib/appearance'
 import { setAskShot } from '../lib/askShot'
 import { applyWallpaper } from '../lib/wallpaper'
 import { AppearanceSettings } from './AppearanceSettings'
+import { shrink } from './wallpaperImage'
+
+// jsdom 没有画布：缩小图片这一步换成假的
+vi.mock('./wallpaperImage', async (load) => ({ ...(await load<typeof import('./wallpaperImage')>()), shrink: vi.fn() }))
 
 describe('外观设置', () => {
   beforeEach(() => i18n.changeLanguage('zh'))
@@ -74,6 +78,40 @@ describe('外观设置', () => {
     } finally {
       sent.mockRestore()
       act(() => applyWallpaper(null))
+    }
+  })
+
+  it('聊天背景：上传自己的图片就用上，能删；不是图片、打不开的说清楚', async () => {
+    const url = '/api/me/wallpaper/0a1b2c3d4e'
+    const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+    const sent = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_, init) =>
+      reply(init?.method === 'DELETE' ? { wallpaper: null, wallpaperUrl: null } : { wallpaper: 'photo', wallpaperUrl: url }))
+    try {
+      show()
+      const group = within(screen.getByRole('radiogroup', { name: '聊天背景' }))
+      const input = screen.getByLabelText('上传图片', { selector: 'input' })
+      const pick = (type: string) => fireEvent.change(input, { target: { files: [new File(['x'], 'a', { type })] } })
+      expect(group.getByRole('button', { name: '上传图片' })).toBeEnabled()
+
+      pick('text/plain')
+      expect(screen.getByRole('alert')).toHaveTextContent('只能选 JPG、PNG 或 WebP 图片')
+      vi.mocked(shrink).mockRejectedValueOnce(new Error('broken'))
+      pick('image/png')
+      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('这张图片打不开'))
+      expect(sent.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(false)
+
+      vi.mocked(shrink).mockResolvedValueOnce(new Blob(['jpeg'], { type: 'image/jpeg' }))
+      pick('image/png')
+      await waitFor(() => expect(group.getByRole('radio', { name: '我的图片' })).toBeChecked())
+      expect(screen.getByRole('alert')).toBeEmptyDOMElement()
+      expect(group.queryByRole('button', { name: '上传图片' })).toBeNull()
+
+      fireEvent.click(screen.getByRole('button', { name: '删除图片' }))
+      await waitFor(() => expect(group.getByRole('radio', { name: '办公涂鸦' })).toBeChecked())
+      expect(group.queryByRole('radio', { name: '我的图片' })).toBeNull()
+    } finally {
+      sent.mockRestore()
+      act(() => applyWallpaper(null, null))
     }
   })
 

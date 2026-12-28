@@ -7,10 +7,10 @@ import { setLanguage, toLocale, type Lang } from '../i18n'
 import { FONT_DEFAULT, FONT_MAX, FONT_MIN, setAppearance, useAppearance } from '../lib/appearance'
 import { setAskShot, useAskShot } from '../lib/askShot'
 import { applyTheme, useChosenTheme } from '../lib/theme'
-import { applyWallpaper, useWallpaper, WALLPAPERS, wallpaperClass, type Wallpaper } from '../lib/wallpaper'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { CheckIcon, MonitorIcon, MoonIcon, SunIcon } from '../ui/icons'
 import { Switch } from '../ui/Switch'
+import { WallpaperCards } from './WallpaperCards'
 
 const THEMES: { value: Theme; icon: typeof MoonIcon }[] = [
   { value: 'dark', icon: MoonIcon },
@@ -20,7 +20,7 @@ const THEMES: { value: Theme; icon: typeof MoonIcon }[] = [
 
 /**
  * 设置 →「外观」（2026-12 改版草图）：上面三张主题卡片（夜间 / 浅色 / 跟随系统，带小预览），
- * 「聊天背景」：两套图案加「不要图案」，小图就是真的那张；
+ * 「聊天背景」在 WallpaperCards；
  * 下面「显示」：语言、字号（拖动条，号码 13–21）、紧凑列表、毛玻璃、减少动画、截图后问要不要发（这台设备做得到才有）。
  * 主题、聊天背景和语言存在账号里（换设备也一样）；其他只影响这台设备
  */
@@ -29,7 +29,6 @@ export function AppearanceSettings() {
   const look = useAppearance()
   const theme = useChosenTheme()
   const prefs = useUpdateMe()
-  const wallpaper = useWallpaper()
   const askShot = useAskShot()
   const shotSource = useShotSource()
   const lang: Lang = i18n.language === 'en' ? 'en' : 'zh'
@@ -37,10 +36,6 @@ export function AppearanceSettings() {
   const chooseTheme = (next: Theme) => {
     applyTheme(next)
     prefs.mutate({ theme: next })
-  }
-  const chooseWallpaper = (next: Wallpaper) => {
-    applyWallpaper(next)
-    prefs.mutate({ wallpaper: next })
   }
   const chooseLang = (next: Lang) => {
     void setLanguage(next)
@@ -77,29 +72,7 @@ export function AppearanceSettings() {
         ))}
       </div>
 
-      <p className="settings-group-title" id="wallpaper-label">
-        {t('appearance.wallpaper')}
-      </p>
-      <div className="wall-cards" role="radiogroup" aria-labelledby="wallpaper-label">
-        {WALLPAPERS.map((value) => (
-          <label key={value} className={`theme-card${wallpaper === value ? ' is-current' : ''}`}>
-            <input type="radio" name="wallpaper" className="visually-hidden" checked={wallpaper === value} onChange={() => chooseWallpaper(value)} />
-            <span className={`wall-card-preview${wallpaperClass(value)}`} aria-hidden="true">
-              <span className="wall-card-bubble" />
-              <span className="wall-card-bubble is-mine" />
-            </span>
-            <span className="theme-card-name">
-              {t(`appearance.wallpapers.${value}`)}
-              {wallpaper === value && (
-                <span className="theme-card-check" aria-hidden="true">
-                  <CheckIcon width={12} height={12} />
-                </span>
-              )}
-            </span>
-          </label>
-        ))}
-      </div>
-      <p className="settings-foot wall-foot">{t('appearance.wallpaperHint')}</p>
+      <WallpaperCards />
       {/* 和「通知」页一样，说明写在那一组下面的小字里，标题下面不再单独一段 */}
 
       <p className="settings-group-title">{t('appearance.display')}</p>

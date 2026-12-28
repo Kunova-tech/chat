@@ -6,6 +6,7 @@ import { keepCallsFor, resetCalls, useCallStore } from '../calls/callStore'
 import { forgetTextDrafts, keepTextDraftsFor } from '../chat/textDrafts'
 import { forgetOutbox, keepOutboxFor } from '../chat/outbox'
 import { clearLocalCache, keepLocalCacheFor } from '../chat/localCache'
+import { applyWallpaper } from '../lib/wallpaper'
 import { forgetAttachmentDrafts, restoreAttachmentDrafts } from '../chat/attachmentDrafts'
 import { forgetReplyDrafts, keepReplyDraftsFor } from '../chat/replyDraft'
 import { forgetEditDrafts, keepEditDraftsFor } from '../chat/editDraft'
@@ -212,6 +213,27 @@ export const useDeleteCover = () =>
     await del('/api/me/cover')
     return null
   })
+
+/** 换、删自己的聊天背景图片：服务器返回改好的自己，背景马上跟着换 */
+function useWallpaperMutation<TArg>(fn: (arg: TArg) => Promise<Me>) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (me) => {
+      client.setQueryData(meKey, me)
+      applyWallpaper(me.wallpaper, me.wallpaperUrl)
+    },
+  })
+}
+
+export const useUploadWallpaper = () =>
+  useWallpaperMutation((blob: Blob) => {
+    const form = new FormData()
+    form.append('file', blob, 'wallpaper.jpg')
+    return api<Me>('/api/me/wallpaper', { method: 'PUT', body: form })
+  })
+
+export const useDeleteWallpaper = () => useWallpaperMutation(() => del<Me>('/api/me/wallpaper'))
 
 export const useDeleteAvatar = () =>
   useAvatarMutation(async () => {

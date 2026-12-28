@@ -15,13 +15,13 @@ import org.springframework.stereotype.Component;
 /**
  * 头像照片存在本机目录里（chat.avatars.root：开发是 backend/data/avatars，正式环境在文件卷里的 avatars 子目录，跟着文件一起备份）。
  * 文件名就是 users.avatar_key：「用户 id-10 位十六进制版本号.jpg」。版本号每次上传都换，地址变了浏览器就会重新拿。
- * 个人资料的封面照片（users.cover_key）也放在这里，文件名前面多一个「cover-」。
+ * 个人资料的封面照片（users.cover_key）也放在这里，文件名前面多一个「cover-」；自己的聊天背景图片（users.wallpaper_key）是「wall-」。
  */
 @Component
 class AvatarStorage {
 
     private static final Pattern KEY = Pattern.compile(
-        "(cover-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-[0-9a-f]{10}\\.jpg");
+        "(cover-|wall-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-[0-9a-f]{10}\\.jpg");
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final Path root;
@@ -49,6 +49,11 @@ class AvatarStorage {
     /** 封面照片的新文件名：「cover-」加上和头像一样的格式 */
     static String newCoverKey(UUID userId) {
         return "cover-" + newKey(userId);
+    }
+
+    /** 聊天背景图片的新文件名：「wall-」加上和头像一样的格式 */
+    static String newWallpaperKey(UUID userId) {
+        return "wall-" + newKey(userId);
     }
 
     /** 先写临时文件，写完再改名：写到一半出错不会留下残缺的照片。 */

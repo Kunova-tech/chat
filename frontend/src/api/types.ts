@@ -16,6 +16,8 @@ export interface Me {
   theme: Theme
   /** 聊天背景（lib/wallpaper.ts）；没选过是 null，老服务器没有这个字段 */
   wallpaper?: string | null
+  /** 自己上传的背景图片的地址（带版本号），没在用也有；没有图片是 null（老服务器没有这个字段） */
+  wallpaperUrl?: string | null
   policyAccepted: boolean
   /** 头像照片地址（带版本号，换了照片地址就变）；没有照片是 null */
   avatarUrl: string | null
@@ -475,7 +477,7 @@ export type RealtimeEvent =
   | { type: 'user.updated'; conversationId: null; seq: null; occurredAt: string; data: { userId: string; displayName: string; avatarUrl: string | null } & ProfileDetails }
   | { type: 'team.updated'; conversationId: null; seq: null; occurredAt: string; data: { teamId: string } }
   | { type: 'team.removed'; conversationId: null; seq: null; occurredAt: string; data: { teamId: string } }
-  | { type: 'me.updated'; conversationId: null; seq: null; occurredAt: string; data: Pick<Me, 'displayName' | 'locale' | 'theme' | 'wallpaper' | 'avatarUrl'> & ProfileDetails }
+  | { type: 'me.updated'; conversationId: null; seq: null; occurredAt: string; data: Pick<Me, 'displayName' | 'locale' | 'theme' | 'wallpaper' | 'wallpaperUrl' | 'avatarUrl'> & ProfileDetails }
   | { type: 'calendar.changed'; conversationId: null; seq: null; occurredAt: string; data: { eventId: string } }
   /** 贴纸包变了（packId），或者我的面板变了（packId 为 null）：重新拉 */
   | { type: 'stickers.changed'; conversationId: null; seq: null; occurredAt: string; data: { packId: string | null } }

@@ -31,3 +31,37 @@ test('the chat background follows the account to other devices', async ({ browse
   await phone.context.close()
   await desk.context.close()
 })
+
+test('my own picture as the chat background, on every device', async ({ browser, request }) => {
+  const stamp = Date.now()
+  const me = await newEmployee(request, `图片背景 ${stamp}`)
+  const friend = await newEmployee(request, `图片背景友 ${stamp}`)
+  const phone = await newDevice(browser)
+  await signInThroughUi(phone.page, me.email, me.password)
+  await phone.page.goto('/chat')
+  await startChatThroughUi(phone.page, [friend.email])
+  const chat = phone.page.locator('.convo')
+
+  const desk = await newDevice(browser)
+  await signInThroughUi(desk.page, me.email, me.password)
+  await desk.page.goto('/settings/appearance')
+  await desk.page.locator('input[type=file][aria-label="上传图片"]').setInputFiles('public/icons/apple-touch-icon.png')
+  await expect(desk.page.getByRole('radio', { name: '我的图片' })).toBeChecked()
+
+  // 另一台设备马上换上，图片真的打得开
+  await expect(chat).toHaveClass(/is-photo/)
+  const background = await chat.evaluate((el) => getComputedStyle(el).backgroundImage)
+  const url = /\/api\/me\/wallpaper\/[0-9a-f]+/.exec(background)![0]
+  expect((await phone.page.request.get(url)).status()).toBe(200)
+
+  // 换成星空再换回来，不用重新上传
+  await desk.page.getByText('星空', { exact: true }).click()
+  await expect(chat).toHaveClass(/is-stars/)
+  await desk.page.getByText('我的图片', { exact: true }).click()
+  await expect(chat).toHaveClass(/is-photo/)
+
+  await desk.page.getByRole('button', { name: '删除图片' }).click()
+  await expect(chat).toHaveClass(/is-doodle/)
+  await phone.context.close()
+  await desk.context.close()
+})
