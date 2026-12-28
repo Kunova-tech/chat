@@ -11610,6 +11610,12 @@ label.workgroup-candidate:hover {
   color: #fff;
 }
 
+/* 几级对齐成列（用户 2026-12-28 说不整齐）：箭头一列、图标一列（--icon-col 起，宽 18）、名字一列；子话题整个再往右一格 */
+.team-channels {
+  --icon-col: 36px;
+  --col-step: 26px;
+}
+
 .team-channels :is(.convo-item, .topic-item) {
   border-radius: 8px;
 }
@@ -11638,14 +11644,16 @@ label.workgroup-candidate:hover {
   padding-left: 0;
 }
 
-.team-channels .topic-item {
-  gap: 10px;
-  padding-left: 10px;
+.team-channels .topic-item,
+.team-channels.convo-list li:not(.is-heading) > .convo-item {
+  gap: 8px;
+  padding-left: var(--icon-col);
   font-size: inherit;
 }
 
-.team-channels .topic-icon {
-  width: 24px;
+.team-channels .topic-icon,
+.team-channels li:not(.is-heading) > .convo-item > .convo-icon {
+  width: 18px;
 }
 
 .team-channels .topic-icon svg {
@@ -11666,7 +11674,7 @@ label.workgroup-candidate:hover {
 .team-channels.convo-list li.is-heading > .convo-item {
   height: 32px;
   gap: 8px;
-  padding: 0 8px 0 36px;
+  padding: 0 8px 0 var(--icon-col);
   font-size: calc(var(--text-md) - 1px);
   font-weight: 650;
 }
@@ -11717,8 +11725,8 @@ label.workgroup-candidate:hover {
 }
 
 /*
- * 话题、工作组下面的子话题（ADR-0037）：不画线（用户 2026-12-28 定的），字比上一级的名字再往右一格，
- * 底色和别的行一样宽；没选图标的不画 #。
+ * 话题、工作组下面的子话题（ADR-0037）：不画线（用户 2026-12-28 定的），图标对着上一级的名字、名字再往右一格，
+ * 底色和别的行一样宽；没选图标的不画 #，名字和有图标的照样对齐。
  * 上一级那一行右边有箭头收起、展开；鼠标移上去再出来 ⋯，在箭头左边
  */
 .convo-list ul.topic-branch.is-sub,
@@ -11728,8 +11736,12 @@ label.workgroup-candidate:hover {
   border-left: 0;
 }
 
-.convo-list ul.topic-branch.is-sub .topic-item {
-  padding-left: 62px;
+.team-channels ul.topic-branch.is-sub .topic-item {
+  padding-left: calc(var(--icon-col) + 2 * var(--col-step));
+}
+
+.team-channels ul.topic-branch.is-sub .topic-item:has(> .topic-icon) {
+  padding-left: calc(var(--icon-col) + var(--col-step));
 }
 
 .convo-list ul.topic-branch.is-sub > li {

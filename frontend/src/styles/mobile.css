@@ -4515,13 +4515,16 @@ html[data-keyboard] .app-mobile .m-tabs {
 }
 
 /* 频道栏照电脑上那样：小标题、话题都高一点，箭头手指点得到 */
+.app-mobile .team-channels {
+  --icon-col: 44px;
+}
+
 .app-mobile .team-channels .topic-item {
   height: 48px;
 }
 
 .app-mobile .team-channels.convo-list li.is-heading > .convo-item {
   height: 44px;
-  padding-left: 44px;
   font-size: var(--text-md);
 }
 
