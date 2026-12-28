@@ -367,7 +367,8 @@ function TopicRow({ topic, channel, root, menuRequest: request }: {
   return (
     <li
       ref={setNodeRef}
-      style={{ transform: `${CSS.Transform.toString(shift) ?? ''}${isDragging ? ' scale(1.02)' : ''}` || undefined, transition }}
+      // 只取位移：dnd-kit 会把拖着的这一行拉成让位那一格的高度（带子话题的工作组是一大块），字就变形了
+      style={{ transform: CSS.Translate.toString(shift), transition }}
       className={
         `${showMore ? 'has-more' : ''}${isDragging ? ' is-dragging' : ''}${subs.length > 0 ? ' has-subs' : ''}` ||
         undefined
@@ -1190,7 +1191,8 @@ export const ConversationItem = memo(function ConversationItem({ conversation: c
     ? `translate3d(${loose.x}px, ${loose.y}px, 0)`
     : makeRoom
       ? `translate3d(0, ${room.by}px, 0)`
-      : CSS.Transform.toString(transform)
+      : // 只取位移，不要 dnd-kit 的缩放：带着话题的频道是一大块，会把拖过它的那一行拉高
+        CSS.Translate.toString(transform)
   // 能拖着排序的项（置顶的、「聊天」页「最近」里的）鼠标移上去左边出现 ⋮⋮ 把手
   const sortable = dnd != null && (index >= 0 || restIndex >= 0)
   // 团队栏里的频道都画成小标题（有没有话题都一样），话题、工作组才是带图标的一行
@@ -1204,9 +1206,9 @@ export const ConversationItem = memo(function ConversationItem({ conversation: c
       ref={setNodeRef}
       // 手机拖动（phoneDrag）靠它认出是哪一项；正拖着的那一项藏起来（手指的事件还发给它，所以不拿掉），落点是一个空位
       data-drag-id={dnd ? c.id : undefined}
-      // 拿起的那一项跟着手走，再放大 2%（阴影在 CSS 里）
+      // 拿起的那一项跟着手走，再放大 2%（阴影在 CSS 里）；团队栏的行和栏一样宽，放大了两边会被切掉，不放大
       style={{
-        transform: `${floatAt ?? ''}${isDragging ? ' scale(1.02)' : ''}` || undefined,
+        transform: `${floatAt ?? ''}${isDragging && !topicState ? ' scale(1.02)' : ''}` || undefined,
         transition: room && roomIndex >= 0 ? 'transform 150ms ease' : transition,
         display: phoneDragged ? 'none' : undefined,
       }}
