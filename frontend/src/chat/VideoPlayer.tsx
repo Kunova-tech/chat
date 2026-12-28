@@ -137,7 +137,8 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
   const ref = useRef<HTMLVideoElement>(null)
   const [playing, setPlaying] = useState(false)
   const [time, setTime] = useState(0)
-  const [duration, setDuration] = useState(0)
+  // 服务器量过时长的先用它，不用等视频读到开头
+  const [duration, setDuration] = useState(() => known((a.videoMs ?? 0) / 1000))
   const [rate, setRate] = useState(1)
   const [muted, setMuted] = useState(false)
   // 手机上铺满整屏（immersive 才有）：画面和屏幕比例接近时自动铺满（见 videoFill），双击自己换（fillPick）；
@@ -276,9 +277,11 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
         className={`viewer-video${fill ? ' is-fill' : ''}`}
         // 封面：服务器截的那一帧，点开就有画面；没有封面时给一张透明的，不然安卓会画一个拉大的灰色播放键
         poster={a.thumbnail ? thumbnailUrl(a.id) : BLANK_POSTER}
-        src={`${src}#t=0.1`}
+        // 有封面就从头放，不先跳到 0.1 秒（那是给没有封面的画第一帧用的）：少跳一次，iPhone 上早点出画面
+        src={a.thumbnail ? src : `${src}#t=0.1`}
         playsInline
-        preload="metadata"
+        // 前后两个有封面的先不下载，翻到了再读：不然三个视频一起抢网速，正在看的这个半天出不来
+        preload={current || !a.thumbnail ? 'metadata' : 'none'}
         aria-label={current ? t('chat.video', { name: a.fileName }) : undefined}
         onLoadedMetadata={(e) => {
           fixInfiniteDuration(e.currentTarget)
