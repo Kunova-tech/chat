@@ -59,9 +59,12 @@ export function GroupAvatar({
   }
   const shown = people.length > MAX_CELLS ? people.slice(0, MAX_CELLS - 1) : people.slice(0, MAX_CELLS)
   const more = people.length - shown.length
-  const mini = Math.round(size * 0.48)
+  // 边距、间隔按头像大小算（写成百分比会按外层的宽度算，外层一宽就撑大）；两格加间隔和边距正好放满，不会切掉
+  const pad = Math.round(size * 0.07)
+  const gap = Math.round(size * 0.04)
+  const mini = Math.floor((size - pad * 2 - gap) / 2)
   return (
-    <span className="group-avatar is-grid" aria-hidden="true" style={box} data-count={Math.min(people.length, MAX_CELLS)}>
+    <span className="group-avatar is-grid" aria-hidden="true" style={{ ...box, padding: pad, gap }} data-count={Math.min(people.length, MAX_CELLS)}>
       {shown.map((p) => (
         <span key={p.id} className="group-avatar-cell">
           <Avatar name={p.name} seed={p.id} size={mini} src={p.src} />
