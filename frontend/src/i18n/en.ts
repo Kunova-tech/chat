@@ -1351,10 +1351,10 @@ export const en: Messages = {
     textPlaceholder: 'Type here',
     hint: {
       crop: 'Drag the corners or edges to adjust, drag inside to move. Everything outside is cut off.',
-      rect: 'Drag to draw a box.',
-      arrow: 'Drag from the start to what you want to point at.',
+      rect: 'Drag to draw a box. Then drag it to move, or a corner to resize.',
+      arrow: 'Drag from the start to what you want to point at. Drag it again to move.',
       pen: 'Hold and drag to draw.',
-      text: 'Click where the text goes. Enter to finish, Shift+Enter for a new line.',
+      text: 'Tap where the text goes. Then drag it to move, or tap it to edit.',
       mosaic: 'Paint over what you want to hide.',
     },
     loadFailed: "This image can't be opened for editing.",

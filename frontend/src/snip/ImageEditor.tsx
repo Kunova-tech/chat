@@ -10,10 +10,11 @@ import {
   viewMatrix, viewSize, type Handle, type Ratio,
 } from './crop'
 import { push, redo, start, undo, type History } from './history'
+import { boundsOf, gripsOf, hitGrip, hitShape, inside, isMovable, moveShape, stretchShape, type Movable } from './move'
 import { TOOLS } from './tools'
 import { canCopyImage, copyImage, downloadFile } from './imageClipboard'
 import { loadForEditing, type EditableImage } from './loadImage'
-import { FONT_FAMILY, LINE_HEIGHT, drawDoc, drawShape, exportDoc, pixelate } from './render'
+import { FONT_FAMILY, LINE_HEIGHT, drawDoc, drawShape, exportDoc, pixelate, textSize } from './render'
 import {
   COLORS, EMPTY_DOC, SIZES, addPoint, clampPoint, editedName, fontSize, isMeaningful, normalizeCrop, outputType,
   strokeWidth, type Doc, type Point, type Rect, type Shape, type Size, type Tool,
@@ -35,7 +36,23 @@ interface CropDrag {
 /** 裁剪框上能拖的八个地方：四个角、四条边 */
 const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']
 
+/** 按在一个放好的标注上：拖就挪（grip 有值是拖着改大小），没拖动就松手是点了一下 */
+interface Moving {
+  index: number
+  shape: Movable
+  grip: number | null
+  from: Point
+  /** 按下时在屏幕上的位置：挪过几像素才算拖，手抖不算 */
+  press: { x: number; y: number }
+  dragged: boolean
+}
+
+/** 按住挪过这么远（屏幕像素）才算拖 */
+const DRAG_FROM = 5
+
 interface TextDraft {
+  /** 改的是第几个标注（点了一段放好的字）；新写的没有 */
+  index?: number
   at: Point
   value: string
   color: string
@@ -78,6 +95,12 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
     textRef.current = typeof next === 'function' ? next(textRef.current) : next
     setTextState(textRef.current)
   }
+  // 选中的标注（刚画好的、点中的）：画出边和能拖的点。moved 是正在拖的样子，松手才进历史
+  const [selected, setSelected] = useState<number | null>(null)
+  const [moved, setMoved] = useState<{ index: number; shape: Movable } | null>(null)
+  const moving = useRef<Moving | null>(null)
+  // 手指拖正在写的文字框
+  const textDrag = useRef<{ from: Point; at: Point; press: { x: number; y: number }; dragged: boolean } | null>(null)
   const [saving, setSaving] = useState(false)
   // 图在屏幕上显示的大小 ÷ 原图大小：决定线有多粗、文字框放哪
   const [scale, setScale] = useState(1)
@@ -151,6 +174,8 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
   // 换了显示的那块（换工具、转图）：画布大小变了会被清空，重画
   useLayoutEffect(() => paint(), [paint])
 
+  // 正在拖的、正在改的那个先从 base 上拿掉，免得原来的位置还留着一份
+  const lifted = moved?.index ?? text?.index ?? null
   // 历史变了（加了一笔、撤销、重做）：重画 base
   useLayoutEffect(() => {
     if (!image) return
@@ -164,9 +189,9 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, image.width, image.height)
     const mosaic = doc.shapes.some((s) => s.kind === 'mosaic')
-    drawDoc(ctx, image.source, doc.shapes, mosaic ? layers('base', image.width, image.height) : { pixelated: null, mask: null })
+    drawDoc(ctx, image.source, doc.shapes.filter((_, i) => i !== lifted), mosaic ? layers('base', image.width, image.height) : { pixelated: null, mask: null })
     paint()
-  }, [image, doc.shapes, layers, paint])
+  }, [image, doc.shapes, lifted, layers, paint])
 
   // 记下图显示得多大（窗口大小变了、手机转屏都会变）
   useLayoutEffect(() => {
@@ -207,14 +232,27 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
     const draft = textRef.current
     if (!draft) return doc
     setText(null)
+    const old = draft.index === undefined ? undefined : doc.shapes[draft.index]
     const shape: Shape = {
       kind: 'text', color: draft.color, size: draft.size, at: draft.at, text: draft.value.replace(/\s+$/, ''),
       // 图转过、翻过：记下来，画的时候把字摆正
-      ...(doc.turn || doc.flip ? { view: { turn: doc.turn, flip: doc.flip } } : {}),
+      // 改以前写的字：方向不变
+      ...(old?.kind === 'text' ? (old.view ? { view: old.view } : {}) : doc.turn || doc.flip ? { view: { turn: doc.turn, flip: doc.flip } } : {}),
+    }
+    if (old?.kind === 'text') {
+      // 改以前写的字：什么都没改不算一步；删光了就是不要这段
+      const same = old.text === shape.text && old.color === shape.color && old.at.x === shape.at.x && old.at.y === shape.at.y
+      if (same) return doc
+      const kept = isMeaningful(shape)
+      const next = { ...doc, shapes: kept ? doc.shapes.map((s) => (s === old ? shape : s)) : doc.shapes.filter((s) => s !== old) }
+      commit(next)
+      setSelected(kept ? draft.index! : null)
+      return next
     }
     if (!isMeaningful(shape)) return doc
     const next = { ...doc, shapes: [...doc.shapes, shape] }
     commit(next)
+    setSelected(doc.shapes.length)
     return next
   }
 
@@ -277,8 +315,89 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
   }
   const changedFrame = doc.crop !== null || doc.turn !== 0 || doc.flip
 
+  /** 按下的地方有没有放好的标注（画笔、马赛克要能涂在上面，不找）。手指比鼠标粗，差得远一点也算 */
+  const grabAt = (e: PointerEvent<HTMLCanvasElement>, p: Point): Pick<Moving, 'index' | 'shape' | 'grip'> | null => {
+    if (tool !== 'rect' && tool !== 'arrow' && tool !== 'text') return null
+    const finger = e.pointerType !== 'mouse'
+    const reach = (screen: number) => screen / Math.max(scale, 0.01)
+    const chosen = selected === null ? undefined : doc.shapes[selected]
+    if (selected !== null && isMovable(chosen)) {
+      const grip = hitGrip(chosen, p, reach(finger ? 22 : 10))
+      if (grip !== null) return { index: selected, shape: chosen, grip }
+    }
+    const index = hitShape(doc.shapes, p, reach(finger ? 14 : 6), textSize)
+    const hit = index === null ? undefined : doc.shapes[index]
+    if (index !== null && isMovable(hit)) return { index, shape: hit, grip: null }
+    // 手指按在选中的方框里面也能挪（边太细，不好按准）；鼠标按得准，框里面留着画别的
+    if (finger && selected !== null && chosen?.kind === 'rect' && inside(p, boundsOf(chosen, textSize))) {
+      return { index: selected, shape: chosen, grip: null }
+    }
+    return null
+  }
+
+  const openText = (at: Point) => {
+    setSelected(null)
+    setText({ at, value: '', color, size: fontSize(size, scale) })
+  }
+
+  /** 拖着放好的标注走 */
+  const moveGrabbed = (e: PointerEvent<HTMLCanvasElement>, now: Moving) => {
+    if (!now.dragged && Math.hypot(e.clientX - now.press.x, e.clientY - now.press.y) < DRAG_FROM) return
+    now.dragged = true
+    const p = pointAt(e)
+    const dx = p.x - now.from.x
+    const dy = p.y - now.from.y
+    const shape = now.grip === null ? moveShape(now.shape, dx, dy) : stretchShape(now.shape, now.grip, dx, dy)
+    drawing.current = { kind: 'shape', shape }
+    setSelected(now.index)
+    setMoved({ index: now.index, shape })
+    cancelAnimationFrame(frame.current)
+    frame.current = requestAnimationFrame(paint)
+  }
+
+  /** 松手：拖过就记一步；只点了一下，文字接着改，别的选中 */
+  const dropGrabbed = (now: Moving, tapped: boolean) => {
+    const shape = drawing.current?.shape
+    moving.current = null
+    drawing.current = null
+    cancelAnimationFrame(frame.current)
+    setMoved(null)
+    if (now.dragged) {
+      if (shape && isMeaningful(shape)) commit({ ...doc, shapes: doc.shapes.map((s, i) => (i === now.index ? shape : s)) })
+    } else if (tapped && now.shape.kind === 'text') {
+      setSelected(null)
+      setText({ index: now.index, at: now.shape.at, value: now.shape.text, color: now.shape.color, size: now.shape.size })
+    } else if (tapped && tool === 'text') {
+      // 在写字：点在框、箭头上也是要在那里写
+      openText(now.from)
+    } else if (tapped) {
+      setSelected(now.index)
+    }
+  }
+
+  // 手指拖正在写的文字框：挪位置，不用先写好。鼠标在里面拖是选字，不管
+  const onTextDown = (e: PointerEvent<HTMLTextAreaElement>) => {
+    if (e.pointerType === 'mouse' || !text) return
+    textDrag.current = { from: viewPointAt(e), at: toView(text.at, doc, W, H), press: { x: e.clientX, y: e.clientY }, dragged: false }
+  }
+  const onTextMove = (e: PointerEvent<HTMLTextAreaElement>) => {
+    const drag = textDrag.current
+    if (!drag) return
+    if (!drag.dragged) {
+      if (Math.hypot(e.clientX - drag.press.x, e.clientY - drag.press.y) < DRAG_FROM) return
+      drag.dragged = true
+      e.currentTarget.setPointerCapture?.(e.pointerId)
+    }
+    const p = viewPointAt(e)
+    const at = fromView({ x: drag.at.x + p.x - drag.from.x, y: drag.at.y + p.y - drag.from.y }, doc, W, H)
+    setText((d) => (d ? { ...d, at } : d))
+  }
+  const endTextDrag = () => {
+    textDrag.current = null
+  }
+
   const onPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
-    if (!image || e.button !== 0) return
+    if (!image || e.button !== 0 || moving.current) return
     if (tool === 'crop') return startCrop(e, null)
     e.preventDefault()
     const p = pointAt(e)
@@ -287,10 +406,14 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
       // 点在别处只是收起文字框，不马上再开一个
       if (tool === 'text') return
     }
-    if (tool === 'text') {
-      setText({ at: p, value: '', color, size: fontSize(size, scale) })
+    const grabbed = grabAt(e, p)
+    if (grabbed) {
+      e.currentTarget.setPointerCapture?.(e.pointerId)
+      moving.current = { ...grabbed, from: p, press: { x: e.clientX, y: e.clientY }, dragged: false }
       return
     }
+    if (tool === 'text') return openText(p)
+    setSelected(null)
     e.currentTarget.setPointerCapture?.(e.pointerId)
     const width = strokeWidth(size, scale, tool)
     drawing.current =
@@ -302,8 +425,14 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
 
   const onPointerMove = (e: PointerEvent<HTMLCanvasElement>) => {
     if (cropDrag.current) return moveCrop(e)
+    if (moving.current) return moveGrabbed(e, moving.current)
     const now = drawing.current
-    if (!now || !image) return
+    if (!now) {
+      // 鼠标指着能挪的标注：换成挪动的样子
+      if (e.pointerType === 'mouse') e.currentTarget.style.cursor = grabAt(e, pointAt(e)) ? 'move' : ''
+      return
+    }
+    if (!image) return
     const p = pointAt(e)
     if (now.shape.kind === 'pen' || now.shape.kind === 'mosaic') now.shape = { ...now.shape, points: addPoint(now.shape.points, p) }
     else if (now.shape.kind === 'rect' || now.shape.kind === 'arrow') now.shape = { ...now.shape, to: p }
@@ -311,14 +440,17 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
     frame.current = requestAnimationFrame(paint)
   }
 
-  const onPointerUp = () => {
+  const onPointerUp = (e: PointerEvent<HTMLCanvasElement>) => {
     if (cropDrag.current) return endCrop()
+    if (moving.current) return dropGrabbed(moving.current, e.type === 'pointerup')
     const now = drawing.current
     drawing.current = null
     cancelAnimationFrame(frame.current)
     if (!now || !image) return
     if (isMeaningful(now.shape)) {
       commit({ ...doc, shapes: [...doc.shapes, now.shape] })
+      // 刚画好的先选中：马上能挪、能改大小
+      if (isMovable(now.shape)) setSelected(doc.shapes.length)
     } else {
       paint()
     }
@@ -326,10 +458,12 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
 
   const doUndo = () => {
     setText(null)
+    setSelected(null)
     setHistory(undo)
   }
   const doRedo = () => {
     setText(null)
+    setSelected(null)
     setHistory(redo)
   }
 
@@ -404,7 +538,10 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
   const colorTool = tool !== 'crop' && tool !== 'mosaic'
   // 正在写的字在画布上的位置（原图坐标 → 摆好的图 → 显示的那块）
   const textAt = text ? toView(text.at, doc, W, H) : null
-
+  // 选中的标注：正在拖就跟着手走
+  const chosen = selected === null || text || tool === 'crop' ? undefined : moved?.index === selected ? moved.shape : doc.shapes[selected]
+  const onScreen = (p: Point) => ({ left: (p.x - fx) * scale, top: (p.y - fy) * scale })
+  const chosenBox = chosen?.kind === 'text' ? rectToView(boundsOf(chosen, textSize), doc, W, H) : null
 
   return (
     <Dialog open title={t(screenshot ? 'snip.screenshotTitle' : 'snip.title')} onClose={onClose} keepOpen
@@ -426,6 +563,7 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
                 title={t(`snip.tool.${id}`)}
                 onClick={() => {
                   commitText()
+                  setSelected(null)
                   setTool(id)
                   setHintOn(true)
                   setHintTick((n) => n + 1)
@@ -463,6 +601,13 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
                 onPointerUp={onPointerUp}
                 onPointerCancel={onPointerUp}
               />
+              {chosenBox && (
+                <span className="image-editor-chosen" aria-hidden="true"
+                  style={{ ...onScreen(chosenBox), width: chosenBox.w * scale, height: chosenBox.h * scale }} />
+              )}
+              {isMovable(chosen) && gripsOf(chosen).map((g, i) => (
+                <span key={i} className="image-editor-grip" aria-hidden="true" style={onScreen(toView(g, doc, W, H))} />
+              ))}
               {text && (
                 <textarea
                   ref={textBox}
@@ -482,6 +627,10 @@ export function ImageEditor({ file, onClose, onDone, screenshot = false, onCopie
                     height: `${(text.value.split('\n').length * LINE_HEIGHT * text.size * scale) + 4}px`,
                   }}
                   onChange={(e) => setText((d) => (d ? { ...d, value: e.target.value } : d))}
+                  onPointerDown={onTextDown}
+                  onPointerMove={onTextMove}
+                  onPointerUp={endTextDrag}
+                  onPointerCancel={endTextDrag}
                   onBlur={() => commitText()}
                   onKeyDown={(e) => {
                     // 回车写好，Shift+回车换行，Esc 不要这段字（别让弹窗跟着关掉）
