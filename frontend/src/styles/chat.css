@@ -4989,10 +4989,6 @@ button.composer-file-thumb:focus-visible {
   margin: 0;
 }
 
-.person-card-localtime {
-  border-top: 1px solid var(--line);
-}
-
 .person-card-freebusy {
   font-weight: 600;
 }
@@ -10525,18 +10521,18 @@ button.camera-glass:disabled {
   border-top: 1px solid var(--line);
 }
 
-/* ---- 资料卡（2026-12 改版草图）：顶上紫色渐变条，头像压在上面，内容靠左 ---- */
+/* ---- 资料卡：顶上紫色渐变条（或封面照片），头像压在上面，内容靠左 ---- */
 .dialog.person-dialog {
-  width: min(360px, calc(100vw - 32px));
+  width: min(380px, calc(100vw - 32px));
   overflow: hidden;
 }
 
 .person-dialog .dialog-body {
   position: relative;
-  padding: 0 20px 18px;
+  padding: 0 20px 20px;
 }
 
-/* 标题「资料」只给读屏念，卡上不显示 */
+/* 标题只给读屏（弹窗的名字），关闭按钮压在渐变条右上角 */
 .person-dialog .dialog-title {
   position: absolute;
   width: 1px;
@@ -10547,102 +10543,169 @@ button.camera-glass:disabled {
 
 .person-dialog .dialog-toolbar {
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: 12px;
+  right: 12px;
   z-index: 1;
   margin: 0;
 }
 
-.person-card-close {
+/* 压在渐变条或照片上：白叉配深色圆底，什么底色上都看得清 */
+.person-dialog .person-card-close {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
   color: #fff;
-  background: rgb(0 0 0 / 0.18);
+  background: rgb(0 0 0 / 0.45);
 }
 
-/* 压在彩色封面上：移上去、按下也是白的，不跟普通图标按键变深色 */
-.person-card-close:is(:hover, :active) {
+.person-dialog .person-card-close svg {
+  width: 18px;
+  height: 18px;
+}
+
+.person-dialog .person-card-close:is(:hover, :active) {
   color: #fff;
-  background: rgb(0 0 0 / 0.32);
+  background: rgb(0 0 0 / 0.6);
 }
 
 .person-dialog .person-card {
   justify-items: stretch;
-  gap: 2px;
+  gap: 0;
   text-align: left;
 }
 
 .person-card-banner {
-  height: 76px;
+  height: 88px;
   margin: 0 -20px;
   background: linear-gradient(120deg, #6d4fe0 0%, #8b6cf6 55%, #4f46e5 100%);
 }
 
-/* 换过封面：用他自己的照片，高一点 */
+/* 换过封面：照片铺满，高一点看得清 */
 .person-card-banner.has-photo {
-  height: 104px;
+  height: 116px;
   background: var(--cover-photo) center / cover no-repeat, var(--card-solid);
 }
 
 .person-card-top {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  margin-top: -38px;
+  margin: -44px 0 0 -4px;
 }
 
 .person-dialog .person-card-avatar {
   margin-bottom: 0;
-  padding: 3px;
+  padding: 4px;
   border-radius: 50%;
   background: var(--card-solid);
 }
 
 .person-dialog .person-card-avatar .presence-dot {
-  right: 4px;
-  bottom: 4px;
+  right: 5px;
+  bottom: 5px;
   border-color: var(--card-solid);
 }
 
-.person-dialog .person-card-status {
-  margin-bottom: 4px;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: var(--hover);
-  font-size: var(--text-xs);
-}
-
-.person-card-status.is-online::before {
-  content: '';
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-right: 6px;
-  border-radius: 50%;
-  background: var(--ok);
-  vertical-align: 1px;
-}
-
-/* 名字占满一整行（长名字也完整显示），部门标签放在名字下面一行 */
+/* 部门小标签跟在名字后面，放不下就到下一行 */
 .person-dialog .person-card-name {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
   margin-top: 8px;
-  font-size: var(--text-xl);
+  font-size: 22px;
   line-height: 1.25;
 }
 
-.person-dialog .person-card-role {
+.person-dialog .member-dept-tag.person-card-role {
   color: var(--slate);
-  font-weight: 500;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* 「在线 · 当地时间 15:19」 */
+.person-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 4px;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.person-dialog .person-card-status.is-online {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.person-card-localnow::before {
+  content: '·';
+  margin: 0 6px;
+}
+
+/* 一排一样宽的按钮：图标在上，字在下；「发消息」是实色的 */
+.person-dialog .person-card-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.person-dialog :is(.person-card-message, .person-card-action) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: auto;
+  min-width: 0;
+  height: 62px;
+  padding: 0 4px;
+  border-radius: 14px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.person-dialog :is(.person-card-message, .person-card-action) svg {
+  width: 20px;
+  height: 20px;
+}
+
+.person-card-action {
+  border: 0;
+  background: var(--key-quiet);
+  color: var(--mist);
+  cursor: pointer;
+}
+
+.person-card-action svg {
+  color: var(--accent-text);
+}
+
+.person-card-action:hover {
+  background: var(--sel);
+}
+
+.person-card-action:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* 空闲忙碌、联系方式：两块一样的淡底圆角卡片 */
+.person-dialog :is(.person-card-availability, .person-card-facts) {
+  margin-top: 12px;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 14px;
+  background: var(--hover);
 }
 
 .person-dialog .person-card-availability {
-  margin-top: 12px;
-  padding: 2px 0 10px;
-  border: 0;
-  border-radius: 12px;
-  background: var(--hover);
+  padding-bottom: 12px;
+}
+
+.person-dialog .person-card-availability-row {
+  gap: 12px;
+  padding: 8px 14px;
 }
 
 .person-card-availability-main {
@@ -10662,6 +10725,11 @@ button.camera-glass:disabled {
   color: var(--warn);
 }
 
+.person-dialog .person-card-workhours {
+  margin-top: 1px;
+  font-size: var(--text-xs);
+}
+
 .person-card-next {
   flex: none;
   color: var(--slate);
@@ -10669,7 +10737,7 @@ button.camera-glass:disabled {
 }
 
 .person-card-daybar {
-  padding: 0 12px;
+  padding: 4px 14px 0;
 }
 
 .person-card-cells {
@@ -10679,9 +10747,13 @@ button.camera-glass:disabled {
 
 .person-card-cells span {
   flex: 1;
-  height: 6px;
-  border-radius: 3px;
+  height: 8px;
+  border-radius: 4px;
   background: var(--line-strong);
+}
+
+.person-card-cells .is-free {
+  background: color-mix(in srgb, var(--ok) 34%, transparent);
 }
 
 .person-card-cells .is-now {
@@ -10693,81 +10765,65 @@ button.camera-glass:disabled {
 }
 
 .person-card-hours {
+  position: relative;
   display: flex;
   justify-content: space-between;
-  margin-top: 4px;
+  margin-top: 5px;
   color: var(--slate);
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
-.person-dialog .person-card-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 14px;
+.person-card-hours-mid {
+  position: absolute;
+  transform: translateX(-50%);
 }
 
-.person-card-message {
-  flex: 1;
-  gap: 6px;
-}
-
-.person-card-message svg {
-  width: 17px;
-  height: 17px;
-}
-
-.person-card-action {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--hover);
-  color: var(--mist);
-  cursor: pointer;
-}
-
-.person-card-action:hover {
-  background: var(--sel);
-}
-
-.person-card-action:disabled {
-  opacity: 0.6;
-  cursor: progress;
-}
-
+/* 邮箱、电话：左边图标，小字写是什么，下面一整行放内容，右边复制 */
 .person-dialog .person-card-facts {
-  margin-top: 12px;
-  padding-top: 4px;
-  border-top: 0;
+  gap: 0;
 }
 
 .person-dialog .person-card-fact {
-  grid-template-columns: 5.5em 1fr;
-  border-bottom: 1px solid var(--line);
+  position: relative;
+  display: block;
+  padding: 8px 52px 8px 42px;
 }
 
-.person-dialog .person-card-fact:last-child {
-  border-bottom: 0;
+.person-dialog .person-card-fact + .person-card-fact::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 14px;
+  left: 42px;
+  border-top: 1px solid var(--line);
 }
 
 .person-dialog .person-card-fact dt {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  font-size: var(--text-xs);
 }
 
-.person-card-localnow {
-  color: var(--slate);
-  font-size: var(--text-sm);
+.person-dialog .person-card-fact dt svg {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  width: 16px;
+  height: 16px;
+  transform: translateY(-50%);
 }
 
-.person-dialog .member-dept-tag.person-card-role {
-  color: var(--slate);
-  font-size: 11px;
-  font-weight: 600;
+.person-dialog .person-card-fact dd {
+  display: block;
+  font-size: var(--text-md);
+  font-weight: 500;
+}
+
+.person-dialog .person-card-copy {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  min-width: 34px;
+  height: 34px;
+  transform: translateY(-50%);
 }
 
 /* 聊天这一栏窄（开着详情面板、窗口不宽）时头部放不下一行：分页只显示图标（ConvoTabs.tsx），
