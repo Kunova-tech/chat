@@ -7574,6 +7574,35 @@ button.camera-glass:disabled {
   resize: none;
 }
 
+/* 手指在文字框里拖是挪位置，不是滚动 */
+.image-editor-text {
+  touch-action: none;
+}
+
+/* 选中的标注：文字画一圈虚线，方框四角、箭头两头各一个能拖的点。只是画出来看，按下由画布自己认 */
+.image-editor-chosen {
+  position: absolute;
+  margin: -4px;
+  padding: 4px;
+  box-sizing: content-box;
+  border: 1px dashed rgb(255 255 255 / 0.9);
+  outline: 1px dashed rgb(0 0 0 / 0.5);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.image-editor-grip {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #3e8ef7;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+  pointer-events: none;
+}
+
 .image-editor-text::placeholder {
   color: rgb(255 255 255 / 0.6);
 }
