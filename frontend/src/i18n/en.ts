@@ -1011,6 +1011,8 @@ export const en: Messages = {
     editHistoryLink: 'See edit history',
     editHistoryTitle: 'Edit history',
     editHistoryNow: 'Now',
+    editHistoryNewer: 'Newer version',
+    editHistoryOlder: 'Older version',
     editHistoryOriginal: 'Original · sent {{time}}',
     editHistoryEarlier: 'Earlier versions weren’t kept (edited before this feature).',
     editHistoryDeleted: 'This message was recalled, so its edit history is gone too.',
