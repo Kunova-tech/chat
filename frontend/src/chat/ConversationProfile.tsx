@@ -13,7 +13,8 @@ import { ChannelFiles } from './ConvoTabs'
 import { ChatPeople } from './imageGallery'
 import { topicsOf } from './listRules'
 import type { MemberMap } from './names'
-import { FileRows, LinkRows, MediaGrid } from './SharedContent'
+import { FileRows, LinkRows, MediaSection } from './SharedContent'
+import { useSharedFiles } from './detailsPanelState'
 
 type Section = 'media' | 'files' | 'links'
 // 置顶不在这里：在聊天顶部的置顶横幅右边打开（像 Telegram）
@@ -53,6 +54,7 @@ export function ConversationProfile({ conversation: c, members, title, sub, back
   const siblings = useConversationList(channelRoot ? c.teamId : null).data
   const topics = channelRoot ? topicsOf(siblings ?? [], c.id) : []
   const [section, setSection] = useState<Section>('media')
+  const mediaCount = useSharedFiles(c.id, true, 'media').data?.pages[0]?.total
   const [sheet, setSheet] = useState<'notify' | 'topics' | null>(null)
   const kind = c.type === 'channel' ? (c.parentId ? 'topic' : 'channel') : c.type
   const notify = c.type !== 'self'
@@ -141,11 +143,12 @@ export function ConversationProfile({ conversation: c, members, title, sub, back
                 onClick={() => setSection(key)}
               >
                 {sectionLabel(key, t)}
+                {key === 'media' && !!mediaCount && <span className="shared-switch-count">{mediaCount}</span>}
               </button>
             ))}
           </div>
           <div className="cinfo-section" role="tabpanel" aria-label={sectionLabel(section, t)}>
-            {section === 'media' && <MediaGrid conversation={c} />}
+            {section === 'media' && <MediaSection key={c.id} conversation={c} members={members} />}
             {section === 'files' && (channelRoot
               ? <ChannelFiles conversation={c} members={members} onlyFiles />
               : <FileRows conversation={c} members={members} kind="files" />)}

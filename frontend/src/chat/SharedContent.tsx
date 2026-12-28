@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
@@ -5,7 +6,8 @@ import { useMe } from '../api/account'
 import { conversationPath } from '../api/conversations'
 import { fileUrl, formatSize, playUrl, thumbnailUrl } from '../api/files'
 import type { Attachment, Conversation } from '../api/types'
-import { FileIcon, LinkIcon, PlayIcon } from '../ui/icons'
+import { ChevronDownIcon, FileIcon, LinkIcon, PlayIcon } from '../ui/icons'
+import { SelectMenu } from '../ui/SelectMenu'
 import { SaveToDrive } from '../files/drive/SaveToDrive'
 import { EmojiText } from './EmojiImg'
 import { ImageViewer } from './ImageViewer'
@@ -13,7 +15,8 @@ import { ChatPeople, isVideoAttachment } from './imageGallery'
 import { filePicture } from './imageMenu'
 import { messageWithAttachment, type MediaSource } from './mediaSource'
 import { MenuImage } from './MenuImage'
-import { useSharedFiles, useSharedLinks, type SharedFile, type SharedKind } from './detailsPanelState'
+import { NO_FILTER, useSharedFiles, useSharedLinks, type MediaFilter, type SharedFile, type SharedKind } from './detailsPanelState'
+import { time } from './messageFormat'
 import { displayName, type MemberMap } from './names'
 import { fixInfiniteDuration } from './videoDuration'
 import { formatClock } from './voice'
@@ -24,7 +27,7 @@ const SECTIONS: Section[] = ['media', 'files', 'links']
 /**
  * 会话的「文件」分页：上面一排「媒体 / 文件 / 链接」。私聊、小群、频道、话题都一样；
  * 电脑上在会话头部的「文件」分页里，手机上从 ⋯ 菜单的「媒体、文件和链接」进来（整页）。
- * 媒体：图片和视频排成方格，点了整屏看，左右翻（像相册）；文件：一行一个，点了跳到那条消息；
+ * 媒体：图片和视频按天分组，下面写谁发的、几点，能按发送人筛选、换顺序，点了整屏看，左右翻（像相册）；文件：一行一个，点了跳到那条消息；
  * 链接：消息里发过的网址，点网址在新窗口打开，点这一行别的地方跳到那条消息
  */
 export function SharedContent({ conversation: c, members }: { conversation: Conversation; members: MemberMap }) {
@@ -32,25 +35,31 @@ export function SharedContent({ conversation: c, members }: { conversation: Conv
   const [section, setSection] = useState<Section>('media')
   const meId = useMe().data?.id
   const people = useMemo(() => (meId ? { members, meId } : null), [members, meId])
+  const [filter, setFilter] = useState(NO_FILTER)
+  const mediaCount = useSharedFiles(c.id, true, 'media').data?.pages[0]?.total
   return (
     <ChatPeople value={people}>
     <div className="shared">
-      <div className="shared-switch" role="tablist" aria-label={t('shared.label')}>
-        {SECTIONS.map((key) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={section === key}
-            className={`shared-switch-item${section === key ? ' is-current' : ''}`}
-            onClick={() => setSection(key)}
-          >
-            {t(`shared.${key}`)}
-          </button>
-        ))}
+      <div className="shared-bar">
+        <div className="shared-switch" role="tablist" aria-label={t('shared.label')}>
+          {SECTIONS.map((key) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={section === key}
+              className={`shared-switch-item${section === key ? ' is-current' : ''}`}
+              onClick={() => setSection(key)}
+            >
+              {t(`shared.${key}`)}
+              {key === 'media' && !!mediaCount && <span className="shared-switch-count">{mediaCount}</span>}
+            </button>
+          ))}
+        </div>
+        {section === 'media' && <MediaFilters conversation={c} members={members} value={filter} onChange={setFilter} />}
       </div>
       <div role="tabpanel" aria-label={t(`shared.${section}`)}>
-        {section === 'media' && <MediaGrid conversation={c} />}
+        {section === 'media' && <MediaGrid conversation={c} members={members} filter={filter} />}
         {section === 'files' && <FileRows conversation={c} members={members} kind="files" />}
         {section === 'links' && <LinkRows conversation={c} members={members} />}
       </div>
@@ -77,13 +86,108 @@ const asAttachment = (f: SharedFile): Attachment => ({
   videoMs: f.videoMs ?? null,
 })
 
-export function MediaGrid({ conversation: c }: { conversation: Conversation }) {
+/** 手机资料页里的「媒体」：筛选一排，下面是图 */
+export function MediaSection({ conversation: c, members }: { conversation: Conversation; members: MemberMap }) {
+  const [filter, setFilter] = useState(NO_FILTER)
+  return (
+    <>
+      <MediaFilters conversation={c} members={members} value={filter} onChange={setFilter} />
+      <MediaGrid conversation={c} members={members} filter={filter} />
+    </>
+  )
+}
+
+const senderName = (members: MemberMap, id: string, meId: string | undefined, t: TFunction) =>
+  id === meId ? t('shared.you') : displayName(members, id, t)
+
+/** 「发送人：所有人」「新的在前」两个下拉。名单是发过图片、视频的人；一张都没有时不出现 */
+function MediaFilters({ conversation: c, members, value, onChange }: {
+  conversation: Conversation
+  members: MemberMap
+  value: MediaFilter
+  onChange: (value: MediaFilter) => void
+}) {
   const { t } = useTranslation()
-  const files = useSharedFiles(c.id, true, 'media')
+  const meId = useMe().data?.id
+  const senders = useSharedFiles(c.id, true, 'media').data?.pages[0]?.senders ?? []
+  if (senders.length === 0) return null
+  const trigger = (text: string) => (
+    <>
+      <span className="select-menu-value">{text}</span>
+      <ChevronDownIcon width={15} height={15} className="select-menu-chevron" />
+    </>
+  )
+  const people = [
+    { value: '', label: t('shared.anyone') },
+    ...senders.map((id) => ({ value: id, label: senderName(members, id, meId, t) })),
+  ]
+  const orders = (['newest', 'oldest'] as const).map((order) => ({ value: order, label: t(`shared.${order}`) }))
+  return (
+    <div className="shared-filters">
+      <SelectMenu
+        className="select-menu shared-filter"
+        label={t('shared.sentBy')}
+        value={value.sender}
+        options={people}
+        onChange={(sender) => onChange({ ...value, sender })}
+        trigger={trigger(t('shared.sentByName', { name: people.find((p) => p.value === value.sender)?.label ?? '' }))}
+      />
+      <SelectMenu
+        className="select-menu shared-filter"
+        label={t('shared.order')}
+        value={value.order}
+        options={orders}
+        onChange={(order) => onChange({ ...value, order })}
+        trigger={trigger(t(`shared.${value.order}`))}
+      />
+    </div>
+  )
+}
+
+/** 本机时区里是哪一天：2026-12-23，和服务器给的 days 对得上 */
+function dayKey(iso: string) {
+  const d = new Date(iso)
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
+}
+
+/** 每组上面的日期：今天、昨天、12月23日，不是今年的带年份 */
+function dayTitle(iso: string, lang: string, t: TFunction) {
+  const now = new Date()
+  const key = dayKey(iso)
+  if (key === dayKey(now.toISOString())) return t('chat.today')
+  if (key === dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toISOString())) return t('chat.yesterday')
+  const d = new Date(iso)
+  return new Intl.DateTimeFormat(lang === 'en' ? 'en' : 'zh-CN', {
+    year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+    month: lang === 'en' ? 'short' : 'long',
+    day: 'numeric',
+  }).format(d)
+}
+
+function MediaGrid({ conversation: c, members, filter }: { conversation: Conversation; members: MemberMap; filter: MediaFilter }) {
+  const { t, i18n } = useTranslation()
+  const meId = useMe().data?.id
+  const files = useSharedFiles(c.id, true, 'media', filter)
+  const oldestFirst = filter.order === 'oldest'
   const [viewing, setViewing] = useState<{ id: string; opened: string } | null>(null)
   const list = useMemo(() => files.data?.pages.flatMap((p) => p.files) ?? [], [files.data])
   // 看图时按聊天里的顺序翻（旧的在前，往左滑是更新的），和在聊天里点开一样
-  const album = useMemo(() => list.map(asAttachment).reverse(), [list])
+  const album = useMemo(() => {
+    const all = list.map(asAttachment)
+    return oldestFirst ? all : all.reverse()
+  }, [list, oldestFirst])
+  const days = useMemo(() => {
+    const groups = new Map<string, SharedFile[]>()
+    for (const f of list) {
+      const key = dayKey(f.createdAt)
+      const group = groups.get(key)
+      if (group) group.push(f)
+      else groups.set(key, [f])
+    }
+    return [...groups]
+  }, [list])
+  // 一天的图可能只拉到一半，数量用服务器数好的
+  const counts = new Map(files.data?.pages[0]?.days?.map((d) => [d.date, d.count]))
   // 看大图里的「转发」「编辑」：这张是哪条消息的（列表里带着消息 id）；本机拉到过那条消息时，编辑完能引用它
   const sourceOf = (a: Attachment): MediaSource | undefined => {
     const f = list.find((x) => x.id === a.id)
@@ -96,26 +200,38 @@ export function MediaGrid({ conversation: c }: { conversation: Conversation }) {
   if (list.length === 0) return <p className="convo-tab-empty">{t('shared.noMedia')}</p>
   return (
     <>
-      <ul className="shared-grid">
-        {list.map((f) => {
-          const video = isVideoAttachment(asAttachment(f))
-          return (
-            <li key={f.id}>
-              <button
-                type="button"
-                className="shared-tile"
-                aria-label={t(video ? 'chat.openVideo' : 'chat.openImage', { name: f.fileName })}
-                onClick={() => setViewing({ id: f.id, opened: f.id })}
-              >
-                {video ? <VideoThumb file={f} /> : <MenuImage picture={filePicture(f.id)} src={f.thumbnail ? thumbnailUrl(f.id) : fileUrl(f.id)} loading="lazy" />}
-              </button>
-            </li>
-          )
-        })}
-      </ul>
+      {days.map(([day, group]) => (
+        <section key={day} className="shared-day" aria-labelledby={`shared-day-${day}`}>
+          <h3 id={`shared-day-${day}`} className="shared-day-title">
+            {dayTitle(group[0].createdAt, i18n.language, t)}{' '}
+            <span className="shared-day-count">{t('shared.dayCount', { count: counts.get(day) ?? group.length })}</span>
+          </h3>
+          <ul className="shared-grid">
+            {group.map((f) => {
+              const video = isVideoAttachment(asAttachment(f))
+              return (
+                <li key={f.id}>
+                  <button
+                    type="button"
+                    className="shared-tile"
+                    aria-label={t(video ? 'chat.openVideo' : 'chat.openImage', { name: f.fileName })}
+                    onClick={() => setViewing({ id: f.id, opened: f.id })}
+                  >
+                    {video ? <VideoThumb file={f} /> : <MenuImage picture={filePicture(f.id)} src={f.thumbnail ? thumbnailUrl(f.id) : fileUrl(f.id)} loading="lazy" />}
+                  </button>
+                  <p className="shared-caption">
+                    <span className="shared-caption-name name-clip">{senderName(members, f.senderId, meId, t)}</span>
+                    <time dateTime={f.createdAt}>{time(f.createdAt, i18n.language)}</time>
+                  </p>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ))}
       {files.hasNextPage && (
         <button type="button" className="btn btn-quiet convo-tab-more" disabled={files.isFetchingNextPage} onClick={() => void files.fetchNextPage()}>
-          {t('shared.moreMedia')}
+          {t(oldestFirst ? 'shared.newerMedia' : 'shared.moreMedia')}
         </button>
       )}
       {viewing && (
@@ -125,8 +241,9 @@ export function MediaGrid({ conversation: c }: { conversation: Conversation }) {
           openedId={viewing.opened}
           onShow={(id) => {
             setViewing({ ...viewing, id })
-            // 翻到最旧的几个了：接着拿更早的一页，能一直往回翻
-            if (album.findIndex((a) => a.id === id) < 3 && files.hasNextPage && !files.isFetchingNextPage) void files.fetchNextPage()
+            // 翻到拉下来的头几个了（旧的在前时是最后几个）：接着拿下一页，能一直翻
+            const at = album.findIndex((a) => a.id === id)
+            if ((oldestFirst ? at >= album.length - 3 : at < 3) && files.hasNextPage && !files.isFetchingNextPage) void files.fetchNextPage()
           }}
           onClose={() => setViewing(null)}
           sourceOf={sourceOf}

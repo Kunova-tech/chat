@@ -224,49 +224,65 @@ class AttachmentRepository {
             .update();
     }
 
-    /** 会话里发过的一个文件，带上是哪条消息、谁发的 */
-    record SharedRow(AttachmentRow attachment, UUID messageId, long seq, UUID senderId) {
+    /** 会话里发过的一个文件，带上是哪条消息、谁发的、消息什么时候发的 */
+    record SharedRow(AttachmentRow attachment, UUID messageId, long seq, UUID senderId, Instant sentAt) {
     }
 
-    /**
-     * 这个会话里这个人看得到的文件（不算语音消息、撤回了的、自己删掉的、清空之前的），新的在前。
-     * beforeSeq 有值时只要比它早的消息里的（翻下一页）
-     */
-    List<SharedRow> shared(UUID conversationId, UUID userId, Long beforeSeq, int limit, SharedKind kind) {
+    /** 列哪些：分类；sender 有值时只要这个人发的；oldestFirst 旧的在前；cursor 有值时接着上一页最后一条消息的 seq 往后翻 */
+    record SharedQuery(SharedKind kind, UUID sender, boolean oldestFirst, Long cursor) {
+    }
+
+    /** 这个会话里这个人看得到的文件：不算语音消息、撤回了的、自己删掉的、清空之前的 */
+    private static final String SHARED_FROM = """
+        FROM attachments a
+        JOIN messages m ON m.id = a.message_id
+        JOIN conversation_members cm ON cm.conversation_id = a.conversation_id AND cm.user_id = :user
+        WHERE a.conversation_id = :c AND a.duration_ms IS NULL AND m.deleted_at IS NULL
+          AND m.seq > coalesce(cm.cleared_seq, 0)
+          AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.user_id = :user AND h.message_id = m.id)
+        """;
+
+    List<SharedRow> shared(UUID conversationId, UUID userId, SharedQuery query, int limit) {
         return jdbc.sql("""
                 SELECT a.id, a.team_id, a.conversation_id, a.message_id, a.uploader_id, a.object_key, a.thumb_key,
                        a.file_name, a.mime_type, a.size_bytes, a.width, a.height, a.duration_ms, a.waveform,
-                       a.video_ms, a.round, a.created_at, m.seq, m.sender_id
-                FROM attachments a
-                JOIN messages m ON m.id = a.message_id
-                JOIN conversation_members cm ON cm.conversation_id = a.conversation_id AND cm.user_id = :user
-                WHERE a.conversation_id = :c AND a.duration_ms IS NULL AND m.deleted_at IS NULL
-                  AND m.seq > coalesce(cm.cleared_seq, 0)
-                  AND (CAST(:before AS bigint) IS NULL OR m.seq < :before)
-                  AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.user_id = :user AND h.message_id = m.id)
-                """ + kind.sql + """
-                ORDER BY m.seq DESC, a.position
+                       a.video_ms, a.round, a.created_at, m.seq, m.sender_id, m.created_at AS sent_at
+                """ + SHARED_FROM + query.kind().sql + """
+                  AND (CAST(:sender AS uuid) IS NULL OR m.sender_id = :sender)
+                  AND (CAST(:cursor AS bigint) IS NULL OR m.seq %s :cursor)
+                ORDER BY m.seq %s, a.position
                 LIMIT :limit
-                """)
-            .param("c", conversationId).param("user", userId).param("before", beforeSeq).param("limit", limit)
+                """.formatted(query.oldestFirst() ? ">" : "<", query.oldestFirst() ? "ASC" : "DESC"))
+            .param("c", conversationId).param("user", userId).param("sender", query.sender())
+            .param("cursor", query.cursor()).param("limit", limit)
             .query((rs, i) -> new SharedRow(map(rs, i), rs.getObject("message_id", UUID.class), rs.getLong("seq"),
-                rs.getObject("sender_id", UUID.class)))
+                rs.getObject("sender_id", UUID.class), rs.getObject("sent_at", OffsetDateTime.class).toInstant()))
             .list();
     }
 
     /** 上面那些文件一共几个（会话头部「文件 12」） */
-    long countShared(UUID conversationId, UUID userId, SharedKind kind) {
-        return jdbc.sql("""
-                SELECT count(*)
-                FROM attachments a
-                JOIN messages m ON m.id = a.message_id
-                JOIN conversation_members cm ON cm.conversation_id = a.conversation_id AND cm.user_id = :user
-                WHERE a.conversation_id = :c AND a.duration_ms IS NULL AND m.deleted_at IS NULL
-                  AND m.seq > coalesce(cm.cleared_seq, 0)
-                  AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.user_id = :user AND h.message_id = m.id)
-                """ + kind.sql)
-            .param("c", conversationId).param("user", userId)
+    long countShared(UUID conversationId, UUID userId, SharedKind kind, UUID sender) {
+        return jdbc.sql("SELECT count(*) " + SHARED_FROM + kind.sql
+                + " AND (CAST(:sender AS uuid) IS NULL OR m.sender_id = :sender)")
+            .param("c", conversationId).param("user", userId).param("sender", sender)
             .query(Long.class).single();
+    }
+
+    /** 某个人在某一刻钟里发了几个 */
+    record SharedCount(UUID senderId, Instant quarter, long count) {
+    }
+
+    /**
+     * 按发送人、按每 15 分钟数一遍。再合成哪一天由服务里按看的人的时区算：所有时区和 UTC 都差整数个 15 分钟，
+     * 不用数据库的时区表（它认识的名字和 Java 的不完全一样）
+     */
+    List<SharedCount> countSharedByQuarter(UUID conversationId, UUID userId, SharedKind kind) {
+        return jdbc.sql("SELECT m.sender_id, floor(extract(epoch FROM m.created_at) / 900)::bigint AS quarter, count(*) AS n "
+                + SHARED_FROM + kind.sql + " GROUP BY 1, 2")
+            .param("c", conversationId).param("user", userId)
+            .query((rs, i) -> new SharedCount(rs.getObject("sender_id", UUID.class),
+                Instant.ofEpochSecond(rs.getLong("quarter") * 900), rs.getLong("n")))
+            .list();
     }
 
     /** 会话「文件」分页里的分类：全部、媒体（图片和视频）、文件（别的） */

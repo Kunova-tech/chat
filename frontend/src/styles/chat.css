@@ -9436,8 +9436,50 @@ button.camera-glass:disabled {
 }
 
 /* ---- 「文件」分页里的「媒体 / 文件 / 链接」（chat/SharedContent.tsx） ---- */
-.shared {
-  max-width: 760px;
+.shared-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.shared-bar .shared-switch {
+  flex: 0 1 360px;
+  margin: 0;
+}
+
+.shared-switch-count {
+  margin-left: 5px;
+  opacity: 0.75;
+  font-size: var(--text-xs);
+}
+
+/* 「发送人」「新的在前」两个下拉（ui/SelectMenu）：有框的按钮，不是表格里那种小胶囊 */
+.shared-filters {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.select-menu.shared-filter {
+  min-width: 0;
+  height: 36px;
+  border-color: var(--line-strong);
+  border-radius: var(--r-control);
+  background: var(--card);
+}
+
+.select-menu.shared-filter:hover,
+.select-menu.shared-filter[aria-expanded='true'] {
+  border-color: var(--violet);
+}
+
+.shared-filter .select-menu-value {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 一条分段开关：三个一样宽，选中的那个垫一块紫色 */
@@ -9474,11 +9516,29 @@ button.camera-glass:disabled {
   color: var(--accent-text);
 }
 
-/* 媒体：方格，手机一行三个，电脑上格子 120 宽左右 */
+/* 媒体：一天一组，上面日期和这天几个 */
+.shared-day + .shared-day {
+  margin-top: 26px;
+}
+
+.shared-day-title {
+  margin: 0 0 10px;
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+
+.shared-day-count {
+  margin-left: 4px;
+  color: var(--slate);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+
+/* 电脑上格子是横的（多半是截图），铺满聊天栏：最窄 200，一行最多 6 个；手机一行三个方的 */
 .shared-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-  gap: 4px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(200px, (100% - 90px) / 6)), 1fr));
+  gap: 18px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -9488,13 +9548,33 @@ button.camera-glass:disabled {
   position: relative;
   display: block;
   width: 100%;
-  aspect-ratio: 1;
+  aspect-ratio: 8 / 5;
   padding: 0;
   overflow: hidden;
-  border: 0;
-  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
   background: var(--sel);
   cursor: pointer;
+}
+
+/* 图下面：左边谁发的，右边几点 */
+.shared-caption {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 6px 0 0;
+  font-size: var(--text-sm);
+}
+
+.shared-caption-name {
+  min-width: 0;
+  font-weight: 550;
+}
+
+.shared-caption time {
+  flex: none;
+  color: var(--slate);
+  font-variant-numeric: tabular-nums;
 }
 
 .shared-tile img,
@@ -9585,13 +9665,46 @@ button.camera-glass:disabled {
     max-width: none;
   }
 
+  .shared-bar .shared-switch,
+  .shared-bar .shared-filters {
+    flex: 1 1 100%;
+  }
+
+  .shared-filters {
+    margin-bottom: 14px;
+  }
+
+  .shared-bar .shared-filters {
+    margin-bottom: 0;
+  }
+
+  .select-menu.shared-filter {
+    flex: 1 1 0;
+    justify-content: space-between;
+  }
+
+  .shared-day + .shared-day {
+    margin-top: 18px;
+  }
+
+  .shared-day-title {
+    margin-bottom: 8px;
+  }
+
   .shared-grid {
     grid-template-columns: repeat(3, 1fr);
     gap: 2px;
   }
 
   .shared-tile {
+    aspect-ratio: 1;
+    border: 0;
     border-radius: 0;
+  }
+
+  /* 格子太小，名字和时间写不下 */
+  .shared-caption {
+    display: none;
   }
 }
 
