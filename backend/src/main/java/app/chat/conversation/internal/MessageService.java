@@ -4,6 +4,7 @@ import app.chat.conversation.FileNotices;
 import app.chat.conversation.MeetingCards;
 import app.chat.conversation.MessageAttachments;
 import app.chat.conversation.MessageEvents;
+import app.chat.conversation.MessageEvents.MessageEdited;
 import app.chat.conversation.MessageEvents.MessagePosted;
 import app.chat.conversation.internal.ConversationDtos.ChannelChanged;
 import app.chat.conversation.internal.ConversationDtos.ChannelSettings;
@@ -535,7 +536,7 @@ class MessageService implements MeetingCards, FileNotices {
         });
     }
 
-    /** 编辑自己的消息。内容和提及都没变时什么都不做，不占号。发出超过 chat.messages.edit-window（默认 24 小时）409 edit_expired。 */
+    /** 编辑自己的消息，改了会提醒会话里的其他人（MessageEdited）。内容和提及都没变时什么都不做，不占号。发出超过 chat.messages.edit-window（默认 24 小时）409 edit_expired。 */
     Message edit(UUID messageId, UUID userId, String body, Collection<UUID> mentionIds, boolean mentionsAll) {
         return tx.execute(status -> {
             var current = lockAndLoad(messageId, userId);
@@ -584,6 +585,12 @@ class MessageService implements MeetingCards, FileNotices {
                 // 置顶横幅里的摘录是正文的开头，改了要让所有人刷新
                 pushPins(current.conversationId(), members);
             }
+            var levels = conversationRows.notifyLevels(conversation.id());
+            levels.remove(userId);
+            events.publishEvent(new MessageEdited(new MessagePosted(messageId, conversation.teamId(), conversation.id(),
+                conversation.type(), conversation.fullName(), current.seq(), userId, preview(body),
+                updated.attachments().size(), Set.copyOf(wanted), all, levels, null, null, voiceMs(updated),
+                roundMs(updated), false)));
             return updated;
         });
     }

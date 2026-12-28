@@ -503,6 +503,8 @@ export interface NotificationNotice {
   messageId: string
   mention: boolean
   senderId: string
+  /** 编辑了消息的提醒（messageId 和原来那条一样）；新消息不带 */
+  edited?: boolean
   /** 发消息的人的头像照片地址，桌面版拿来当通知图标；没有照片是 null */
   senderAvatarUrl: string | null
   /** 这个人选的提示音（off 是不响）。旧的服务器不带 */

@@ -1,6 +1,7 @@
 package app.chat.notification.internal;
 
 import app.chat.conversation.MessageEvents.ConversationRead;
+import app.chat.conversation.MessageEvents.MessageEdited;
 import app.chat.conversation.MessageEvents.MessagePosted;
 import app.chat.conversation.MessageLookup;
 import app.chat.conversation.UnreadTotals;
@@ -41,6 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
  *       （{@link UnseenLater}）；</li>
  *   <li>页面开着、在看别的会话时照发，由那台设备自己决定不弹（service worker、安卓外壳、桌面版网页）。</li>
  * </ul>
+ * 编辑了消息也按同样的规则再提醒一次，标题写「编辑了消息」；自己删掉了那条的人不发，正看着会话的人不补发。
  * 同一批人还会经 WebSocket 收到一条 {@code notification} 事件，Windows 桌面版用它弹系统通知
  * （Electron 不支持浏览器推送）；安卓 App 收原生推送（FCM / 华为），规则只在这里写一次。
  * 在别处读过一个会话后，给这个人的安卓设备发一条静默的「已读」，外壳清掉那个会话的通知。
@@ -87,13 +89,18 @@ class PushNotifier {
 
     @TransactionalEventListener(fallbackExecution = true)
     void on(MessagePosted event) {
-        deliverLater(event, event.recipients().keySet());
+        deliverLater(event, event.recipients().keySet(), false);
     }
 
-    private void deliverLater(MessagePosted event, Collection<UUID> to) {
+    @TransactionalEventListener(fallbackExecution = true)
+    void on(MessageEdited event) {
+        deliverLater(event.message(), event.message().recipients().keySet(), true);
+    }
+
+    private void deliverLater(MessagePosted event, Collection<UUID> to, boolean edited) {
         executor.execute(() -> {
             try {
-                deliver(event, to);
+                deliver(event, to, edited);
             } catch (RuntimeException e) {
                 log.error("Push delivery for message {} failed", event.messageId(), e);
             }
@@ -137,7 +144,7 @@ class PushNotifier {
         return "all".equals(level) || mentioned(event, userId);
     }
 
-    private void deliver(MessagePosted event, Collection<UUID> to) {
+    private void deliver(MessagePosted event, Collection<UUID> to, boolean edited) {
         var wanted = new HashSet<UUID>();
         event.recipients().forEach((userId, level) -> {
             if (to.contains(userId) && wants(event, userId, level)) {
@@ -154,8 +161,15 @@ class PushNotifier {
         wanted.removeAll(quiet.quietAt(wanted, now));
         // 正在哪台设备上看着这个会话：消息已经在眼前了，别的设备也不用弹
         var viewing = presence.viewingAmong(wanted, event.conversationId());
-        viewing.forEach(userId -> unseen.hold(userId, event, (id, held) -> deliverLater(held, List.of(id))));
+        if (!edited) {
+            // 编辑不补发：那条多半早就读过，「读到哪」不会再往前走，等到点了也分不出看没看到
+            viewing.forEach(userId -> unseen.hold(userId, event, (id, held) -> deliverLater(held, List.of(id), false)));
+        }
         wanted.removeAll(viewing);
+        if (edited) {
+            // 自己删掉了那条、或清空了聊天记录的人：看不到这条消息，也不该再看到它的内容
+            wanted.removeIf(userId -> !messages.hiddenFrom(userId, List.of(event.messageId())).isEmpty());
+        }
         if (wanted.isEmpty()) {
             return;
         }
@@ -177,7 +191,7 @@ class PushNotifier {
         for (var userId : wanted) {
             var recipient = names.get(userId);
             boolean english = recipient != null && recipient.locale() != null && recipient.locale().startsWith("en");
-            var payload = payload(event, senderName, senderAvatarUrl, english, userId);
+            var payload = payload(event, senderName, senderAvatarUrl, english, userId, edited);
             // 这个人选的提示音：网页和桌面版放它，off 时浏览器推送发静音通知、安卓用不响的渠道
             payload.put("sound", sounds.getOrDefault(userId, Sounds.DEFAULT).message());
             payloads.put(userId, payload);
@@ -284,6 +298,12 @@ class PushNotifier {
 
     static Map<String, Object> payload(MessagePosted event, String senderName, String senderAvatarUrl, boolean english,
                                        UUID userId) {
+        return payload(event, senderName, senderAvatarUrl, english, userId, false);
+    }
+
+    /** edited：这是编辑后的提醒，标题写「编辑了消息」，另带 edited = true（网页靠它知道同一条消息要再响一次） */
+    static Map<String, Object> payload(MessagePosted event, String senderName, String senderAvatarUrl, boolean english,
+                                       UUID userId, boolean edited) {
         var lines = new ArrayList<String>();
         if (event.callKind() != null) {
             lines.add(english ? "Missed call" : "未接来电");
@@ -303,7 +323,7 @@ class PushNotifier {
             lines.add("📎 " + (english ? n + (n == 1 ? " file" : " files") : n + " 个文件"));
         }
         var body = new LinkedHashMap<String, Object>();
-        body.put("title", title(event, senderName, english, userId));
+        body.put("title", title(event, senderName, english, userId, edited));
         body.put("body", String.join("\n", lines));
         // 聊天（私聊、小群）不属于团队，地址是 /chat/c/...；频道是 /t/团队/c/...
         body.put("url", event.teamId() == null ? "/chat/c/" + event.conversationId()
@@ -314,20 +334,27 @@ class PushNotifier {
         body.put("mention", mentioned(event, userId));
         body.put("senderId", event.senderId().toString());
         body.put("senderAvatarUrl", senderAvatarUrl);
+        if (edited) {
+            body.put("edited", true);
+        }
         return body;
     }
 
     /**
      * 标题：发消息的人，频道和小群里再写他对 userId 做了什么（提到了你、提到了所有人、回复了你，只写最前面的一样），
      * 最后是会话名：手机上标题太长会截断，先截掉的是会话名。私聊只有名字。
+     * 编辑了消息的一律写「编辑了消息」（私聊也写），不写提到、回复。
      */
-    private static String title(MessagePosted event, String senderName, boolean english, UUID userId) {
+    private static String title(MessagePosted event, String senderName, boolean english, UUID userId,
+                                boolean edited) {
         boolean channel = "channel".equals(event.conversationType());
         if (!channel && !"group".equals(event.conversationType())) {
-            return senderName;
+            return edited ? senderName + editedLabel(english) : senderName;
         }
         var title = new StringBuilder(senderName);
-        if (event.mentionIds().contains(userId)) {
+        if (edited) {
+            title.append(editedLabel(english));
+        } else if (event.mentionIds().contains(userId)) {
             title.append(english ? " mentioned you" : " 提到了你");
         } else if (event.mentionsAll()) {
             title.append(english ? " mentioned everyone" : " 提到了所有人");
@@ -339,6 +366,10 @@ class PushNotifier {
             title.append(channel ? " · #" : " · ").append(name);
         }
         return title.toString();
+    }
+
+    private static String editedLabel(boolean english) {
+        return english ? " edited a message" : " 编辑了消息";
     }
 
     /** Topic 请求头最多 32 个 base64url 字符：去掉横线的 UUID 正好 32 个 */

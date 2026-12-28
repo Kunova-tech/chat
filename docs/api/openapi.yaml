@@ -3733,6 +3733,7 @@ paths:
                         tag: { type: string }
                         conversationId: { type: string, format: uuid }
                         mention: { type: boolean }
+                        edited: { type: boolean, description: 编辑了消息的提醒才有，为 true }
                         senderAvatarUrl: { type: string }
 
   /api/notifications/settings:
