@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useMatch, useNavigate, useParams, useSearchParams } from 'react-router'
 import { topicBackOf } from './topicBack'
@@ -16,6 +16,8 @@ import {
 } from '../api/conversations'
 import type { Conversation, NotifyLevel } from '../api/types'
 import { DetailsPanel } from './DetailsPanel'
+import { FilePane } from './FilePane'
+import { FileOpener, type FileOpening, type OpenedFile } from './openFile'
 import { ConvoTabBar, ConvoTabPanel } from './ConvoTabs'
 import { ConversationProfile } from './ConversationProfile'
 import { tabOf, type ConvoTab } from './convoTab'
@@ -63,9 +65,9 @@ import { presenceLabel, useStatusOf } from './presence'
 import { DissolveGroupDialog } from './GroupInfoPage'
 import { GroupPeopleButton } from './GroupPeopleButton'
 import {
-  announcementBlocks, canManageChannel, canManageTopic, canOpenTopic, canOpenWorkgroup, topicsOf,
+  announcementBlocks, canManageChannel, canManageTopic, canOpenSubtopic, canOpenTopic, canOpenWorkgroup, isSubtopic, topicsOf, unreadWithSubs,
 } from './listRules'
-import { useTopicActions } from './topicHooks'
+import { topicWords, useTopicActions } from './topicHooks'
 import { ChannelIcon } from './ChannelIcon'
 import { TopicDialog } from './topics'
 import { DeleteChannelDialog } from './DeleteChannelDialog'
@@ -106,6 +108,15 @@ export function ConversationPage() {
 function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const { t } = useTranslation()
   const me = useMe().data!
+  // 在旁边打开的文件（ADR-0038）：离开这个会话就关了。电脑上左边的会话列表收起来（styles/chat.css 的 .file-pane）
+  const [opened, setOpened] = useState<OpenedFile | null>(null)
+  const [wide, setWide] = useState(false)
+  const openFile = useCallback<FileOpening['open']>((file, source, place) =>
+    setOpened((old) => ({ file, source, place, at: (old?.at ?? 0) + 1 })), [])
+  const openId = opened?.file.id ?? null
+  const opener = useMemo(() => ({ openId, open: openFile }), [openId, openFile])
+  // 放不下两栏：文件盖住聊天
+  const alone = useMediaQuery('(max-width: 980px)')
   // 频道在团队页里，网页标题带团队名；聊天不属于团队
   const team = useCurrentTeam()
   const members = usePeopleMap(c.teamId)
@@ -135,9 +146,14 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const siblings = useConversationList(c.teamId).data
   const parent = c.parentId ? siblings?.find((x) => x.id === c.parentId) : undefined
   const isTopic = !!c.parentId
-  const manage = isTopic ? canManageTopic(c, parent, team, me) : canManageChannel(c, team, me)
+  // 子话题：parent 是上一级的话题、工作组，root 是最上面的频道
+  const isSub = isSubtopic(c)
+  const root = isSub ? siblings?.find((x) => x.id === c.channelId) : parent
+  const manage = isTopic ? canManageTopic(c, parent, team, me, root) : canManageChannel(c, team, me)
   // 公告模式只管频道本身（负责人和频道主能发，话题和工作组不跟）；关闭了的话题只有开它的人和能管频道的人能说话
-  const closedForMe = isTopic && !!c.closed && !manage
+  // 上一级的话题、工作组关闭了，里面的子话题也只有能管上一级的人能说话
+  const parentClosed = isSub && !!parent?.closed && !canManageTopic(parent, root, team, me)
+  const closedForMe = parentClosed || (isTopic && !!c.closed && !manage)
   const announcementOnly = announcementBlocks(c, team, me) || closedForMe
   const [editTopic, setEditTopic] = useState(false)
   // 从动态点开的（地址以 /activity 开头）：返回回到动态
@@ -191,7 +207,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const onlineCount = c.memberIds.filter((id) => ['online', 'busy', 'dnd'].includes(statusOf(id))).length
   // 话题的成员就是频道的成员：详情面板里的「添加」「全部成员」去所属频道的管理页
   const infoPath = c.parentId
-    ? `/t/${c.teamId}/c/${c.parentId}/info`
+    ? `/t/${c.teamId}/c/${c.channelId ?? c.parentId}/info`
     : c.type === 'channel' ? `/t/${c.teamId}/c/${c.id}/info` : c.type === 'group' ? `/chat/c/${c.id}/info` : null
 
   useEffect(() => rememberOpened(c.teamId, c.id), [c.teamId, c.id])
@@ -253,7 +269,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
     : c.type === 'dm'
       ? inactive ? t('chat.inactiveShort') : presenceLabel(status, t)
       : isTopic
-        ? `# ${c.parentName ?? ''}${t(c.workgroup ? 'workgroups.crumbSuffix' : 'topics.crumbSuffix')} · ${t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}`
+        ? `# ${isSub ? `${c.channelName ?? ''} › ${c.parentName ?? ''}` : `${c.parentName ?? ''}${t(c.workgroup ? 'workgroups.crumbSuffix' : 'topics.crumbSuffix')}`} · ${t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}`
         : `${c.type === 'channel' && team ? `${team.name} · ` : ''}${t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}`
 
   const place = team?.name ?? t('chats.title')
@@ -267,6 +283,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       document.title = previous
     }
   }, [c.type, title, place])
+
+  const covered = opened !== null && (mobile || alone || wide)
 
   if (profileOpen) {
     return (
@@ -300,8 +318,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   }
 
   return (
-    <>
-    <div className={`convo${showPanel ? '' : wallpaperClass(wallpaper)}${dragging ? ' is-dragging' : ''}`} style={wallpaperStyle(wallpaper, wallpaperPhoto)} {...drop}>
+    <FileOpener value={opener}>
+    <div inert={covered && !mobile} className={`convo${showPanel ? '' : wallpaperClass(wallpaper)}${dragging ? ' is-dragging' : ''}`} style={wallpaperStyle(wallpaper, wallpaperPhoto)} {...drop}>
       {dragging && (
         <div className="convo-drop" aria-hidden="true">
           <PaperclipIcon width={28} height={28} />
@@ -368,7 +386,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           onFiles={() => setTab('files')}
           onProfile={canProfile ? () => setTab('profile') : undefined}
         />
-        {!mobile && !activityView && (
+        {!mobile && !activityView && !opened && (
           <button
             type="button"
             className={`icon-button convo-details-toggle${detailsOpen ? ' is-on' : ''}`}
@@ -403,6 +421,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
             title={title}
             members={members}
             canPost={!announcementOnly}
+            covered={covered}
             highlightId={activityView ? (activityTarget ?? undefined) : undefined}
           />
         </>
@@ -419,7 +438,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       ) : announcementOnly ? (
         // 公告模式：只有负责人能发（服务器也会拒绝），别人还能看、点表情
         <p className="convo-inactive" role="status">
-          {closedForMe ? t(c.workgroup ? 'workgroups.closedNotice' : 'topics.closedNotice') : t('chat.leadersOnlyNotice')}
+          {parentClosed ? t('subtopics.parentClosedNotice', { name: parent?.name ?? '' }) : closedForMe ? t(`${topicWords(c)}.closedNotice`) : t('chat.leadersOnlyNotice')}
         </p>
       ) : (
         <Composer
@@ -434,8 +453,15 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       )}
       </HideWhileSelecting>
     </div>
-    {detailsOpen && <DetailsPanel conversation={c} title={title} members={members} infoPath={infoPath} />}
-    </>
+    {detailsOpen && !opened && <DetailsPanel conversation={c} title={title} members={members} infoPath={infoPath} />}
+    {opened && (
+      <FilePane conversationId={c.id} opened={opened} members={members} phone={mobile} wide={wide} alone={alone}
+        canQuote={!inactive && !announcementOnly} onWide={setWide} onClose={() => {
+          setOpened(null)
+          setWide(false)
+        }} />
+    )}
+    </FileOpener>
   )
 }
 
@@ -503,10 +529,12 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   const siblings = useConversationList(c.teamId).data ?? []
   const parent = isTopic ? siblings.find((x) => x.id === c.parentId) : undefined
   const topicActions = useTopicActions(isTopic ? c : undefined, parent, canManage)
-  const topics = channel ? topicsOf(siblings, c.id) : []
+  // 频道下面的话题；话题、工作组下面的子话题
+  const topics = c.type === 'channel' && !isSubtopic(c) ? topicsOf(siblings, c.id) : []
+  const topicList = isTopic ? 'subtopics' : 'topics'
   // 话题里还没看的消息加起来：话题按钮角上的未读数
-  const topicsUnread = topics.reduce((sum, x) => sum + x.unreadCount, 0)
-  const canOpen = channel && canOpenTopic(c, team, me ?? undefined)
+  const topicsUnread = topics.reduce((sum, x) => sum + unreadWithSubs(siblings, x), 0)
+  const canOpen = channel ? canOpenTopic(c, team, me ?? undefined) : canOpenSubtopic(c, parent, team, me ?? undefined)
   const canOpenGroup = channel && canOpenWorkgroup(c, team, me ?? undefined)
   const [newTopic, setNewTopic] = useState(false)
   const [newWorkgroup, setNewWorkgroup] = useState(false)
@@ -553,7 +581,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   }))
   const otherItems: ConvoMenuItem[] = [
     ...(mobile ? [{ key: 'files', label: t('shared.menu'), icon: <FileIcon />, separated: true, onSelect: onFiles }] : []),
-    ...(canOpen ? [{ key: 'new-topic', label: t('topics.new'), icon: <PlusIcon />, separated: true, onSelect: () => setNewTopic(true) }] : []),
+    ...(canOpen ? [{ key: 'new-topic', label: t(`${topicList}.new`), icon: <PlusIcon />, separated: true, onSelect: () => setNewTopic(true) }] : []),
     ...workgroupItem,
     // 话题也能置顶：置顶了就出现在团队栏最上面的「置顶」里（没置顶的话题还是挂在频道下面）
     {
@@ -605,17 +633,17 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
       {canCall && !inProfile && <CallButtons conversation={c} canStart={canStartMeeting} compact />}
       {/* 手机上群成员在资料页的「成员」里，头部省一个位置 */}
       {c.type === 'group' && !inProfile && !onProfile && <GroupPeopleButton conversation={c} onAdd={() => setDialog('add')} />}
-      {channel && !inProfile && topics.length > 0 && (
-        // 这个频道的话题：点开一个列表（图标、名字、未读），选了就进去
+      {!inProfile && topics.length > 0 && (
+        // 这个频道的话题（话题、工作组里是子话题）：点开一个列表（图标、名字、未读），选了就进去
         <button
           ref={topicsButton}
           type="button"
           className="convo-people convo-topics"
-          title={t('topics.listTitle')}
+          title={t(`${topicList}.listTitle`)}
           aria-label={
             topicsUnread > 0
-              ? t('topics.listButtonUnread', { count: topics.length, unread: topicsUnread })
-              : t('topics.listButton', { count: topics.length })
+              ? t(`${topicList}.listButtonUnread`, { count: topics.length, unread: topicsUnread })
+              : t(`${topicList}.listButton`, { count: topics.length })
           }
           aria-haspopup="menu"
           aria-expanded={topicsAt !== null}
@@ -629,6 +657,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
           }}
         >
           <TopicsIcon />
+          {isTopic && !mobile && <span className="convo-topics-label">{t('subtopics.button', { count: topics.length })}</span>}
           {/* 角上的紫色数字只给未读（像别的未读数），不是话题有几个：以前显示话题数，用户以为有新消息 */}
           {topicsUnread > 0 && <span className="convo-people-count convo-topics-unread">{topicsUnread > 99 ? '99+' : topicsUnread}</span>}
         </button>
@@ -638,16 +667,19 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
           x={topicsAt.x}
           y={topicsAt.y}
           alignRight
-          label={t('topics.listTitle')}
+          label={t(`${topicList}.listTitle`)}
           items={[
-            ...topics.map((x) => ({
-              key: x.id,
-              label: x.unreadCount > 0 ? `${x.name ?? ''} (${x.unreadCount > 99 ? '99+' : x.unreadCount})` : (x.name ?? ''),
-              icon: <ChannelIcon conversation={x} />,
-              onSelect: () => navigate(`/t/${x.teamId}/c/${x.id}`),
-            })),
+            ...topics.map((x) => {
+              const unread = unreadWithSubs(siblings, x)
+              return {
+                key: x.id,
+                label: unread > 0 ? `${x.name ?? ''} (${unread > 99 ? '99+' : unread})` : (x.name ?? ''),
+                icon: <ChannelIcon conversation={x} />,
+                onSelect: () => navigate(`/t/${x.teamId}/c/${x.id}`),
+              }
+            }),
             ...(canOpen
-              ? [{ key: 'new-topic', label: t('topics.new'), icon: <PlusIcon />, separated: true, onSelect: () => setNewTopic(true) }]
+              ? [{ key: 'new-topic', label: t(`${topicList}.new`), icon: <PlusIcon />, separated: true, onSelect: () => setNewTopic(true) }]
               : []),
             ...workgroupItem,
           ]}

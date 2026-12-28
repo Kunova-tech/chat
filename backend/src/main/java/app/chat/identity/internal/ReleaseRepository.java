@@ -14,7 +14,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.json.JsonMapper;
 
-/** release_notes 表（V81）。 */
+/** release_notes 表（V82）。 */
 @Repository
 class ReleaseRepository {
 

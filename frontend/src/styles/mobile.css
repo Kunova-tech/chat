@@ -4536,3 +4536,19 @@ html[data-keyboard] .app-mobile .m-tabs {
   width: 20px;
   height: 20px;
 }
+
+/* 子话题：上一级右边的箭头手指点得到，子话题那一行矮一点 */
+.app-mobile .team-channels .topic-branch > li > .topic-toggle {
+  top: 24px;
+  right: 0;
+  width: 44px;
+  height: 48px;
+}
+
+.app-mobile .team-channels .topic-branch > li.has-subs > .topic-item {
+  padding-right: 48px;
+}
+
+.app-mobile .team-channels .topic-branch.is-sub .topic-item {
+  height: 44px;
+}

@@ -770,7 +770,7 @@
 }
 
 /* 紫色气泡里的链接、@ 用白字加下划线，不然紫字压在紫底上看不见（文件卡片、链接卡片自己有底色，不算） */
-.msg.is-mine .msg-body a:not(.attachment-file, .attachment-audio-download, .link-card) {
+.msg.is-mine .msg-body a:not(.attachment-file, .attachment-file-get, .attachment-audio-download, .link-card) {
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -11716,4 +11716,487 @@ label.workgroup-candidate:hover {
   height: 18px;
   border-radius: 9px;
   line-height: 18px;
+}
+
+/*
+ * 话题、工作组下面的子话题（ADR-0037）：缩进一格，左边一条细线对着上一级图标的中间；没选图标的不画 #。
+ * 上一级那一行右边有箭头收起、展开；鼠标移上去再出来 ⋯，在箭头左边
+ */
+.convo-list ul.topic-branch.is-sub,
+.team-channels.convo-list ul.topic-branch.is-sub {
+  margin: 1px 0 3px 21px;
+  padding-left: 8px;
+  border-left: 1.5px solid var(--line-strong);
+}
+
+.convo-list ul.topic-branch.is-sub > li {
+  padding-left: 0;
+}
+
+.topic-branch > li.has-subs > .topic-item {
+  padding-right: 34px;
+}
+
+.topic-branch > li > :is(.topic-toggle, .convo-more) {
+  top: 16px;
+  height: 26px;
+}
+
+.topic-branch > li > .topic-toggle {
+  width: 30px;
+  height: 30px;
+  color: var(--mist);
+}
+
+.topic-branch > li.has-subs > .convo-more {
+  right: 34px;
+}
+
+/* 话题、工作组顶部的「子话题 2」 */
+.convo-topics-label {
+  white-space: nowrap;
+}
+
+/* ---------- 在聊天里打开文件（chat/FilePane.tsx，ADR-0038） ---------- */
+/* 文件卡片：点卡片打开，右边的小圆键下载；正开着的那张左边一条紫色 */
+.attachment-file.is-openable {
+  position: relative;
+  padding: 0 12px 0 0;
+}
+
+.attachment-file.is-open {
+  border-color: var(--violet);
+  box-shadow: inset 3px 0 var(--violet);
+}
+
+.attachment-file-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0 10px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.attachment-file-open:focus-visible,
+.attachment-file-get:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: 2px;
+}
+
+.attachment-file-get {
+  flex: none;
+  display: grid;
+  border-radius: 50%;
+}
+
+.attachment-file-get:hover .attachment-file-download {
+  background: var(--hover);
+}
+
+/* 气泡里、输入框上方的文件引用 */
+.file-quote.is-static {
+  cursor: default;
+}
+
+.file-quote-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+/* 左边聊天、右边文件；会话列表让出来，关掉文件就回来 */
+.app-main:has(> .file-pane) {
+  flex-direction: row;
+}
+
+.app-main:has(> .file-pane) > .convo {
+  flex: 0 0 clamp(360px, 34%, 440px);
+  min-width: 0;
+}
+
+/* 聊天窄了：卡片、图片跟着窄，不顶到边上 */
+.app-main:has(> .file-pane) > .convo .attachment-file {
+  width: 250px;
+}
+
+.app-main:has(> .file-pane) > .convo .attachments {
+  max-width: 270px;
+}
+
+.app-main:has(> .file-pane) > .convo :is(.attachment-album, .voice-player, .meeting-card) {
+  width: 270px;
+}
+
+.app-main:has(> .file-pane) > .convo :is(.attachment-images.is-single .attachment-image img, .attachment-video,
+  .attachment-video-open:not(.is-tile) .attachment-video.is-poster) {
+  max-width: 270px;
+}
+
+.app-main:has(> .file-pane) > .convo .attachment-video.is-sized {
+  height: min(360px, calc(270px / var(--ar)));
+}
+
+.app:has(> .app-main > .file-pane) {
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
+}
+
+.app.rail-collapsed:has(> .app-main > .file-pane) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app:has(> .app-main > .file-pane) > .sidebar {
+  display: none;
+}
+
+.file-pane {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  background: var(--card-solid);
+  color: var(--mist);
+}
+
+.file-pane:focus {
+  outline: none;
+}
+
+.file-pane.is-wide {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  border-left: 0;
+}
+
+@media (max-width: 980px) {
+  .file-pane:not(.is-phone) {
+    position: absolute;
+    inset: 0;
+    z-index: 7;
+    border-left: 0;
+  }
+}
+
+.file-pane.is-phone {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  border: 0;
+}
+
+.file-pane.is-phone:not([open]) {
+  display: none;
+}
+
+.file-pane-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 58px;
+  padding: 0 10px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.file-pane.is-phone .file-pane-head {
+  padding: 0 6px;
+}
+
+.file-pane-title {
+  flex: 1;
+  min-width: 0;
+  margin-left: 6px;
+}
+
+.file-pane-title h2 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 650;
+}
+
+.file-pane-title p {
+  margin: 0;
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.file-pane-note {
+  flex: none;
+  margin: 0;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.file-pane-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  background: var(--night);
+}
+
+.file-pane-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--line);
+  font-size: var(--text-sm);
+}
+
+.file-pane-quote {
+  white-space: nowrap;
+}
+
+.file-pane-tabs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.file-pane-tabs button {
+  flex: none;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--slate);
+  font: inherit;
+  cursor: pointer;
+}
+
+.file-pane-tabs button:hover {
+  background: var(--hover);
+}
+
+.file-pane-tabs button:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: -2px;
+}
+
+.file-pane-tabs [aria-pressed='true'] {
+  background: var(--key-on);
+  color: var(--key-on-icon);
+  font-weight: 600;
+}
+
+.file-pane-status {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+}
+
+.file-pane-status p {
+  margin: 0;
+  max-width: 24em;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.file-pane-status .btn {
+  margin-top: 6px;
+}
+
+.file-pane-spinner {
+  width: 28px;
+  height: 28px;
+  border: 3px solid var(--line-strong);
+  border-top-color: var(--violet);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+/* 选中的那格：地址和全文 */
+.file-pane-cell {
+  flex: none;
+  display: flex;
+  min-height: 38px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-sm);
+}
+
+.file-pane-cell b {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  border-right: 1px solid var(--line);
+}
+
+.file-pane-cell span {
+  max-height: 84px;
+  overflow-y: auto;
+  padding: 8px 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 不写 min-width 的话，第一次画的页（按 800 宽）会把这一层撑宽，手机上整页就偏了 */
+.pdf-view.is-pane {
+  min-width: 0;
+}
+
+/* PDF、Word、PPT：正在看的那页框出来（「引用这一页」引用的就是它） */
+.pdf-view.is-pane .pdf-scroll {
+  padding: 20px 20px 72px;
+}
+
+.pdf-view.is-pane .pdf-scroll:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: -2px;
+}
+
+.pdf-view.is-pane .pdf-bar {
+  left: 50%;
+  bottom: 16px;
+  padding: 0 8px;
+  color: #e6e9f2;
+}
+
+.pdf-view.is-pane .pdf-page {
+  box-shadow: 0 3px 16px rgb(0 0 0 / 25%);
+}
+
+.pdf-view.is-pane .pdf-page-wrap.is-current .pdf-page {
+  outline: 3px solid var(--violet);
+  outline-offset: 3px;
+}
+
+.file-pane.is-phone .pdf-scroll {
+  padding: 12px 12px 72px;
+}
+
+/* 表格：和 Excel 一样是白底，两种主题不变 */
+.sheet-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #fff;
+  color: #1c2233;
+  font-size: 13px;
+  touch-action: pan-x pan-y;
+}
+
+.sheet-scroll:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: -2px;
+}
+
+.sheet {
+  position: relative;
+}
+
+.sheet-cols {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: #eef0f6;
+}
+
+.sheet-corner {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  display: block;
+  height: 100%;
+  border-right: 1px solid #d3d8e4;
+  border-bottom: 1px solid #d3d8e4;
+  background: #eef0f6;
+}
+
+.sheet-rows {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: #eef0f6;
+}
+
+.sheet-head {
+  position: absolute;
+  display: grid;
+  top: 0;
+  left: 0;
+  place-items: center;
+  border-right: 1px solid #d3d8e4;
+  border-bottom: 1px solid #d3d8e4;
+  background: #eef0f6;
+  color: #596178;
+  font-size: 12px;
+}
+
+.sheet-head.is-hit {
+  background: #cfe8d9;
+  color: #125c39;
+  font-weight: 700;
+}
+
+.sheet-cells {
+  position: absolute;
+  cursor: cell;
+  overflow: hidden;
+}
+
+.sheet-line {
+  position: absolute;
+  background: #dde1ea;
+}
+
+.sheet-cell {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  padding: 0 6px;
+  border-right: 1px solid #dde1ea;
+  border-bottom: 1px solid #dde1ea;
+  background: #fff;
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-cell.is-spilling {
+  overflow: visible;
+}
+
+/* 伸出去的字不能盖住竖线以外的格子：有字的格子在后面画，自己是白底 */
+.sheet-cell.is-merged {
+  white-space: pre-wrap;
+}
+
+.sheet-picked {
+  position: absolute;
+  box-shadow: inset 0 0 0 2px #1c7f50;
+  pointer-events: none;
 }

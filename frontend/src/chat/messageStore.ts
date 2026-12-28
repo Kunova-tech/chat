@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Attachment, Message, StickerInfo } from '../api/types'
+import type { Attachment, FileQuote, Message, StickerInfo } from '../api/types'
 
 /** 自己刚发、服务器还没确认的消息 */
 export interface PendingMessage {
@@ -15,6 +15,8 @@ export interface PendingMessage {
   sticker?: StickerInfo | null
   /** 输入框里点了链接卡片的 ×：这条不带卡片 */
   noLinkPreview?: boolean
+  /** 引用的文件位置 */
+  fileQuote?: FileQuote
   createdAt: string
   /** sending：在发或者等网络恢复后自动重发；failed：服务器拒绝了，要用户处理 */
   status: 'sending' | 'failed'

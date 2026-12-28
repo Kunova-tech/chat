@@ -390,6 +390,8 @@ export interface Outgoing {
   stickerId?: string
   /** 正文里有网址时带不带卡片，不写就是带（输入框里点了 × 就是 false） */
   linkPreview?: boolean
+  /** 引用文件里的一个位置：第几页，或者哪张工作表的哪一格。要和字或附件一起发 */
+  fileQuote?: { attachmentId: string; page?: number; sheet?: string; cell?: string }
 }
 
 /** 输入框里贴了网址：服务器去抓网页，拿到了是卡片，拿不到是 null（204） */
@@ -399,7 +401,7 @@ export const fetchLinkPreview = async (url: string): Promise<LinkPreview | null>
 export const sendMessage = (conversationId: string, clientMsgId: string, message: Outgoing) =>
   post<Message>(`/api/conversations/${conversationId}/messages`, { clientMsgId, ...message })
 
-export const editMessage = (messageId: string, change: Omit<Outgoing, 'replyToId'>) =>
+export const editMessage = (messageId: string, change: Omit<Outgoing, 'replyToId' | 'fileQuote'>) =>
   patch<Message>(`/api/messages/${messageId}`, change)
 
 export const recallMessage = (messageId: string) => del<Message>(`/api/messages/${messageId}`)

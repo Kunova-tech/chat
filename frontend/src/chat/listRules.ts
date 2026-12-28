@@ -74,18 +74,24 @@ export const announcementBlocks = (
   return !leader && !canManageChannel(c, team, me)
 }
 
+/** 话题或工作组里再开的子话题（ADR-0037）：上一级不是频道 */
+export const isSubtopic = (c: Pick<Conversation, 'parentId' | 'channelId'>) => !!c.parentId && !!c.channelId && c.channelId !== c.parentId
+
 /**
  * 能不能管这个话题（改名、换图标、关闭、删除）：开它的人，或者能管所属频道的人。和服务器一样。
- * 工作组只归频道主（能管所属频道的人）：开它的人把频道转让出去以后就是普通成员
+ * 工作组只归频道主（能管所属频道的人）：开它的人把频道转让出去以后就是普通成员。
+ * 子话题：开它的人，或者能管上一级的人；parent 是上一级的话题、工作组，root 是最上面的频道
  */
 export const canManageTopic = (
   topic: Conversation,
   parent: Conversation | undefined,
   team: Team | undefined,
   me: { id: string; role: string } | undefined,
-) =>
+  root?: Conversation,
+): boolean =>
   !!me &&
-  ((!topic.workgroup && topic.createdBy === me.id) || (!!parent && canManageChannel(parent, team, me)))
+  ((!topic.workgroup && topic.createdBy === me.id) ||
+    (!!parent && (isSubtopic(topic) ? canManageTopic(parent, root, team, me) : canManageChannel(parent, team, me))))
 
 /**
  * 能不能在这个频道里开工作组（ADR-0035）：只有选人的频道，只有频道主。
@@ -105,7 +111,31 @@ export const canOpenTopic = (
   me: { id: string; role: string } | undefined,
 ) => channel.type === 'channel' && !channel.parentId && (channel.topicPolicy !== 'managers' || canManageChannel(channel, team, me))
 
-/** 一个频道下面的话题：自己拖着排过就按排的（新开的、没位置的在最上面），没排过最近有消息的在前 */
+/**
+ * 能不能在这个话题、工作组里开子话题：工作组里的人都能；话题跟频道「谁能开话题」的设置。
+ * 关闭了的只有能管它的人能；子话题里不能再开（只多一层）
+ */
+export const canOpenSubtopic = (
+  topic: Conversation,
+  channel: Conversation | undefined,
+  team: Team | undefined,
+  me: { id: string; role: string } | undefined,
+) =>
+  !!topic.parentId &&
+  !!topic.channelId &&
+  !isSubtopic(topic) &&
+  (!topic.closed || canManageTopic(topic, channel, team, me)) &&
+  (!!topic.workgroup || (!!channel && canOpenTopic(channel, team, me)))
+
+/** 频道下面的全部：话题、工作组和它们的子话题（收起频道时未读数加在一起） */
+export const allUnder = (all: Conversation[], channelId: string) =>
+  all.filter((c) => c.parentId === channelId || c.channelId === channelId)
+
+/** 这个话题、工作组的未读，加上它的子话题的：在「话题」名单里一行写一个数 */
+export const unreadWithSubs = (all: Conversation[], topic: Conversation) =>
+  topic.unreadCount + allUnder(all, topic.id).reduce((n, x) => n + x.unreadCount, 0)
+
+/** 一个频道下面的话题（或者一个话题、工作组下面的子话题）：自己拖着排过就按排的（新开的、没位置的在最上面），没排过最近有消息的在前 */
 export const topicsOf = (all: Conversation[], channelId: string) => {
   const list = all.filter((c) => c.parentId === channelId)
   return sortManual(list, isManuallyOrdered(list), byRecent)

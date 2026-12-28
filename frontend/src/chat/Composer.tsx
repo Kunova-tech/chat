@@ -58,6 +58,9 @@ import { currentPlatform } from '../calls/mediaErrors'
 import { avatarOf, displayName, type MemberMap } from './names'
 import { useMessageStore } from './messageStore'
 import { useReplyDraft } from './replyDraft'
+import { useFileQuoteDraft } from './fileQuoteDraft'
+import { quotePlace } from './openFile'
+import { FileBadgeIcon } from '../files/parts'
 import { edit, send } from './sync'
 import { textDrafts as drafts } from './textDrafts'
 import { reportTyping } from './typing'
@@ -161,6 +164,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     : plainText(replyTo.body).trim() === '' && replyTo.attachments?.[0] ? attachmentLabel(replyTo.attachments[0], t)
     : plainText(replyTo.body)
   const setReply = useReplyDraft((s) => s.set)
+  // 引用的文件位置（「引用这一页」「引用 B2」）
+  const savedQuote = useFileQuoteDraft((s) => s.byConversation[c.id])
+  const setFileQuote = useFileQuoteDraft((s) => s.set)
   // 回复的那条被删了：草稿里也去掉（存在本机的那份也跟着清）
   useEffect(() => {
     if (replyDeleted) setReply(c.id, undefined)
@@ -405,13 +411,15 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const [failedVoice, setFailedVoice] = useState<Recording | null>(null)
   const sendVoice = (recording: Recording) => {
     const replyId = replyTo?.id ?? null
+    const fileQuote = savedQuote
     const file = new File([recording.blob], voiceFileName(recording.mimeType), { type: recording.mimeType })
     setVoiceSending(true)
     setFailedVoice(null)
     uploadFile(c.id, file, () => undefined, undefined, { durationMs: recording.durationMs, waveform: recording.waveform })
       .then((attachment) => {
-        send(c.id, { body: '', replyToId: replyId, mentionIds: [], mentionsAll: false, attachments: [attachment] })
+        send(c.id, { body: '', replyToId: replyId, mentionIds: [], mentionsAll: false, attachments: [attachment], fileQuote })
         if (replyId) setReply(c.id, undefined)
+        if (fileQuote) setFileQuote(c.id, undefined)
         window.dispatchEvent(new CustomEvent('chat:sent', { detail: c.id }))
       })
       .catch(() => setFailedVoice(recording))
@@ -424,12 +432,14 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const [failedRound, setFailedRound] = useState<Clip | null>(null)
   const sendRound = (clip: Clip) => {
     const replyId = replyTo?.id ?? null
+    const fileQuote = savedQuote
     setVoiceSending(true)
     setFailedRound(null)
     uploadFile(c.id, clip.file, () => undefined, undefined, undefined, clip.durationMs)
       .then((attachment) => {
-        send(c.id, { body: '', replyToId: replyId, mentionIds: [], mentionsAll: false, attachments: [attachment] })
+        send(c.id, { body: '', replyToId: replyId, mentionIds: [], mentionsAll: false, attachments: [attachment], fileQuote })
         if (replyId) setReply(c.id, undefined)
+        if (fileQuote) setFileQuote(c.id, undefined)
         window.dispatchEvent(new CustomEvent('chat:sent', { detail: c.id }))
       })
       .catch(() => setFailedRound(clip))
@@ -908,7 +918,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     if (!canSend) return
     // 只记正文里还留着名字的 @。附件传好了马上发；还在传就整条收起来，传完自动发（正文里记了图片位置时，这些图排在附件最前面）
     const keep = [...picked.current].filter(([, label]) => body.includes(label))
-    sendDrafts(c.id, { text, replyTo: replyTo ?? null, picked: keep, pickedAll: allIn(body), ...(link.skip ? { noLinkPreview: true } : {}) })
+    sendDrafts(c.id, { text, replyTo: replyTo ?? null, picked: keep, pickedAll: allIn(body), ...(link.skip ? { noLinkPreview: true } : {}), ...(savedQuote ? { fileQuote: savedQuote } : {}) })
     link.reset()
     if (!auto) setFileNotice(null)
     setQueueNotice(null)
@@ -916,6 +926,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     pickedAll.current = null
     update('')
     setReply(c.id, undefined)
+    setFileQuote(c.id, undefined)
     collapse()
   }
 
@@ -934,6 +945,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     }
     const reply = back.find((q) => q.replyTo)?.replyTo
     if (reply && !useReplyDraft.getState().byConversation[c.id]) setReply(c.id, reply)
+    const quoted = back.find((q) => q.fileQuote)?.fileQuote
+    if (quoted && !useFileQuoteDraft.getState().byConversation[c.id]) setFileQuote(c.id, quoted)
     if (back.some((q) => q.state === 'restored')) setQueueNotice('restored')
   }
   const putBackRef = useRef(putBack)
@@ -1008,6 +1021,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     if (e.key === 'Escape' && replyTo) {
       e.preventDefault()
       setReply(c.id, undefined)
+      return
+    }
+    if (e.key === 'Escape' && savedQuote && !editingId) {
+      e.preventDefault()
+      setFileQuote(c.id, undefined)
       return
     }
     if (e.key === 'Enter' && !e.shiftKey && !enterIsNewLine) {
@@ -1150,6 +1168,22 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
               input()?.focus()
             }}
           >
+            <CloseIcon />
+          </button>
+        </div>
+      )}
+      {savedQuote?.attachment && !editingMsg && (
+        <div className="reply-bar">
+          <FileBadgeIcon file={savedQuote.attachment} />
+          <div className="reply-bar-text">
+            <span className="reply-bar-title name-clip" title={savedQuote.attachment.fileName}>{savedQuote.attachment.fileName}</span>
+            <span className="reply-bar-body">{quotePlace(savedQuote, t)}</span>
+          </div>
+          <button type="button" className="icon-button icon-button-small" aria-label={t('openFile.removeQuote')} title={t('openFile.removeQuote')}
+            onClick={() => {
+              setFileQuote(c.id, undefined)
+              input()?.focus()
+            }}>
             <CloseIcon />
           </button>
         </div>

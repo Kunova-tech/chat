@@ -1785,7 +1785,7 @@ paths:
       - { name: channelId, in: path, required: true, schema: { type: string, format: uuid } }
     put:
       tags: [conversations]
-      summary: 这个频道下面的话题手动排顺序（只影响自己，左栏频道下面的顺序）。发从上到下的话题 id，编成 1..n（存在话题的 recentPosition 里）；这个频道别的话题的手动位置清空（排在最上面，照默认的最近有消息在前）。不影响频道的顺序，排频道（channel-order）也不会清掉话题的顺序
+      summary: 这个频道下面的话题手动排顺序（只影响自己，左栏频道下面的顺序）。发从上到下的话题 id，编成 1..n（存在话题的 recentPosition 里）；这个频道别的话题的手动位置清空（排在最上面，照默认的最近有消息在前）。不影响频道的顺序，排频道（channel-order）也不会清掉话题的顺序。channelId 也可以是话题或工作组，排的是它的子话题（ADR-0037）；子话题下面没有了，400 not_a_channel
       requestBody:
         required: true
         content:
@@ -2099,7 +2099,9 @@ paths:
       tags: [conversations]
       summary: |
         在频道里开一个话题（像 Telegram 群里的话题）。话题也是一个会话（type channel，parentId 是频道，isPrivate 和频道一样），自己一串消息、自己的未读；
-        话题只挂一层，话题下面不能再开。频道里的成员都能开；频道的 topicPolicy 是 managers 时只有能管这个频道的人能开（403）。
+        conversationId 也可以是话题或工作组，开的是它的子话题（ADR-0037）：parentId 是上一级，channelId 是最上面的频道。只多这一层，子话题下面不能再开。
+        子话题的成员就是上一级的成员（工作组里的只有工作组的人，别人 404），跟着上一级一起进出。工作组里的人都能开；话题里跟频道的 topicPolicy；
+        上一级关闭了只有能管它的人能开（403），里面的子话题也只有能管上一级的人能发言。删上一级时子话题一起删。频道里的成员都能开话题；频道的 topicPolicy 是 managers 时只有能管这个频道的人能开（403）。
         话题的成员就是频道的成员：建好时频道所有成员都在里面，以后跟着频道加人、移人、退出、进出团队一起变；话题自己不能加人、移人、退出（400 topic_members）。
         频道的公告模式对话题也有效；删频道时话题一起删（每个话题先推 conversation.removed）。通话只在频道里开，话题里没有
       requestBody:
@@ -2118,8 +2120,8 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Conversation" }
-        "400": { description: "not_a_channel（不是频道，或者本身就是话题）；validation_failed（名字空或太长、图标不是一个表情）" }
-        "403": { description: forbidden（频道只让能管的人开话题） }
+        "400": { description: "not_a_channel（是聊天，或者本身就是子话题）；validation_failed（名字空或太长、图标不是一个表情）" }
+        "403": { description: forbidden（频道只让能管的人开话题；上一级关闭了） }
         "404": { description: conversation_not_found（不在这个频道里） }
         "409": { description: topic_name_taken }
 
@@ -2304,6 +2306,17 @@ paths:
                   description: |
                     发贴纸（任何一个包里的贴纸都行，不用先加到自己的面板）。这时 body 要是空字符串、不能带附件（400 validation_failed），
                     提及会被忽略；可以带 replyToId。贴纸按现在的样子存进消息（Message.sticker），以后被删也照样显示。贴纸不在了：400 invalid_sticker
+                fileQuote:
+                  type: object
+                  description: |
+                    引用这个会话里一个文件的位置（ADR-0038）：page，或者 sheet 加 cell。要和正文或附件一起发，不能和贴纸一起。
+                    格子里的字由服务器读。文件不在这个会话里、已撤回、没有这一格：400 invalid_quote
+                  required: [attachmentId]
+                  properties:
+                    attachmentId: { type: string, format: uuid }
+                    page: { type: integer, minimum: 1, description: 第几页（PPT 是第几张） }
+                    sheet: { type: string, description: 工作表的名字 }
+                    cell: { type: string, example: B2 }
                 linkPreview:
                   type: boolean
                   default: true
@@ -2887,6 +2900,31 @@ paths:
         "200": { description: 图片 }
         "403": { description: not_member }
         "404": { description: file_not_found }
+
+  /api/files/{attachmentId}/preview:
+    parameters: [{ $ref: "#/components/parameters/AttachmentId" }]
+    get:
+      tags: [files]
+      summary: 在聊天里一页一页看（ADR-0038）：PDF 给原文件，Word、PPT、xls、ods、csv 给转成的 PDF（第一次要等几秒）。权限同上
+      responses:
+        "200": { description: PDF, content: { application/pdf: {} } }
+        "403": { description: not_member }
+        "404": { description: file_not_found }
+        "413": { description: preview_too_large（超过 50 MB） }
+        "415": { description: no_preview（这种文件不能这样看；xlsx 用 /sheets） }
+        "422": { description: preview_failed（坏了、有密码） }
+        "503": { description: preview_unavailable }
+
+  /api/files/{attachmentId}/sheets:
+    parameters: [{ $ref: "#/components/parameters/AttachmentId" }]
+    get:
+      tags: [files]
+      summary: xlsx、xlsm、xltx、xltm 读成表格（ADR-0038）。公式给存着的结果；隐藏的表、行、列不给。错误同 /preview
+      responses:
+        "200":
+          description: 表格
+          content: { application/json: { schema: { $ref: "#/components/schemas/Workbook" } } }
+        "415": { description: no_preview }
 
   /api/drive/items:
     get:
@@ -5057,6 +5095,7 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+<<<<<<< HEAD
     ReleaseItem:
       type: object
       required: [tag, title, detail, titleEn, detailEn]
@@ -5092,6 +5131,28 @@ components:
             big: { type: boolean }
             updatedAt: { type: string, format: date-time }
         published: { type: array, items: { $ref: "#/components/schemas/Release" } }
+=======
+    Workbook:
+      type: object
+      properties:
+        styles:
+          type: array
+          items:
+            type: object
+            description: b 粗体、bg 底色、fg 字色（#rrggbb）、al 对齐；没有的不给
+            properties: { b: { type: boolean }, bg: { type: string }, fg: { type: string }, al: { type: string, enum: [left, center, right] } }
+        sheets:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              cols: { type: array, description: 列宽（像素），i 从 0 起，w 为 0 是隐藏, items: { type: object, properties: { i: { type: integer }, w: { type: integer } } } }
+              rows: { type: array, description: "r 是行号（1 起），c 里每格是 [列（0 起）, 显示的字, styles 里的第几个]", items: { type: object, properties: { r: { type: integer }, c: { type: array, items: { type: array, items: {} } } } } }
+              merges: { type: array, description: "[第一行, 第一列, 最后一行, 最后一列]", items: { type: array, items: { type: integer } } }
+              hiddenRows: { type: array, items: { type: integer } }
+              cut: { type: boolean, description: 太大，只给了前面一部分 }
+>>>>>>> origin/main
     MyPresence:
       type: object
       required: [status]
@@ -5541,8 +5602,11 @@ components:
           type: string
           enum: [everyone, leaders]
           description: 谁能发消息。leaders 是公告模式（只有频道），只有团队负责人和在团队里的公司管理员能发；私聊和小群永远是 everyone
-        parentId: { type: [string, "null"], format: uuid, description: 话题所属的频道；频道、聊天是 null }
-        parentName: { type: [string, "null"], description: 话题所属频道的名字（左栏、标题写「# 频道 › 话题」用）；不是话题是 null }
+        parentId: { type: [string, "null"], format: uuid, description: 话题所属的频道，子话题的上一级（话题或工作组）；频道、聊天是 null }
+        parentName: { type: [string, "null"], description: 上一级的名字（左栏、标题写「# 频道 › 话题」用）；不是话题是 null }
+        channelId: { type: [string, "null"], format: uuid, description: 话题、工作组、子话题最上面的频道（ADR-0037）；和 parentId 不一样的就是子话题；频道、聊天是 null }
+        channelName: { type: [string, "null"], description: channelId 那个频道的名字 }
+        parentWorkgroup: { type: boolean, description: 是工作组里的子话题，只有工作组的人看得到 }
         topicIcon: { type: [string, "null"], description: 频道、话题的表情图标（一个表情）；没选是 null。同时有 iconUrl 时客户端显示图片 }
         closed: { type: boolean, description: 话题关闭了（只有开话题的人和能管频道的人能发言）；不是话题总是 false }
         topicPolicy: { type: string, enum: [everyone, managers], description: 频道里谁能开话题；话题、聊天总是 everyone }
@@ -5696,6 +5760,18 @@ components:
           description: |
             贴纸消息才有（body 为空字符串）；普通消息为 null，撤回后也是 null。贴纸消息能回复、加表情、置顶、转发（转发的还是这张贴纸）、撤回，
             不能编辑（400 sticker_readonly），不出现在搜索里。通知文字是「贴纸 😂」
+        fileQuote:
+          type: object
+          description: 引用的文件位置（ADR-0038）；没有引用时没有这个字段。文件撤回了只有 attachment（null）
+          properties:
+            attachment: { oneOf: [{ $ref: "#/components/schemas/Attachment" }, { type: "null" }] }
+            messageId: { type: string, format: uuid, description: 文件在哪条消息里 }
+            senderId: { type: string, format: uuid }
+            sentAt: { type: string, format: date-time }
+            page: { type: integer }
+            sheet: { type: string }
+            cell: { type: string }
+            text: { type: string, description: 引用时格子里的字；空格子没有 }
         linkPreview:
           oneOf:
             - $ref: "#/components/schemas/LinkPreview"

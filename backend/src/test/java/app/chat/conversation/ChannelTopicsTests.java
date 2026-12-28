@@ -95,11 +95,10 @@ class ChannelTopicsTests extends IntegrationTest {
         assertThat(t.other().get("/api/conversations/" + topicId).status()).isEqualTo(404);
         assertThat(topic(t.other(), channelId, "偷看", null).status()).isEqualTo(404);
 
-        // 同一个频道里不能重名（不分大小写），别的频道可以；话题下面不能再开话题；名字和图标要像样
+        // 同一个频道里不能重名（不分大小写），别的频道可以；名字和图标要像样
         assertThat(topic(t.leader(), channelId, "需求讨论", null).code()).isEqualTo("topic_name_taken");
         var otherChannel = channel(t.leader(), t.id(), "Other", List.of());
         assertThat(topic(t.leader(), otherChannel, "需求讨论", null).status()).isEqualTo(201);
-        assertThat(topic(t.leader(), topicId, "子话题", null).code()).isEqualTo("not_a_channel");
         assertThat(topic(t.leader(), channelId, "  ", null).status()).isEqualTo(400);
         assertThat(topic(t.leader(), channelId, "坏图标", "ab").status()).isEqualTo(400);
         // 和频道同名的话题可以（话题名只在自己的频道里查）
@@ -241,12 +240,10 @@ class ChannelTopicsTests extends IntegrationTest {
         assertThat(mine.get(c).isNull()).isTrue();
         assertThat(mine.get(b).asDouble()).isEqualTo(1);
 
-        // 规则：重复 400；别的频道的话题、频道本身 404；拿话题当频道 400；不在频道里 404
+        // 规则：重复 400；别的频道的话题、频道本身 404；不在频道里 404（话题的子话题见 SubtopicsTests）
         var url = "/api/conversations/" + channelId + "/topic-order";
         assertThat(t.member().put(url, Map.of("ids", List.of(a, a))).code()).isEqualTo("invalid_topic_order");
         assertThat(t.member().put(url, Map.of("ids", List.of(channelId))).status()).isEqualTo(404);
-        assertThat(t.member().put("/api/conversations/" + a + "/topic-order", Map.of("ids", List.of())).code())
-            .isEqualTo("not_a_channel");
         assertThat(t.other().put(url, Map.of("ids", List.of(a))).status()).isEqualTo(404);
     }
 

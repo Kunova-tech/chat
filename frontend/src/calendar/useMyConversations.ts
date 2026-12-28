@@ -5,7 +5,7 @@ import { api } from '../api/client'
 import { conversationsKey, keepNewerMessages, useConversationList } from '../api/conversations'
 import { useTeams } from '../api/teams'
 import type { Conversation } from '../api/types'
-import { conversationTitle, displayName, othersIn, usePeopleMap } from '../chat/names'
+import { channelPathName, conversationTitle, displayName, othersIn, usePeopleMap } from '../chat/names'
 
 export interface ConversationChoice {
   id: string
@@ -38,7 +38,7 @@ export function useMyConversations() {
   const result: ConversationChoice[] = []
   teams.forEach((team, i) => {
     for (const c of channelLists[i]?.data ?? []) {
-      const name = c.parentId ? `${c.parentName ?? ''} › ${c.name ?? ''}` : (c.name ?? '')
+      const name = channelPathName(c)
       result.push({ id: c.id, kind: 'channel', label: `# ${name} · ${team.name}` })
     }
   })
