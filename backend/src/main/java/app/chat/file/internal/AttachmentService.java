@@ -51,6 +51,7 @@ class AttachmentService implements MessageAttachments {
     /** 每人每小时最多上传几个文件，防止有人把硬盘塞满 */
     static final int UPLOADS_PER_HOUR = 200;
     private static final int HEAD = 128 * 1024;
+    private static final tools.jackson.databind.json.JsonMapper JSON = tools.jackson.databind.json.JsonMapper.builder().build();
     private static final Set<String> THUMBNAIL_TYPES = Set.of("image/png", "image/jpeg");
     private static final Set<String> SIZED_TYPES = Set.of("image/png", "image/jpeg", "image/gif");
 
@@ -590,6 +591,72 @@ class AttachmentService implements MessageAttachments {
         deleteAfterCommit(attachments.deleteForMessage(messageId));
     }
 
+    private static final java.util.regex.Pattern CELL = java.util.regex.Pattern.compile("[A-Z]{1,3}[1-9][0-9]{0,6}");
+    private static final int MAX_QUOTED_TEXT = 100;
+
+    @Override
+    public FileQuote quote(UUID conversationId, UUID attachmentId, Integer page, String sheet, String cell) {
+        var row = attachments.find(attachmentId)
+            .filter(a -> a.messageId() != null && a.conversationId().equals(conversationId))
+            .orElseThrow(AttachmentService::invalidQuote);
+        if (page != null) {
+            if (sheet != null || cell != null || page < 1 || page > 100_000 || !AttachmentPreviews.paged(row)) {
+                throw invalidQuote();
+            }
+            return new FileQuote(attachmentId, page, null, null, null);
+        }
+        if (sheet == null || cell == null || !CELL.matcher(cell).matches() || !AttachmentPreviews.sheet(row)) {
+            throw invalidQuote();
+        }
+        return new FileQuote(attachmentId, null, sheet, cell, cellText(attachmentId, sheet, cell));
+    }
+
+    /** 那一格里的字，从读好的表格里拿，不信网页报上来的。空的格子、表格还没读过是 null */
+    private String cellText(UUID attachmentId, String sheet, String cell) {
+        var key = attachments.previewKey(attachmentId).orElse(null);
+        if (key == null) {
+            return null;
+        }
+        int letters = (int) cell.chars().filter(Character::isLetter).count();
+        int col = org.apache.poi.ss.util.CellReference.convertColStringToIndex(cell.substring(0, letters));
+        int number = Integer.parseInt(cell.substring(letters));
+        try (InputStream in = storage.open(key)) {
+            for (var s : JSON.readTree(in).path("sheets")) {
+                if (!s.path("name").asString().equals(sheet)) {
+                    continue;
+                }
+                for (var r : s.path("rows")) {
+                    if (r.path("r").asInt() != number) {
+                        continue;
+                    }
+                    for (var c : r.path("c")) {
+                        if (c.path(0).asInt() == col) {
+                            var text = c.path(1).asString().strip().replaceAll("\\s+", " ");
+                            return text.isEmpty() ? null
+                                : text.codePointCount(0, text.length()) <= MAX_QUOTED_TEXT ? text
+                                : text.substring(0, text.offsetByCodePoints(0, MAX_QUOTED_TEXT)) + "…";
+                        }
+                    }
+                }
+                return null;
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        throw invalidQuote();
+    }
+
+    @Override
+    public Map<UUID, QuotedFile> quoted(Collection<UUID> attachmentIds) {
+        return attachments.sentByIds(attachmentIds).stream().collect(Collectors.toMap(AttachmentRow::id,
+            a -> new QuotedFile(view(a), a.messageId(), a.uploaderId(), a.createdAt())));
+    }
+
+    private static ApiException invalidQuote() {
+        return new ApiException(HttpStatus.BAD_REQUEST, "invalid_quote",
+            "You can only quote a page or cell of a file sent in this conversation");
+    }
+
     // ---- 清理（FileMaintenance 调用）----
 
     /** 记录已经删了（或者马上会被级联删掉），等事务提交后再删硬盘上的文件；没有事务就马上删 */
@@ -749,7 +816,7 @@ class AttachmentService implements MessageAttachments {
         };
     }
 
-    private static ApiException notFound() {
+    static ApiException notFound() {
         return new ApiException(HttpStatus.NOT_FOUND, "file_not_found", "File not found");
     }
 

@@ -2,7 +2,9 @@ import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { conversationPath, updateChannel, upsertConversation, useCreateTopic, useCreateWorkgroup, useDeleteChannel } from '../api/conversations'
+import {
+  conversationPath, updateChannel, upsertConversation, useConversationList, useCreateTopic, useCreateWorkgroup, useDeleteChannel,
+} from '../api/conversations'
 import type { Conversation } from '../api/types'
 import { fieldError } from '../lib/errors'
 import { Button } from '../ui/Button'
@@ -10,6 +12,8 @@ import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
 import { savePicture, useIconChooser } from './iconChooser'
+import { topicsOf } from './listRules'
+import { topicWords } from './topicHooks'
 import { WorkgroupPeoplePicker } from './workgroups'
 
 /*
@@ -20,6 +24,7 @@ import { WorkgroupPeoplePicker } from './workgroups'
 
 /**
  * 新建话题（不带 topic）或改话题的名字和图标（带 topic）。图标是一个表情，点图标按钮在弹窗里打开表情面板选，可以去掉。
+ * channel 是话题或工作组时，新建的是它的子话题（ADR-0037），成员跟着上一级，不用选。
  * workgroup：新建的是工作组（改的时候看 topic.workgroup），下面多一块从频道成员里选人。新建好直接打开它
  */
 export function TopicDialog({ channel, topic, workgroup = false, open, onClose }: {
@@ -33,7 +38,7 @@ export function TopicDialog({ channel, topic, workgroup = false, open, onClose }
   const navigate = useNavigate()
   const client = useQueryClient()
   const isWorkgroup = topic ? !!topic.workgroup : workgroup
-  const ns = isWorkgroup ? 'workgroups' : 'topics'
+  const ns = topic ? topicWords(topic) : workgroup ? 'workgroups' : channel.parentId ? 'subtopics' : 'topics'
   const createTopic = useCreateTopic(channel.id)
   const createWorkgroup = useCreateWorkgroup(channel.id)
   const create = isWorkgroup ? createWorkgroup : createTopic
@@ -104,7 +109,11 @@ export function TopicDialog({ channel, topic, workgroup = false, open, onClose }
       onClose={onClose}
     >
       <form onSubmit={(e) => void submit(e)} noValidate>
-        {!topic && <p className="dialog-text">{t(`${ns}.newLead`, { channel: channel.name ?? '' })}</p>}
+        {!topic && (
+          <p className="dialog-text">
+            {t(ns === 'subtopics' && channel.workgroup ? 'subtopics.newLeadWorkgroup' : `${ns}.newLead`, { channel: channel.name ?? '' })}
+          </p>
+        )}
         <div className="topic-name-row">
           {icon.button}
           <TextField
@@ -145,9 +154,13 @@ export function DeleteTopicDialog({ topic, open, onClose }: { topic: Conversatio
   const { t } = useTranslation()
   const navigate = useNavigate()
   const location = useLocation()
+  // 里面的子话题跟着一起删：删之前说清楚有几个；正开着其中一个也要回去
+  const siblings = useConversationList(topic.teamId).data ?? []
+  const subs = topicsOf(siblings, topic.id)
+  const [openHere, setOpenHere] = useState(false)
   const remove = useDeleteChannel(() => {
     onClose()
-    if (location.pathname.includes(topic.id) && topic.teamId && topic.parentId) {
+    if (openHere && topic.teamId && topic.parentId) {
       navigate(`/t/${topic.teamId}/c/${topic.parentId}`, { replace: true })
     }
   })
@@ -158,20 +171,26 @@ export function DeleteTopicDialog({ topic, open, onClose }: { topic: Conversatio
   return (
     <Dialog
       open={open}
-      title={t(topic.workgroup ? 'workgroups.deleteTitle' : 'topics.deleteTitle', { name: topic.name ?? '' })}
+      title={t(`${topicWords(topic)}.deleteTitle`, { name: topic.name ?? '' })}
       onClose={close}
       actions={
         <>
           <Button variant="quiet" onClick={close}>
             {t('common.cancel')}
           </Button>
-          <Button variant="danger" busy={remove.isPending} onClick={() => remove.mutate(topic.id)}>
+          <Button variant="danger" busy={remove.isPending} onClick={() => {
+              // 删成功时子话题可能已经从列表里拿掉了，先记下
+              setOpenHere([topic, ...subs].some((x) => location.pathname.includes(x.id)))
+              remove.mutate(topic.id)
+            }}
+          >
             {t('topics.deleteConfirm')}
           </Button>
         </>
       }
     >
-      <p className="dialog-text">{t(topic.workgroup ? 'workgroups.deleteBody' : 'topics.deleteBody')}</p>
+      <p className="dialog-text">{t(`${topicWords(topic)}.deleteBody`)}</p>
+      {subs.length > 0 && <p className="dialog-text">{t('subtopics.deletedToo', { count: subs.length })}</p>}
       <ErrorNotice error={remove.error} />
     </Dialog>
   )

@@ -658,6 +658,7 @@ export function CameraDialog({
       open={open}
       title={t(photoOnly ? 'chat.cameraTakePhoto' : 'chat.camera')}
       onClose={close}
+      keepOpen
       className="camera-dialog"
       // 打开时焦点放在弹窗本身：不然落在左上的关闭钮上，一打开就带一圈焦点框
       initialFocus="dialog"

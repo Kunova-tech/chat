@@ -20,6 +20,8 @@ info:
 servers:
   - url: /
 tags:
+  - name: releases
+    description: 更新内容。超级管理员自己写，所有公司的人都看得到，发布后「动态」里多一条
   - name: auth
     description: |
       登录（邮箱 + 密码）、找回密码、设密码链接。不需要登录。可以有多家公司（ADR-0025），但一个邮箱只属于一家公司，所以登录不用填公司，也没有用户名。
@@ -1783,7 +1785,7 @@ paths:
       - { name: channelId, in: path, required: true, schema: { type: string, format: uuid } }
     put:
       tags: [conversations]
-      summary: 这个频道下面的话题手动排顺序（只影响自己，左栏频道下面的顺序）。发从上到下的话题 id，编成 1..n（存在话题的 recentPosition 里）；这个频道别的话题的手动位置清空（排在最上面，照默认的最近有消息在前）。不影响频道的顺序，排频道（channel-order）也不会清掉话题的顺序
+      summary: 这个频道下面的话题手动排顺序（只影响自己，左栏频道下面的顺序）。发从上到下的话题 id，编成 1..n（存在话题的 recentPosition 里）；这个频道别的话题的手动位置清空（排在最上面，照默认的最近有消息在前）。不影响频道的顺序，排频道（channel-order）也不会清掉话题的顺序。channelId 也可以是话题或工作组，排的是它的子话题（ADR-0037）；子话题下面没有了，400 not_a_channel
       requestBody:
         required: true
         content:
@@ -2097,7 +2099,9 @@ paths:
       tags: [conversations]
       summary: |
         在频道里开一个话题（像 Telegram 群里的话题）。话题也是一个会话（type channel，parentId 是频道，isPrivate 和频道一样），自己一串消息、自己的未读；
-        话题只挂一层，话题下面不能再开。频道里的成员都能开；频道的 topicPolicy 是 managers 时只有能管这个频道的人能开（403）。
+        conversationId 也可以是话题或工作组，开的是它的子话题（ADR-0037）：parentId 是上一级，channelId 是最上面的频道。只多这一层，子话题下面不能再开。
+        子话题的成员就是上一级的成员（工作组里的只有工作组的人，别人 404），跟着上一级一起进出。工作组里的人都能开；话题里跟频道的 topicPolicy；
+        上一级关闭了只有能管它的人能开（403），里面的子话题也只有能管上一级的人能发言。删上一级时子话题一起删。频道里的成员都能开话题；频道的 topicPolicy 是 managers 时只有能管这个频道的人能开（403）。
         话题的成员就是频道的成员：建好时频道所有成员都在里面，以后跟着频道加人、移人、退出、进出团队一起变；话题自己不能加人、移人、退出（400 topic_members）。
         频道的公告模式对话题也有效；删频道时话题一起删（每个话题先推 conversation.removed）。通话只在频道里开，话题里没有
       requestBody:
@@ -2116,8 +2120,8 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Conversation" }
-        "400": { description: "not_a_channel（不是频道，或者本身就是话题）；validation_failed（名字空或太长、图标不是一个表情）" }
-        "403": { description: forbidden（频道只让能管的人开话题） }
+        "400": { description: "not_a_channel（是聊天，或者本身就是子话题）；validation_failed（名字空或太长、图标不是一个表情）" }
+        "403": { description: forbidden（频道只让能管的人开话题；上一级关闭了） }
         "404": { description: conversation_not_found（不在这个频道里） }
         "409": { description: topic_name_taken }
 
@@ -2288,7 +2292,7 @@ paths:
                   maxItems: 50
                   items: { type: string, format: uuid }
                   description: 被 @ 的人。不在会话里的人会被忽略。正文里照常写「@名字」，前端据此高亮
-                mentionsAll: { type: boolean, description: "@频道（只在频道里有效）" }
+                mentionsAll: { type: boolean, description: "@all（只在频道里有效）" }
                 attachmentIds:
                   type: array
                   maxItems: 10
@@ -2302,6 +2306,17 @@ paths:
                   description: |
                     发贴纸（任何一个包里的贴纸都行，不用先加到自己的面板）。这时 body 要是空字符串、不能带附件（400 validation_failed），
                     提及会被忽略；可以带 replyToId。贴纸按现在的样子存进消息（Message.sticker），以后被删也照样显示。贴纸不在了：400 invalid_sticker
+                fileQuote:
+                  type: object
+                  description: |
+                    引用这个会话里一个文件的位置（ADR-0038）：page，或者 sheet 加 cell。要和正文或附件一起发，不能和贴纸一起。
+                    格子里的字由服务器读。文件不在这个会话里、已撤回、没有这一格：400 invalid_quote
+                  required: [attachmentId]
+                  properties:
+                    attachmentId: { type: string, format: uuid }
+                    page: { type: integer, minimum: 1, description: 第几页（PPT 是第几张） }
+                    sheet: { type: string, description: 工作表的名字 }
+                    cell: { type: string, example: B2 }
                 linkPreview:
                   type: boolean
                   default: true
@@ -2353,7 +2368,7 @@ paths:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
     put:
       tags: [notifications]
-      summary: 这个会话的通知设置（只影响自己）。频道里 all 和 mentions 一样，都只在 @我 或 @频道 时推送
+      summary: 这个会话的通知设置（只影响自己）。频道里 all 和 mentions 一样，都只在 @我 或 @all 时推送
       requestBody:
         required: true
         content:
@@ -2822,7 +2837,7 @@ paths:
       tags: [files]
       summary: |
         在页面里播放的视频。上传的是原片，服务器在后台用 ffmpeg 转一份 1080p 的 H.264 MP4（播放版）：转好了给播放版（video/mp4），
-        还在排队、不用转（本来就小、码率不高的 H.264）、转不出来、没装 ffmpeg 的给原片。下载原片还是 /api/files/{attachmentId}。
+        不用转、但目录在文件最后的 MP4，给一份只挪了目录的（画面不变，iPhone 出画面快）；还在排队、不用转（本来就小、码率不高的 H.264）、转不出来、没装 ffmpeg 的给原片。下载原片还是 /api/files/{attachmentId}。
         支持 Range。以后不会再变的（播放版、不用转的）浏览器私有缓存一年；还在排队的是 no-cache，转好以后再打开就是播放版。
         图片（2026-12-17 起）：512 KB 以上的 JPEG、PNG，服务器在后台缩一份最长边 2560 的 JPEG（屏幕版），做好了给它（image/jpeg），
         还在排队的给原图（no-cache）；小图、gif、webp、带透明的、缩了省不到两成的一直给原图。聊天里点开大图看这个，放大细看、下载用原图。
@@ -2885,6 +2900,31 @@ paths:
         "200": { description: 图片 }
         "403": { description: not_member }
         "404": { description: file_not_found }
+
+  /api/files/{attachmentId}/preview:
+    parameters: [{ $ref: "#/components/parameters/AttachmentId" }]
+    get:
+      tags: [files]
+      summary: 在聊天里一页一页看（ADR-0038）：PDF 给原文件，Word、PPT、xls、ods、csv 给转成的 PDF（第一次要等几秒）。权限同上
+      responses:
+        "200": { description: PDF, content: { application/pdf: {} } }
+        "403": { description: not_member }
+        "404": { description: file_not_found }
+        "413": { description: preview_too_large（超过 50 MB） }
+        "415": { description: no_preview（这种文件不能这样看；xlsx 用 /sheets） }
+        "422": { description: preview_failed（坏了、有密码） }
+        "503": { description: preview_unavailable }
+
+  /api/files/{attachmentId}/sheets:
+    parameters: [{ $ref: "#/components/parameters/AttachmentId" }]
+    get:
+      tags: [files]
+      summary: xlsx、xlsm、xltx、xltm 读成表格（ADR-0038）。公式给存着的结果；隐藏的表、行、列不给。错误同 /preview
+      responses:
+        "200":
+          description: 表格
+          content: { application/json: { schema: { $ref: "#/components/schemas/Workbook" } } }
+        "415": { description: no_preview }
 
   /api/drive/items:
     get:
@@ -3733,6 +3773,7 @@ paths:
                         tag: { type: string }
                         conversationId: { type: string, format: uuid }
                         mention: { type: boolean }
+                        edited: { type: boolean, description: 编辑了消息的提醒才有，为 true }
                         senderAvatarUrl: { type: string }
 
   /api/notifications/settings:
@@ -4488,7 +4529,7 @@ paths:
       summary: 我的动态，新的在前，一页 30 条。nextCursor 为空就是没有更多了
       parameters:
         - { name: before, in: query, required: false, schema: { type: string }, description: 上一页返回的 nextCursor }
-        - { name: filter, in: query, required: false, schema: { type: string, enum: [all, unread, mentions, reactions, invites, teams], default: all }, description: 全部 / 只看未读 / 只看 @我 / 回应 / 日程邀请 / 被加进团队 }
+        - { name: filter, in: query, required: false, schema: { type: string, enum: [all, unread, mentions, reactions, invites, teams, updates], default: all }, description: 全部 / 只看未读 / 只看 @我 / 回应 / 日程邀请 / 被加进团队 / 更新内容 }
       responses:
         "200":
           description: OK
@@ -4541,6 +4582,96 @@ paths:
       summary: 全部标为已读。我的其他设备收到 activity.read（all: true）
       responses:
         "204": { description: 已读 }
+
+  /api/releases:
+    get:
+      tags: [releases]
+      summary: 发布过的更新内容，新的在前（所有公司共用）。第一个的 version 就是现在的版本
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Release" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /api/platform/releases:
+    get:
+      tags: [releases]
+      summary: 写更新的页面：草稿和发布过的（只有超级管理员）
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReleaseBoard" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/PlatformNotFound" }
+    post:
+      tags: [releases]
+      summary: 发布一版
+      description: |
+        版本号「大版本.功能.修复」：big 加第一段，有 new 的加第二段，只有 better、fixed 加第三段，后面的归零；第一版是 1.0.0。
+        version 要和服务器算出来的一样（免得点两下、两个人同时发多出一版）。草稿跟着删掉。
+        所有公司里能登录的人（包括自己）「动态」里多一条 release，在线的收到 activity.created。不能收回。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: "#/components/schemas/SaveReleaseRequest" }
+                - { type: object, required: [version], properties: { version: { type: string, example: 1.2.0 } } }
+      responses:
+        "201":
+          description: 已发布
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Release" }
+        "400": { description: "validation_failed：一条都没有、有的没写标题，或者太长" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/PlatformNotFound" }
+        "409": { description: "release_version_changed：刚有人发布过，版本号变了" }
+
+  /api/platform/releases/draft:
+    put:
+      tags: [releases]
+      summary: 存草稿（只有一份，盖掉旧的；一条字都没有就删掉草稿）。标题可以还没写
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveReleaseRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReleaseBoard" }
+        "400": { description: validation_failed }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/PlatformNotFound" }
+
+  /api/platform/releases/{releaseId}:
+    put:
+      tags: [releases]
+      summary: 改发布过的内容。版本号不变（big 不看），不再提醒大家
+      parameters:
+        - { name: releaseId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SaveReleaseRequest" }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Release" }
+        "400": { description: "validation_failed：一条都没有，或者有的没写标题" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: "release_not_found：没有这一版；not_found：不是超级管理员" }
 
   /api/stickers:
     get:
@@ -4964,6 +5095,64 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+<<<<<<< HEAD
+    ReleaseItem:
+      type: object
+      required: [tag, title, detail, titleEn, detailEn]
+      properties:
+        tag: { type: string, enum: [new, better, fixed], description: 新增 / 优化 / 修复 }
+        title: { type: [string, "null"], maxLength: 80, description: 发布过的一定有 }
+        detail: { type: [string, "null"], maxLength: 200 }
+        titleEn: { type: [string, "null"], maxLength: 120, description: 没写时英文界面显示中文 }
+        detailEn: { type: [string, "null"], maxLength: 300 }
+    SaveReleaseRequest:
+      type: object
+      required: [items, big]
+      properties:
+        items: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/ReleaseItem" } }
+        big: { type: boolean, description: 这次是大改版 }
+    Release:
+      type: object
+      required: [id, version, publishedAt, items]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: string, example: 1.2.0 }
+        publishedAt: { type: string, format: date-time }
+        items: { type: array, items: { $ref: "#/components/schemas/ReleaseItem" } }
+    ReleaseBoard:
+      type: object
+      required: [draft, published]
+      properties:
+        draft:
+          type: [object, "null"]
+          required: [items, big, updatedAt]
+          properties:
+            items: { type: array, items: { $ref: "#/components/schemas/ReleaseItem" } }
+            big: { type: boolean }
+            updatedAt: { type: string, format: date-time }
+        published: { type: array, items: { $ref: "#/components/schemas/Release" } }
+=======
+    Workbook:
+      type: object
+      properties:
+        styles:
+          type: array
+          items:
+            type: object
+            description: b 粗体、bg 底色、fg 字色（#rrggbb）、al 对齐；没有的不给
+            properties: { b: { type: boolean }, bg: { type: string }, fg: { type: string }, al: { type: string, enum: [left, center, right] } }
+        sheets:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              cols: { type: array, description: 列宽（像素），i 从 0 起，w 为 0 是隐藏, items: { type: object, properties: { i: { type: integer }, w: { type: integer } } } }
+              rows: { type: array, description: "r 是行号（1 起），c 里每格是 [列（0 起）, 显示的字, styles 里的第几个]", items: { type: object, properties: { r: { type: integer }, c: { type: array, items: { type: array, items: {} } } } } }
+              merges: { type: array, description: "[第一行, 第一列, 最后一行, 最后一列]", items: { type: array, items: { type: integer } } }
+              hiddenRows: { type: array, items: { type: integer } }
+              cut: { type: boolean, description: 太大，只给了前面一部分 }
+>>>>>>> origin/main
     MyPresence:
       type: object
       required: [status]
@@ -5387,7 +5576,7 @@ components:
         lastSeq: { type: integer, format: int64 }
         lastReadSeq: { type: integer, format: int64, description: 我读到的位置；不是成员时为 0 }
         unreadCount: { type: integer, format: int64 }
-        mentionCount: { type: integer, format: int64, description: 读到的位置之后、提到我（或 @频道）的消息数，侧栏标「需要你处理」 }
+        mentionCount: { type: integer, format: int64, description: 读到的位置之后、提到我（或 @all）的消息数，侧栏标「需要你处理」 }
         pinned: { type: boolean, description: 我有没有置顶它 }
         pinPosition: { type: [number, "null"], format: double, description: 我的置顶顺序，数字小的在上面，只在同一视图里比较；没置顶是 null }
         recentPosition: { type: [number, "null"], format: double, description: "我在下面那一组（聊天的「最近」，或者这个团队的「频道」）里手动排的位置，数字小的在上面；没排过是 null（排在有位置的前面，照默认顺序：「最近」按时间，「频道」默认频道在前、其余按名字）。只要这一组里我有任何一个有位置，这一组就按手动顺序排。私聊和小群一有新消息，所有人在它上面的位置都清掉（跳到最上面）；频道不会" }
@@ -5413,8 +5602,11 @@ components:
           type: string
           enum: [everyone, leaders]
           description: 谁能发消息。leaders 是公告模式（只有频道），只有团队负责人和在团队里的公司管理员能发；私聊和小群永远是 everyone
-        parentId: { type: [string, "null"], format: uuid, description: 话题所属的频道；频道、聊天是 null }
-        parentName: { type: [string, "null"], description: 话题所属频道的名字（左栏、标题写「# 频道 › 话题」用）；不是话题是 null }
+        parentId: { type: [string, "null"], format: uuid, description: 话题所属的频道，子话题的上一级（话题或工作组）；频道、聊天是 null }
+        parentName: { type: [string, "null"], description: 上一级的名字（左栏、标题写「# 频道 › 话题」用）；不是话题是 null }
+        channelId: { type: [string, "null"], format: uuid, description: 话题、工作组、子话题最上面的频道（ADR-0037）；和 parentId 不一样的就是子话题；频道、聊天是 null }
+        channelName: { type: [string, "null"], description: channelId 那个频道的名字 }
+        parentWorkgroup: { type: boolean, description: 是工作组里的子话题，只有工作组的人看得到 }
         topicIcon: { type: [string, "null"], description: 频道、话题的表情图标（一个表情）；没选是 null。同时有 iconUrl 时客户端显示图片 }
         closed: { type: boolean, description: 话题关闭了（只有开话题的人和能管频道的人能发言）；不是话题总是 false }
         topicPolicy: { type: string, enum: [everyone, managers], description: 频道里谁能开话题；话题、聊天总是 everyone }
@@ -5568,6 +5760,18 @@ components:
           description: |
             贴纸消息才有（body 为空字符串）；普通消息为 null，撤回后也是 null。贴纸消息能回复、加表情、置顶、转发（转发的还是这张贴纸）、撤回，
             不能编辑（400 sticker_readonly），不出现在搜索里。通知文字是「贴纸 😂」
+        fileQuote:
+          type: object
+          description: 引用的文件位置（ADR-0038）；没有引用时没有这个字段。文件撤回了只有 attachment（null）
+          properties:
+            attachment: { oneOf: [{ $ref: "#/components/schemas/Attachment" }, { type: "null" }] }
+            messageId: { type: string, format: uuid, description: 文件在哪条消息里 }
+            senderId: { type: string, format: uuid }
+            sentAt: { type: string, format: date-time }
+            page: { type: integer }
+            sheet: { type: string }
+            cell: { type: string }
+            text: { type: string, description: 引用时格子里的字；空格子没有 }
         linkPreview:
           oneOf:
             - $ref: "#/components/schemas/LinkPreview"
@@ -5867,10 +6071,10 @@ components:
       required: [id, kind, createdAt, read, actor, conversation, message, emoji, event, team]
       description: |
         一条动态。不适用的字段是 null：mention / reply / reaction 有 conversation 和 message，reaction 还有 emoji；
-        calendar_invite 有 event；team_added 有 team（管理员加的，没有 actor）；file_shared 有 file（网盘里分享给我的，actor 是分享的人）；file_comment 有 file（文件评论里提到我、回复了我的评论，actor 是写评论的人）
+        calendar_invite 有 event；team_added 有 team（管理员加的，没有 actor）；file_shared 有 file（网盘里分享给我的，actor 是分享的人）；file_comment 有 file（文件评论里提到我、回复了我的评论，actor 是写评论的人）；release 有 release（发布了一版更新内容，没有 actor）
       properties:
         id: { type: string, format: uuid }
-        kind: { type: string, enum: [mention, reply, reaction, calendar_invite, team_added, file_shared, file_comment] }
+        kind: { type: string, enum: [mention, reply, reaction, calendar_invite, team_added, file_shared, file_comment, release] }
         createdAt: { type: string, format: date-time }
         read: { type: boolean }
         actor:
@@ -5924,6 +6128,16 @@ components:
             id: { type: string, format: uuid }
             name: { type: string }
             folder: { type: boolean }
+        release:
+          type: [object, "null"]
+          required: [id, version, title, titleEn, count]
+          description: release：发布的一版更新内容。title 是第一条的标题，count 一共几条
+          properties:
+            id: { type: string, format: uuid }
+            version: { type: string }
+            title: { type: string }
+            titleEn: { type: [string, "null"] }
+            count: { type: integer }
 
     ActivityPage:
       type: object
@@ -5953,7 +6167,7 @@ components:
           properties:
             id: { type: string, format: uuid }
             kind: { type: string, enum: [channel, group, dm, self] }
-            title: { type: string, nullable: true, description: 频道和小群的名字，私聊没有 }
+            title: { type: [string, "null"], description: 频道和小群的名字，私聊没有 }
             teamId: { type: string, format: uuid, nullable: true, description: 只有频道有 }
         organizer:
           type: object

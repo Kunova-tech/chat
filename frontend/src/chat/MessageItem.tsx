@@ -7,6 +7,7 @@ import { usePeople } from '../api/users'
 import { CallRecordCard } from '../calls/CallRecordCard'
 import { Avatar } from '../ui/Avatar'
 import { AttachmentList } from './Attachments'
+import { FileQuoteCard } from './FileQuoteCard'
 import { IMAGE_MARK, plainText } from './inlineImages'
 import { centerInList, flashMessage } from './flash'
 import { ErrorNotice } from '../ui/ErrorNotice'
@@ -14,7 +15,7 @@ import { CheckIcon, PencilIcon, ReplyIcon } from '../ui/icons'
 import { EditHistoryDialog } from './EditHistoryDialog'
 import { startEdit, useEditDraft } from './editDraft'
 import { startReply } from './replyDraft'
-import { editedTime, fullTime, mentionTokens, time, type Token } from './messageFormat'
+import { editedTime, fullTime, mentionTokens, time, tokenAt, type Token } from './messageFormat'
 import { useMessageStore } from './messageStore'
 import { avatarOf, displayName, type MemberMap } from './names'
 import { MessageActions } from './MessageActions'
@@ -278,13 +279,13 @@ export function MessageText({ body, tokens }: { body: string; tokens: Token[] })
   let i = 0
   let plain = ''
   while (i < body.length) {
-    const hit = body[i] === '@' ? sorted.find((tk) => body.startsWith(tk.text, i)) : undefined
+    const hit = body[i] === '@' ? sorted.find((tk) => tokenAt(body, i, tk)) : undefined
     if (hit) {
       if (plain) parts.push(<LinkedText key={`t${i}`} text={plain} />)
       plain = ''
       parts.push(
         <span key={i} className={`mention${hit.me ? ' is-me' : ''}`}>
-          {hit.text}
+          {body.slice(i, i + hit.text.length)}
         </span>,
       )
       i += hit.text.length
@@ -670,7 +671,7 @@ function MessageItemView({
   // 链接卡片：撤回了、正文里已经没有网址（服务器还没来得及推新版本）就不画
   const showCard = !!m.linkPreview && !m.deletedAt && m.body.includes(m.linkPreview.url)
   const attachments = m.attachments ?? []
-  const bare = m.body === '' && ((!m.replyToId && !m.forwardedFrom && attachments.length > 0) || !!m.sticker)
+  const bare = m.body === '' && ((!m.replyToId && !m.forwardedFrom && !m.fileQuote && attachments.length > 0) || !!m.sticker)
   // 链接卡片下面只有文字时，时间跟在文字最后一行；还有附件的话在附件下面
   const stampInCard = phone && showCard && attachments.length === 0
   // 鼠标右键一行（气泡或旁边的空白）：在鼠标的位置弹出操作菜单（像 Telegram），里面有「多选」
@@ -773,6 +774,7 @@ function MessageItemView({
             {m.replyToId && (
               <Quote conversationId={m.conversationId} replyToId={m.replyToId} preview={m.replyTo} members={members} />
             )}
+            {m.fileQuote && !m.deletedAt && <FileQuoteCard quote={m.fileQuote} />}
           </>
         }
         mine={mine}
@@ -838,7 +840,7 @@ function MessageItemView({
           ) : (
             <MessageText body={m.body} tokens={tokens} />
           ))}
-        <AttachmentList attachments={attachments} body={m.body} renderText={(text) => <MessageText body={text} tokens={tokens} />} />
+        <AttachmentList source={m} attachments={attachments} body={m.body} renderText={(text) => <MessageText body={text} tokens={tokens} />} />
       </Bubble>
       {card !== 'never' && <PersonCard userId={m.senderId} open={card === 'open'} onClose={() => setCard('closed')} />}
       {history !== 'never' && (

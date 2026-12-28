@@ -26,14 +26,15 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
                            String notifyLevel, String postPolicy, Double recentPosition, String iconKey,
                            UUID createdBy, long clearedSeq, UUID ownerId, List<UUID> adminIds, String managePolicy,
                            UUID parentId, String topicIcon, boolean closed, String topicPolicy, String parentName,
-                           boolean workgroup, LastMessageRow lastMessage) {
+                           boolean workgroup, UUID channelId, String channelName, boolean parentWorkgroup,
+                           LastMessageRow lastMessage) {
 
         /** 频道和频道的话题都算 channel */
         boolean isChannel() {
             return "channel".equals(type);
         }
 
-        /** 频道下面的话题（V42），工作组也算 */
+        /** 频道下面的话题（V42），工作组、子话题也算 */
         boolean isTopic() {
             return parentId != null;
         }
@@ -43,9 +44,17 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
             return workgroup;
         }
 
-        /** 通知、动态里显示的名字：话题带上所属频道「AIOS › 需求讨论」 */
+        /** 话题或工作组里再开的子话题（ADR-0037）：上一级不是频道。成员跟着上一级 */
+        boolean isSubtopic() {
+            return isTopic() && !parentId.equals(channelId);
+        }
+
+        /** 通知、动态里显示的名字：话题带上所属频道「AIOS › 需求讨论」，子话题三段都写 */
         String fullName() {
-            return isTopic() && parentName != null ? parentName + " › " + name : name;
+            if (!isTopic() || parentName == null) {
+                return name;
+            }
+            return (isSubtopic() && channelName != null ? channelName + " › " : "") + parentName + " › " + name;
         }
 
         boolean isGroup() {
@@ -98,7 +107,8 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
                coalesce(m.notify_level, 'all') AS notify_level, c.post_policy, m.recent_position, c.icon_key,
                c.created_by, coalesce(m.cleared_seq, 0) AS cleared_seq, c.owner_id, c.manage_policy,
                c.parent_id, c.topic_icon, c.closed, c.topic_policy, c.workgroup,
-               (SELECT p.name FROM conversations p WHERE p.id = c.parent_id) AS parent_name,
+               p.name AS parent_name, coalesce(p.workgroup, false) AS parent_workgroup,
+               coalesce(g.id, p.id) AS channel_id, coalesce(g.name, p.name) AS channel_name,
                ARRAY(SELECT a.user_id FROM conversation_members a
                      WHERE a.conversation_id = c.id AND a.group_admin ORDER BY a.joined_at) AS admin_ids,
                pv.id AS pv_id, pv.seq AS pv_seq, pv.sender_id AS pv_sender, left(pv.body, 400) AS pv_body,
@@ -111,6 +121,8 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
                (SELECT CASE WHEN f.round THEN coalesce(f.video_ms, 0) END FROM attachments f WHERE f.message_id = pv.id
                 ORDER BY f.position LIMIT 1) AS pv_round_ms
         FROM conversations c
+        LEFT JOIN conversations p ON p.id = c.parent_id
+        LEFT JOIN conversations g ON g.id = p.parent_id
         LEFT JOIN conversation_members m ON m.conversation_id = c.id AND m.user_id = :user
         LEFT JOIN LATERAL (
             SELECT x.id, x.seq, x.sender_id, x.body, x.deleted_at, x.system_event, x.call_info, x.sticker
@@ -199,7 +211,8 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
 
     /** 团队的标准频道（不是私密的，默认频道也是）和它们的话题：团队全员都在里面。频道排在它的话题前面。 */
     List<UUID> standardChannels(UUID teamId) {
-        return jdbc.sql("SELECT id FROM conversations WHERE team_id = :team AND type = 'channel' AND NOT is_private ORDER BY parent_id NULLS FIRST")
+        return jdbc.sql("SELECT id FROM conversations WHERE team_id = :team AND type = 'channel' AND NOT is_private "
+                + "ORDER BY parent_id IS NOT NULL, created_at, id")
             .param("team", teamId).query(UUID.class).list();
     }
 
@@ -268,11 +281,12 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
         if (conversationIds.isEmpty()) {
             return result;
         }
-        // 话题的名字带上所属频道：「AIOS › 需求讨论」，搜索、动态、通知里一看就知道是哪个频道的分支
+        // 话题的名字带上所属频道：「AIOS › 需求讨论」（子话题再多一段），搜索、动态、通知里一看就知道是哪个频道的分支
         jdbc.sql("""
-                SELECT c.id, c.type, CASE WHEN p.id IS NULL THEN c.name ELSE p.name || ' › ' || c.name END AS name,
+                SELECT c.id, c.type, concat_ws(' › ', g.name, p.name, c.name) AS name,
                        c.team_id
                 FROM conversations c LEFT JOIN conversations p ON p.id = c.parent_id
+                LEFT JOIN conversations g ON g.id = p.parent_id
                 WHERE c.id IN (:ids)
                 """)
             .param("ids", conversationIds)
@@ -361,16 +375,37 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
         return id;
     }
 
-    /** 这个频道下面的话题和工作组，按开的先后。 */
+    /** 这个频道（或话题、工作组）下面的全部：话题、工作组和它们的子话题，按开的先后（上一级总在子话题前面）。 */
     List<UUID> topicIds(UUID channelId) {
-        return jdbc.sql("SELECT id FROM conversations WHERE parent_id = :c ORDER BY created_at, id")
+        return jdbc.sql("""
+                SELECT id FROM conversations
+                WHERE parent_id = :c OR parent_id IN (SELECT id FROM conversations WHERE parent_id = :c)
+                ORDER BY created_at, id
+                """)
             .param("c", channelId).query(UUID.class).list();
     }
 
-    /** 这个频道下面的话题，不算工作组：成员跟着频道的那些 */
+    /**
+     * 成员跟着这个频道（或话题、工作组）走的那些：它的话题和话题里的子话题。
+     * 不算工作组，也不算工作组里的子话题（那些跟着工作组，频道里别的人看不到）
+     */
     List<UUID> plainTopicIds(UUID channelId) {
-        return jdbc.sql("SELECT id FROM conversations WHERE parent_id = :c AND NOT workgroup ORDER BY created_at, id")
+        return jdbc.sql("""
+                SELECT id FROM conversations
+                WHERE NOT workgroup AND (parent_id = :c
+                    OR parent_id IN (SELECT id FROM conversations WHERE parent_id = :c AND NOT workgroup))
+                ORDER BY created_at, id
+                """)
             .param("c", channelId).query(UUID.class).list();
+    }
+
+    /**
+     * 锁住这个会话直接下面的话题、工作组：进出成员时先锁，正在开的子话题（开的时候锁着上一级）
+     * 不会照着旧名单把刚移出的人又放进去
+     */
+    void lockTopics(UUID parentId) {
+        jdbc.sql("SELECT id FROM conversations WHERE parent_id = :c ORDER BY id FOR UPDATE")
+            .param("c", parentId).query(UUID.class).list();
     }
 
     /** 这个频道下面的工作组 */
@@ -557,6 +592,17 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
     boolean removeMember(UUID conversationId, UUID userId) {
         return jdbc.sql("DELETE FROM conversation_members WHERE conversation_id = :c AND user_id = :user")
             .param("c", conversationId).param("user", userId).update() == 1;
+    }
+
+    /** 移出团队前先锁住他在的频道（频道在前，话题、工作组在后，和别处的顺序一样）：等正在开的话题开完，不把他漏在里面 */
+    void lockChannelsOf(UUID teamId, UUID userId) {
+        jdbc.sql("""
+                SELECT c.id FROM conversations c
+                WHERE c.id IN (SELECT conversation_id FROM conversation_members WHERE team_id = :team AND user_id = :user)
+                ORDER BY c.parent_id IS NOT NULL, c.id
+                FOR UPDATE
+                """)
+            .param("team", teamId).param("user", userId).query(UUID.class).list();
     }
 
     /** 移出团队时，把他从这个团队的所有频道里删掉，返回这些频道的 ID（聊天的成员行没有团队 id，不会被碰）。 */
@@ -785,6 +831,7 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
             rs.getString("topic_policy"),
             rs.getString("parent_name"),
             rs.getBoolean("workgroup"),
+            rs.getObject("channel_id", UUID.class), rs.getString("channel_name"), rs.getBoolean("parent_workgroup"),
             rs.getObject("pv_id", UUID.class) == null ? null : new LastMessageRow(
                 rs.getLong("pv_seq"),
                 rs.getObject("pv_sender", UUID.class),

@@ -181,6 +181,41 @@ class NotificationFlowTests extends IntegrationTest {
         assertThat(push.topic()).isEqualTo(t.general().replace("-", ""));
     }
 
+    /** 编辑了消息也提醒（浏览器推送和 notification 事件）；没改内容、编辑的人自己、自己删掉了那条的人不提醒 */
+    @Test
+    void editingAMessageNotifiesTheOthersAgain() throws Exception {
+        var t = team();
+        var endpoint = subscribe(t.member(), "fcm.googleapis.com");
+        var own = subscribe(t.admin(), "updates.push.services.mozilla.com");
+        var chat = dm(t);
+        var posted = t.admin().post("/api/conversations/" + chat + "/messages", Map.of(
+            "clientMsgId", UUID.randomUUID().toString(), "body", "三点开会", "mentionIds", List.of()));
+        var path = "/api/messages/" + posted.json().path("id").asString();
+        pushes.await(endpoint, 1);
+
+        // 读过了的消息被编辑，照样提醒
+        t.member().post("/api/conversations/" + chat + "/read", Map.of("seq", posted.json().path("seq").asLong()));
+        try (var socket = StompTestClient.connect(port, t.member())) {
+            assertThat(t.admin().patch(path, Map.of("body", "四点开会")).status()).isEqualTo(200);
+            var data = socket.await("notification").path("data");
+            assertThat(data.path("title").asString()).isEqualTo("Admin 编辑了消息");
+            assertThat(data.path("body").asString()).isEqualTo("四点开会");
+            assertThat(data.path("edited").asBoolean()).isTrue();
+        }
+        assertThat(pushes.await(endpoint, 2).get(1).payload().path("body").asString()).isEqualTo("四点开会");
+
+        // 内容没变：不提醒
+        assertThat(t.admin().patch(path, Map.of("body", "四点开会")).status()).isEqualTo(200);
+        flush(t, endpoint, 3);
+        // 自己删掉了那条：再编辑也不提醒
+        assertThat(t.member().post("/api/messages/hide", Map.of("messageIds",
+            List.of(posted.json().path("id").asString()))).status()).isLessThan(300);
+        assertThat(t.admin().patch(path, Map.of("body", "五点开会")).status()).isEqualTo(200);
+        Thread.sleep(1000);
+        flush(t, endpoint, 4);
+        assertThat(pushes.to(own)).isEmpty();
+    }
+
     @Test
     void aChannelSetToMentionsOnlyPushesOnlyMentions() throws Exception {
         var t = team();

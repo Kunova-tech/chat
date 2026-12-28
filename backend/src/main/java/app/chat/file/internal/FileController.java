@@ -39,8 +39,11 @@ class FileController {
     private final AttachmentService attachments;
     private final UploadSessions uploads;
     private final DriveDownloads downloads;
+    private final AttachmentPreviews previews;
 
-    FileController(AttachmentService attachments, UploadSessions uploads, DriveDownloads downloads) {
+    FileController(AttachmentService attachments, UploadSessions uploads, DriveDownloads downloads,
+                   AttachmentPreviews previews) {
+        this.previews = previews;
         this.attachments = attachments;
         this.downloads = downloads;
         this.uploads = uploads;
@@ -139,6 +142,26 @@ class FileController {
             : CacheControl.noCache().cachePrivate());
         return builder.header(HttpHeaders.ACCEPT_RANGES, "bytes")
             .body(new StoredFile(attachments, play.key(), play.size()));
+    }
+
+    /** 在聊天里一页页看的 PDF：PDF 原文件，或者 Word、PPT 转成的。页面里用 pdf.js 取来画，所以按下载给 */
+    @GetMapping("/api/files/{attachmentId}/preview")
+    ResponseEntity<Resource> preview(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID attachmentId)
+        throws IOException {
+        return prepared(previews.pages(attachmentId, user.id()), MediaType.APPLICATION_PDF);
+    }
+
+    /** 在聊天里看的 Excel 表格（SheetGrids.Grid） */
+    @GetMapping("/api/files/{attachmentId}/sheets")
+    ResponseEntity<Resource> sheets(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID attachmentId)
+        throws IOException {
+        return prepared(previews.sheets(attachmentId, user.id()), MediaType.APPLICATION_JSON);
+    }
+
+    private ResponseEntity<Resource> prepared(AttachmentPreviews.Preview file, MediaType type) throws IOException {
+        // 撤回以后不能再从浏览器缓存里打开，所以每次都来问
+        return headers(file.row(), null, CacheControl.noStore()).contentType(type)
+            .body(new InputStreamResource(attachments.open(file.key())));
     }
 
     private ResponseEntity<Resource> serve(AttachmentService.Download file, boolean forceDownload)

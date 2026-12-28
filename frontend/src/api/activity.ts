@@ -1,9 +1,10 @@
 // 动态（通知中心）接口，见 docs/api/openapi.yaml 的 activity 和 docs/superpowers/specs/2026-12-08-activity-feed-design.md
 import { useInfiniteQuery, useQuery, type InfiniteData, type QueryClient } from '@tanstack/react-query'
 import { api, post } from './client'
+import { releasesKey } from './releases'
 
-export type ActivityKind = 'mention' | 'reply' | 'reaction' | 'calendar_invite' | 'team_added' | 'file_shared' | 'file_comment'
-export type ActivityFilter = 'all' | 'unread' | 'mentions' | 'reactions' | 'invites' | 'teams'
+export type ActivityKind = 'mention' | 'reply' | 'reaction' | 'calendar_invite' | 'team_added' | 'file_shared' | 'file_comment' | 'release'
+export type ActivityFilter = 'all' | 'unread' | 'mentions' | 'reactions' | 'invites' | 'teams' | 'updates'
 
 export interface ActivityItem {
   id: string
@@ -31,6 +32,8 @@ export interface ActivityItem {
   team: { id: string; name: string } | null
   /** 网盘里分享给我的文件或文件夹（file_shared）；评论里提到我的文件（file_comment） */
   file?: { id: string; name: string; folder: boolean } | null
+  /** 发布的一版更新内容（release，没有 actor）：第一条的标题、一共几条 */
+  release?: { id: string; version: string; title: string; titleEn: string | null; count: number } | null
 }
 
 export interface ActivityPage {
@@ -97,6 +100,7 @@ const KIND_OF: Partial<Record<ActivityFilter, ActivityKind>> = {
   reactions: 'reaction',
   invites: 'calendar_invite',
   teams: 'team_added',
+  updates: 'release',
 }
 
 const matches = (filter: ActivityFilter, item: ActivityItem) =>
@@ -108,6 +112,8 @@ const matches = (filter: ActivityFilter, item: ActivityItem) =>
  */
 export function applyActivityCreated(client: QueryClient, item: ActivityItem) {
   const before = cached(client, item.id)
+  // 又发布了一版：更新内容的页面、「关于」里的版本号跟着换
+  if (item.kind === 'release') void client.invalidateQueries({ queryKey: releasesKey })
   for (const [key, data] of lists(client)) {
     if (!data) continue
     const filter = key[2] as ActivityFilter

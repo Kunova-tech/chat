@@ -64,6 +64,8 @@ const KNOWN = new Set([
   'company_delete_blocked',
   'cannot_delete_own_company',
   'cannot_disable_own_company',
+  'release_version_changed',
+  'release_not_found',
   'cannot_target_platform_admin',
   'admin_not_found',
   'calls_unavailable',

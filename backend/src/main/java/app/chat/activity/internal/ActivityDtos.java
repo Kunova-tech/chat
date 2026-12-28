@@ -36,10 +36,14 @@ final class ActivityDtos {
     record FileRef(UUID id, String name, boolean folder) {
     }
 
-    /** kind：mention / reply / reaction / calendar_invite / team_added / file_shared / file_comment；不适用的字段为 null。 */
+    /** 发布的一版更新内容：版本号、第一条的标题（titleEn 没写是 null）、一共几条 */
+    record ReleaseRef(UUID id, String version, String title, String titleEn, int count) {
+    }
+
+    /** kind：mention / reply / reaction / calendar_invite / team_added / file_shared / file_comment / release；不适用的字段为 null。 */
     record ActivityView(UUID id, String kind, Instant createdAt, boolean read, Person actor,
                         ConversationRef conversation, MessageRef message, String emoji, EventRef event, TeamRef team,
-                        FileRef file) {
+                        FileRef file, ReleaseRef release) {
     }
 
     record ActivityPage(List<ActivityView> items, String nextCursor) {

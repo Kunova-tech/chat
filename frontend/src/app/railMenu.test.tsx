@@ -126,13 +126,13 @@ describe('rail avatar', () => {
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/admin?tab=companies'))
   })
 
-  it('a super admin who is not a company admin still gets into admin, companies only', async () => {
+  it('a super admin who is not a company admin still gets into admin, companies and updates only', async () => {
     const { router } = renderAt('/chat', backend(me({ role: 'employee', platformAdmin: true })))
     const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
     fireEvent.click(await within(rail).findByRole('link', { name: '管理' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/admin'))
     const tabs = await screen.findByRole('tablist', { name: '管理后台的分页' })
-    expect(within(tabs).getAllByRole('tab').map((x) => x.textContent)).toEqual(['所有公司'])
+    expect(within(tabs).getAllByRole('tab').map((x) => x.textContent)).toEqual(['所有公司', '更新内容'])
   })
 
   it('companyAdminsHaveNoCompaniesPage', async () => {

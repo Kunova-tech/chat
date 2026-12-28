@@ -4,12 +4,48 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import app.chat.file.internal.VideoPlays.Plan;
 import app.chat.file.internal.VideoPlays.Probe;
+import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** 视频的播放版：从 ffmpeg 的输出读视频信息，定转不转、怎么转（真的转码在 FileFlowTests，要装了 ffmpeg） */
 class VideoPlaysTests {
 
     private static final long MB = 1024 * 1024;
+
+    /** 目录（moov）在画面数据后面的才要挪 */
+    @Test
+    void findsVideosWithTheirIndexAtTheEnd(@TempDir Path dir) throws Exception {
+        assertThat(VideoPlays.indexAtEnd(file(dir, "ftyp", "mdat", "moov"))).isTrue();
+        assertThat(VideoPlays.indexAtEnd(file(dir, "ftyp", "wide", "mdat", "moov"))).isTrue();
+        assertThat(VideoPlays.indexAtEnd(file(dir, "ftyp", "moov", "mdat"))).isFalse();
+        assertThat(VideoPlays.indexAtEnd(file(dir, "ftyp", "moov", "moof", "mdat"))).isFalse();
+        // 没有目录（坏的）、不是 MP4、空文件
+        assertThat(VideoPlays.indexAtEnd(file(dir, "ftyp", "mdat"))).isFalse();
+        assertThat(VideoPlays.indexAtEnd(file(dir, "RIFF", "mdat", "moov"))).isFalse();
+        assertThat(VideoPlays.indexAtEnd(file(dir))).isFalse();
+    }
+
+    /** 画面数据的大小写在 8 个字节里（相机录的大文件） */
+    @Test
+    void readsLongBoxSizes(@TempDir Path dir) throws Exception {
+        var bytes = ByteBuffer.allocate(16 + 24 + 16);
+        bytes.putInt(16).put("ftyp".getBytes()).putLong(0);
+        bytes.putInt(1).put("mdat".getBytes()).putLong(24).putLong(0);
+        bytes.putInt(16).put("moov".getBytes()).putLong(0);
+        assertThat(VideoPlays.indexAtEnd(Files.write(dir.resolve("long.mp4"), bytes.array()))).isTrue();
+    }
+
+    /** 每一块 16 个字节：大小、名字、8 个字节的内容 */
+    private static Path file(Path dir, String... boxes) throws Exception {
+        var bytes = ByteBuffer.allocate(16 * boxes.length);
+        for (var box : boxes) {
+            bytes.putInt(16).put(box.getBytes()).putLong(0);
+        }
+        return Files.write(dir.resolve(String.join("-", boxes) + ".mp4"), bytes.array());
+    }
 
     @Test
     void readsCodecSizeAndFrameRateFromWhatFfmpegPrints() {
