@@ -99,6 +99,9 @@ test('topics are branches of a channel: open, chat, see unread, close', async ({
   await leader.page.getByRole('menuitem', { name: '新话题' }).click()
   const topicDialog = leader.page.getByRole('dialog', { name: '在 # AIOS 里新建话题' })
   await topicDialog.getByLabel('话题名').fill('需求讨论')
+  // 填了一半误点到弹窗外面：不关，填的还在
+  await leader.page.mouse.click(5, 5)
+  await expect(topicDialog.getByLabel('话题名')).toHaveValue('需求讨论')
   await topicDialog.getByRole('button', { name: '选话题图标' }).click()
   const search = topicDialog.getByRole('searchbox')
   await search.fill('bulb')
