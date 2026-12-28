@@ -98,6 +98,17 @@ class PushRulesTests {
         assertThat(title("dm", null, me, false, ME, false)).isEqualTo("Ann");
     }
 
+    @Test
+    void editsSayTheMessageWasEdited() {
+        var channel = PushNotifier.payload(event("channel", Set.of(ME), false, "改到四点", 0), "Ann", null, false, ME, true);
+        assertThat(channel).containsEntry("title", "Ann 编辑了消息 · #design").containsEntry("body", "改到四点")
+            .containsEntry("mention", true).containsEntry("edited", true);
+        var dm = event("dm", Set.of(), false, "hi", 0);
+        assertThat(PushNotifier.payload(dm, "Ann", null, false, ME, true)).containsEntry("title", "Ann 编辑了消息");
+        assertThat(PushNotifier.payload(dm, "Ann", null, true, ME, true)).containsEntry("title", "Ann edited a message");
+        assertThat(PushNotifier.payload(dm, "Ann", null, true, ME)).doesNotContainKey("edited");
+    }
+
     private static final Set<DayOfWeek> NONE = Set.of();
 
     @Test

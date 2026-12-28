@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, type QueryClient } from '@tanstack/react-query'
 import { useSyncExternalStore } from 'react'
 import { deviceTimeZone } from '../api/calendar'
 import { api } from '../api/client'
@@ -47,6 +47,11 @@ export const NO_FILTER: SharedFilter = { sender: '', order: 'newest', q: '' }
 
 export const sharedFilesKey = (conversationId: string, kind: SharedKind = 'all', filter: SharedFilter = NO_FILTER) =>
   ['conversations', conversationId, 'files', kind, filter.order, filter.sender, kind === 'files' ? filter.q : ''] as const
+
+/** 有消息删掉、撤回了：这个会话的「文件」（媒体、文件、链接，各种筛选）和上面的个数都重新拉 */
+export function refreshShared(client: QueryClient, conversationId: string) {
+  for (const list of ['files', 'links']) void client.invalidateQueries({ queryKey: ['conversations', conversationId, list] })
+}
 
 /** 会话里的文件，一页 30 个，往前翻（旧的在前时往后翻） */
 export function useSharedFiles(conversationId: string, enabled = true, kind: SharedKind = 'all', filter: SharedFilter = NO_FILTER) {
