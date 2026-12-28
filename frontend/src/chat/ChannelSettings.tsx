@@ -131,8 +131,33 @@ export function ChannelSettingsEdit({ conversation: c }: { conversation: Convers
   )
 }
 
-export function ChannelSettingsView({ conversation: c }: { conversation: Conversation }) {
+/** 只能看的「设置」。compact（电脑）：名字和说明已经在上面的横幅里，这里只列两条规矩，右边写「已开启 / 已关闭」，不画拨不动的开关 */
+export function ChannelSettingsView({ conversation: c, compact }: { conversation: Conversation; compact: boolean }) {
   const { t } = useTranslation()
+  const rules = [
+    { key: 'post', on: c.postPolicy === 'leaders', label: t('chat.leadersOnly'), hint: t('chat.leadersOnlyHint') },
+    { key: 'topics', on: c.topicPolicy === 'managers', label: t('topics.managersOnly'), hint: t('topics.managersOnlyHint') },
+  ]
+  if (compact) {
+    return (
+      <>
+        <ul className="channel-rules">
+          {rules.map((r) => (
+            <li key={r.key}>
+              <div className="channel-rule-head">
+                <span className="switch-label">{r.label}</span>
+                <span className={r.on ? 'channel-rule-state is-on' : 'channel-rule-state'}>
+                  {t(r.on ? 'chat.ruleOn' : 'chat.ruleOff')}
+                </span>
+              </div>
+              <p className="field-hint">{r.hint}</p>
+            </li>
+          ))}
+        </ul>
+        <p className="field-hint channel-rules-note">{t('chat.channelReadOnly')}</p>
+      </>
+    )
+  }
   return (
     <>
       <dl className="channel-info-view">
@@ -142,20 +167,9 @@ export function ChannelSettingsView({ conversation: c }: { conversation: Convers
         <dd className={c.topic ? 'name-wrap' : 'channel-info-empty'}>{c.topic || t('chat.noDescription')}</dd>
       </dl>
       <div className="channel-info-policy">
-        <Switch
-          checked={c.postPolicy === 'leaders'}
-          disabled
-          onChange={() => undefined}
-          label={t('chat.leadersOnly')}
-          hint={t('chat.leadersOnlyHint')}
-        />
-        <Switch
-          checked={c.topicPolicy === 'managers'}
-          disabled
-          onChange={() => undefined}
-          label={t('topics.managersOnly')}
-          hint={t('topics.managersOnlyHint')}
-        />
+        {rules.map((r) => (
+          <Switch key={r.key} checked={r.on} disabled onChange={() => undefined} label={r.label} hint={r.hint} />
+        ))}
       </div>
       <p className="field-hint">{t('chat.channelReadOnly')}</p>
     </>

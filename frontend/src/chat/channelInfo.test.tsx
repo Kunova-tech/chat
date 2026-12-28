@@ -232,13 +232,16 @@ describe('channel info, announcement mode and system lines', () => {
     renderAt('/t/t1/c/c1', backend({ role: 'member', conversation: channel({ topic: '例会通知', postPolicy: 'leaders' }) }))
 
     const box = await openInfo()
-    expect(within(box).getAllByText('综合').length).toBeGreaterThan(0)
-    expect(within(box).getByText('例会通知')).toBeInTheDocument()
+    // 名字和说明在最上面的横幅里
+    expect(screen.getByRole('heading', { level: 2, name: '# 综合' })).toBeInTheDocument()
+    expect(screen.getByText('例会通知')).toBeInTheDocument()
     expect(within(box).queryByRole('textbox')).not.toBeInTheDocument()
     expect(within(box).queryByRole('button', { name: '保存' })).not.toBeInTheDocument()
-    const toggle = within(box).getByRole('switch', { name: /只有负责人能发消息/ })
-    expect(toggle).toBeChecked()
-    expect(toggle).toBeDisabled()
+    // 不画拨不动的开关，写清楚开着还是关着
+    expect(within(box).queryByRole('switch')).not.toBeInTheDocument()
+    const rule = (label: string) => within(box).getByText(label).closest('li')!
+    expect(within(rule('只有负责人能发消息')).getByText('已开启')).toBeInTheDocument()
+    expect(within(rule('只有管理频道的人能开话题')).getByText('已关闭')).toBeInTheDocument()
   })
 
   it('header: the line under the name shows the description, or the member count when there is none', async () => {
