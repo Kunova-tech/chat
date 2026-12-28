@@ -21,7 +21,7 @@
 		# ? 表示后端没给时才加：文件下载接口自己带了更严的 sandbox CSP，不能被这里覆盖。
 		# media-src 的 blob:：语音消息下载下来包成 blob 再放（下载接口一律回 octet-stream，有的浏览器不肯直接放）
 		# worker-src 的 blob:：实时连接的心跳在后台线程里发（stompjs 用 blob: 地址开 Worker），后台标签页的定时器不会被浏览器放慢
-		?Content-Security-Policy "default-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' wss: https:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+		?Content-Security-Policy "default-src 'self'; worker-src 'self' blob:; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' wss: https:; style-src 'self' 'unsafe-inline'; frame-src 'self' {$OFFICE_URL}; frame-ancestors 'none'"
 		-Server
 	}
 
@@ -107,5 +107,18 @@
 		root * /srv
 		try_files {path} /index.html
 		file_server
+	}
+}
+
+# 在线编辑（compose.office.yml，ADR-0039）：office.<域名> 经 Traefik 到这里，转给文档服务器，只许聊天室把它放进框里。
+# 它自己的管理页、示例、欢迎页不对外。没开时 OFFICE_HOST 是个不存在的名字，不会有请求进来
+http://{$OFFICE_HOST:office.invalid} {
+	@closed path / /admin* /example* /welcome* /info* /internal*
+	respond @closed 404
+	reverse_proxy office:80 {
+		header_up X-Forwarded-Proto https
+		header_down +Content-Security-Policy "frame-ancestors 'self' https://{$DOMAIN:localhost}"
+		header_down X-Content-Type-Options nosniff
+		header_down -Server
 	}
 }

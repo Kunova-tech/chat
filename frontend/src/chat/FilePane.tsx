@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type Reac
 import { useTranslation } from 'react-i18next'
 import { useDriveActions } from '../api/drive'
 import { fileUrl, formatSize } from '../api/files'
+import { useFileHistory } from '../api/fileVersions'
 import { filePreviewUrl, useWorkbook, type Workbook } from '../api/sheets'
 import type { FileQuote } from '../api/types'
 import { fileTime } from '../files/fileKind'
@@ -9,13 +10,16 @@ import { FileBadgeIcon } from '../files/parts'
 import '../styles/files.css'
 import { PdfPages } from '../files/drive/PdfPages'
 import { errorMessage } from '../lib/errors'
-import { ArrowLeftIcon, CloseIcon, DownloadIcon, FolderIcon, ForwardIcon, MaximizeIcon, MinimizeIcon, MoreIcon, ReplyIcon } from '../ui/icons'
+import { ArrowLeftIcon, CloseIcon, DownloadIcon, FolderIcon, ForwardIcon, MaximizeIcon, MinimizeIcon, MoreIcon, PencilIcon, HistoryIcon, ReplyIcon } from '../ui/icons'
 import { ApiError } from '../api/client'
 import { ConvoMenu } from './ConvoMenu'
+import { FileEditor, type FileEditorHandle } from './FileEditor'
+import { FileHistoryDialog } from './FileHistoryDialog'
 import { startFileQuote } from './fileQuoteDraft'
 import { ForwardDialog } from './ForwardDialog'
+import { useMessageStore } from './messageStore'
 import { displayName, type MemberMap } from './names'
-import { isSlides, MAX_OPEN_BYTES, openedAs, quotePlace, type OpenedFile } from './openFile'
+import { editableKind, isSlides, MAX_OPEN_BYTES, openedAs, quotePlace, type OpenedFile } from './openFile'
 import { SheetGrid, type PickedCell } from './SheetGrid'
 import { cellName, parseCell } from './sheetLayout'
 
@@ -35,7 +39,7 @@ interface Props {
   onClose: () => void
 }
 
-/** 在聊天里打开的文件（ADR-0038）：上面是名字和按钮，中间是内容，下面是第几页（工作表）和「引用」。只能看不能改 */
+/** 在聊天里打开的文件（ADR-0038）：上面是名字和按钮，中间是内容，下面是第几页（工作表）和「引用」。能编辑的点「编辑」换成在线编辑器（ADR-0039） */
 export function FilePane({ conversationId, opened, members, phone, wide, alone, canQuote, onWide, onClose }: Props) {
   const { t, i18n } = useTranslation()
   const { file, source } = opened
@@ -46,6 +50,63 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
   const [forwarding, setForwarding] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const { saveAttachment } = useDriveActions()
+
+  // 看的是第几版。有人存了新的一版时不自动换（可能正看到一半），上面写一句、点了才换；自己改完的直接换
+  const versioned = editableKind(file)
+  const [shown, setShown] = useState({ at: opened.at, version: opened.place?.version ?? file.version ?? 1 })
+  if (shown.at !== opened.at) setShown({ at: opened.at, version: opened.place?.version ?? file.version ?? 1 })
+  const [editing, setEditing] = useState(false)
+  /** 改完了在等新的一版：from 是改之前的，slow 是等了很久（多半还有别人开着） */
+  const [waiting, setWaiting] = useState<{ from: number; slow: boolean } | null>(null)
+  const [finishing, setFinishing] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const wasWide = useRef(false)
+  const editor = useRef<FileEditorHandle>(null)
+  const dirty = useRef({ now: false, ever: false })
+  const { data: history, refetch } = useFileHistory(file.id, versioned, waiting ? (waiting.slow ? 10_000 : 2000) : false)
+  // 消息推来了更新的版本（别人改的）：重新问一次
+  const pushed = useMessageStore((s) => s.byConversation[conversationId]?.messages.find((m) => m.id === source.messageId)
+    ?.attachments.find((a) => a.id === file.id)?.version ?? 1)
+  const latest = Math.max(history?.version ?? 1, pushed, file.version ?? 1)
+  const stale = history !== undefined && pushed > history.version
+  useEffect(() => {
+    if (stale) void refetch()
+  }, [stale, refetch])
+  if (waiting && latest > waiting.from) {
+    setWaiting(null)
+    setShown((old) => ({ ...old, version: latest }))
+    setNote(t('openFile.saved', { n: latest }))
+  }
+  const isWaiting = waiting !== null
+  useEffect(() => {
+    if (!isWaiting) return
+    const timer = window.setTimeout(() => setWaiting((w) => w && { ...w, slow: true }), 40_000)
+    return () => window.clearTimeout(timer)
+  }, [isWaiting])
+  const version = versioned ? shown.version : undefined
+  const old = versioned && shown.version < latest
+
+  const edit = () => {
+    dirty.current = { now: false, ever: false }
+    wasWide.current = wide
+    setNote(null)
+    setWaiting(null)
+    setEditing(true)
+    onWide(true)
+  }
+  /** 「完成」：最后几个字送到服务器了再关，最多等 5 秒 */
+  const finish = async () => {
+    if (finishing) return
+    setFinishing(true)
+    await editor.current?.finish()
+    await new Promise((done) => window.setTimeout(done, 300))
+    for (let i = 0; i < 25 && dirty.current.now; i++) await new Promise((done) => window.setTimeout(done, 200))
+    setFinishing(false)
+    setEditing(false)
+    onWide(wasWide.current)
+    if (dirty.current.ever) setWaiting({ from: latest, slow: false })
+  }
+  const close = editing ? () => void finish() : onClose
 
   useEffect(() => {
     const d = dialog.current
@@ -64,7 +125,7 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
   const quote = (place: Pick<FileQuote, 'page' | 'sheet' | 'cell' | 'text'>) => {
     if (phone || alone) onClose()
     else onWide(false)
-    const draft: FileQuote = { attachment: file, messageId: source.messageId, senderId: source.senderId, sentAt: source.sentAt, ...place }
+    const draft: FileQuote = { attachment: file, messageId: source.messageId, senderId: source.senderId, sentAt: source.sentAt, version, ...place }
     // 手机上等整屏的那层关掉，输入框才拿得到焦点
     if (phone) window.setTimeout(() => startFileQuote(conversationId, draft))
     else startFileQuote(conversationId, draft)
@@ -75,19 +136,19 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
       onError: (e) => setNote(errorMessage(e, t)),
     })
 
-  const size = formatSize(file.size, i18n.language)
+  const size = formatSize(history?.versions.find((v) => v.number === shown.version)?.size ?? file.size, i18n.language)
   const download = (
-    <a className="btn btn-quiet" href={fileUrl(file.id, true)} download={file.fileName}>
+    <a className="btn btn-quiet" href={fileUrl(file.id, true, version)} download={file.fileName}>
       <DownloadIcon width={16} height={16} aria-hidden="true" />
       {t('openFile.downloadOriginal')}
     </a>
   )
-  const views = { opened, download, quote: canQuote ? quote : undefined, phone }
+  const views = { opened, version, download, quote: canQuote ? quote : undefined, phone }
   const content = (
     <>
       <header className="file-pane-head">
         {phone && (
-          <button type="button" className="icon-button" aria-label={t('common.back')} onClick={onClose}>
+          <button type="button" className="icon-button" aria-label={t('common.back')} onClick={close}>
             <ArrowLeftIcon />
           </button>
         )}
@@ -95,10 +156,23 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
         <div className="file-pane-title">
           <h2 className="name-clip" title={file.fileName}>{file.fileName}</h2>
           <p className="name-clip">
-            {displayName(members, source.senderId, t)} · {fileTime(source.sentAt, i18n.language, t)} · {size}
+            {editing ? t(finishing ? 'openFile.finishing' : 'openFile.editing')
+              : `${displayName(members, source.senderId, t)} · ${fileTime(source.sentAt, i18n.language, t)} · ${size}${
+                latest > 1 ? ` · ${t('drive.versions.number', { n: shown.version })}` : ''}`}
           </p>
         </div>
-        <a className="icon-button" href={fileUrl(file.id, true)} download={file.fileName} aria-label={t('files.download')} title={t('files.download')}>
+        {editing ? (
+          <button type="button" className="btn btn-primary btn-small" disabled={finishing} onClick={close}>{t('openFile.done')}</button>
+        ) : (
+          <>
+        {/* PDF 在手机上填不了字（编辑器不弹键盘），只在电脑上编辑 */}
+        {history?.canEdit && !old && !(phone && file.mimeType === 'application/pdf') && (
+          <button type="button" className="btn btn-primary btn-small file-pane-edit" onClick={edit}>
+            <PencilIcon width={15} height={15} aria-hidden="true" />
+            {t('openFile.edit')}
+          </button>
+        )}
+        <a className="icon-button" href={fileUrl(file.id, true, version)} download={file.fileName} aria-label={t('files.download')} title={t('files.download')}>
           <DownloadIcon />
         </a>
         <button ref={more} type="button" className="icon-button" aria-haspopup="menu" aria-expanded={menu !== null} aria-label={t('openFile.more')}
@@ -108,6 +182,8 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
           }}>
           <MoreIcon />
         </button>
+          </>
+        )}
         {!phone && !alone && (
           <button type="button" className="icon-button" aria-label={t(wide ? 'openFile.shrink' : 'openFile.expand')}
             title={t(wide ? 'openFile.shrink' : 'openFile.expand')} onClick={() => onWide(!wide)}>
@@ -115,21 +191,42 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
           </button>
         )}
         {!phone && (
-          <button type="button" className="icon-button" aria-label={t('common.close')} title={t('common.close')} onClick={onClose}>
+          <button type="button" className="icon-button" aria-label={t('common.close')} title={t('common.close')} disabled={finishing} onClick={close}>
             <CloseIcon />
           </button>
         )}
       </header>
       {note && <p className="file-pane-note" role="status">{note}</p>}
-      {/* key：换了文件从头来，不带上一个文件看到哪、选了哪格 */}
-      {file.size > MAX_OPEN_BYTES
+      {waiting && <p className="file-pane-note" role="status">{t(waiting.slow ? 'openFile.savingOthers' : 'openFile.saving')}</p>}
+      {old && !editing && !waiting && (
+        <p className="file-pane-note is-old">
+          <span>{t('openFile.oldVersion', { n: shown.version, latest })}</span>
+          <button type="button" className="btn btn-quiet btn-small" onClick={() => setShown((s) => ({ ...s, version: latest }))}>
+            {t('openFile.seeLatest')}
+          </button>
+        </p>
+      )}
+      {/* key：换了文件、换了一版从头来，不带上一个文件看到哪、选了哪格 */}
+      {editing ? (
+        <FileEditor ref={editor} attachmentId={file.id} phone={phone} onDirty={(now) => {
+          dirty.current = { now, ever: dirty.current.ever || now }
+        }} status={(failed, retry) => failed
+          ? <Status title={t('openFile.editorFailed')} text={t('openFile.editorFailedText')}
+              action={<button type="button" className="btn btn-quiet" onClick={retry}>{t('common.retry')}</button>} />
+          : <Status busy title={t('openFile.opening')} text={t('openFile.openingText')} action={null} />} />
+      ) : file.size > MAX_OPEN_BYTES
         ? <Status title={t('openFile.tooLarge')} text={t('openFile.tooLargeText')} action={download} />
-        : openedAs(file) === 'sheet' ? <SheetView key={file.id} {...views} /> : <PagesView key={file.id} {...views} />}
+        : openedAs(file) === 'sheet' ? <SheetView key={`${file.id}:${version}`} {...views} />
+          : <PagesView key={`${file.id}:${version}`} {...views} />}
       {menu && (
         <ConvoMenu x={menu.x} y={menu.y} alignRight label={t('openFile.more')} container={menu.container}
           items={[
-            { key: 'forward', label: t('chat.forward'), icon: <ForwardIcon />, onSelect: () => setForwarding(true) },
-            { key: 'save', label: t('drive.saveToDrive'), icon: <FolderIcon />, disabled: saveAttachment.isPending, onSelect: save },
+            ...(history && latest > 1 ? [{ key: 'history', label: t('drive.versions.title'), icon: <HistoryIcon />, onSelect: () => setHistoryOpen(true) }] : []),
+            // 转发、另存拿的都是最新的，看着旧版时不给，免得弄错
+            ...(old ? [] : [
+              { key: 'forward', label: t('chat.forward'), icon: <ForwardIcon />, onSelect: () => setForwarding(true) },
+              { key: 'save', label: t('drive.saveToDrive'), icon: <FolderIcon />, disabled: saveAttachment.isPending, onSelect: save },
+            ]),
           ]}
           onClose={(back) => {
             setMenu(null)
@@ -140,7 +237,7 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
   )
   const label = t('drive.preview.title', { name: file.fileName })
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || e.defaultPrevented || menu) return
+    if (e.key !== 'Escape' || e.defaultPrevented || menu || editing) return
     e.preventDefault()
     e.stopPropagation()
     if (wide) onWide(false)
@@ -152,7 +249,7 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
         <dialog ref={dialog} className="file-pane is-phone" aria-label={label} onCancel={(e) => {
           if (e.target !== e.currentTarget) return
           e.preventDefault()
-          onClose()
+          close()
         }}>
           {content}
         </dialog>
@@ -160,6 +257,13 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
         <section ref={pane} className={`file-pane${wide ? ' is-wide' : ''}`} aria-label={label} tabIndex={-1} onKeyDown={onKeyDown}>
           {content}
         </section>
+      )}
+      {historyOpen && history && (
+        <FileHistoryDialog history={history} fileName={file.fileName} shown={shown.version} onClose={() => setHistoryOpen(false)}
+          onView={(v) => {
+            setHistoryOpen(false)
+            setShown((s) => ({ ...s, version: v }))
+          }} />
       )}
       {forwarding && (
         <ForwardDialog messages={[{ id: source.messageId, seq: source.seq }]} attachmentId={file.id} onClose={(count) => {
@@ -173,6 +277,8 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
 
 interface ViewProps {
   opened: OpenedFile
+  /** 第几版；不分版本的文件没有 */
+  version?: number
   download: ReactNode
   phone: boolean
   quote?: (place: Pick<FileQuote, 'page' | 'sheet' | 'cell' | 'text'>) => void
@@ -196,6 +302,7 @@ function Waiting({ error, download, convert }: { error: unknown; download: React
   const code = error instanceof ApiError ? error.code : ''
   const status = error instanceof ApiError ? error.status : 0
   if (code === 'preview_too_large') return <Status title={t('openFile.tooLarge')} text={t('openFile.tooLargeText')} action={download} />
+  if (code === 'version_not_found') return <Status title={t('openFile.versionGone')} text={t('openFile.versionGoneText')} action={null} />
   if (status === 404) return <Status title={t('openFile.gone')} text={t('openFile.goneText')} action={null} />
   if (code === 'preview_unavailable' || code === 'network' || status >= 500) {
     return <Status title={t('openFile.unavailable')} text={t('openFile.unavailableText')} action={download} />
@@ -212,7 +319,7 @@ function QuoteButton({ label, onClick }: { label: string; onClick: () => void })
   )
 }
 
-function PagesView({ opened, download, phone, quote }: ViewProps) {
+function PagesView({ opened, version, download, phone, quote }: ViewProps) {
   const { t } = useTranslation()
   const { file, place, at } = opened
   const slides = isSlides(file)
@@ -227,7 +334,7 @@ function PagesView({ opened, download, phone, quote }: ViewProps) {
   return (
     <>
       <div className="file-pane-body">
-        <PdfPages url={filePreviewUrl(file.id)} narrow={phone} pane onPage={setPage} onTotal={setTotal} jump={target} status={status} />
+        <PdfPages url={filePreviewUrl(file.id, version)} narrow={phone} pane onPage={setPage} onTotal={setTotal} jump={target} status={status} />
       </div>
       {total > 0 && (
         <footer className="file-pane-foot">
@@ -239,8 +346,8 @@ function PagesView({ opened, download, phone, quote }: ViewProps) {
   )
 }
 
-function SheetView({ opened, download, quote }: ViewProps) {
-  const book = useWorkbook(opened.file.id)
+function SheetView({ opened, version, download, quote }: ViewProps) {
+  const book = useWorkbook(opened.file.id, version)
   if (!book.data) return <Waiting error={book.error} download={download} convert={false} />
   if (book.data.sheets.length === 0) return <Waiting error={new ApiError(422, 'preview_failed')} download={download} convert={false} />
   return <WorkbookView book={book.data} opened={opened} quote={quote} />

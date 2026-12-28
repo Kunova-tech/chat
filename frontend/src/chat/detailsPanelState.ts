@@ -6,6 +6,8 @@ import { readStored, writeStored } from '../lib/storage'
 
 /** 会话里发过的一个文件（GET /api/conversations/{id}/files） */
 export interface SharedFile {
+  /** 第几版（ADR-0039） */
+  version?: number
   id: string
   fileName: string
   mimeType: string

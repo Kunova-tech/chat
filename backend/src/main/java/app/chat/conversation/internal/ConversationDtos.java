@@ -60,8 +60,8 @@ final class ConversationDtos {
                        @Valid FileQuoteRequest fileQuote) {
     }
 
-    /** 引用文件里的一个位置：page，或者 sheet 加 cell（「B2」） */
-    record FileQuoteRequest(@NotNull UUID attachmentId, Integer page, @Size(max = 100) String sheet,
+    /** 引用文件里的一个位置：version 是第几版（不写是最新的），page，或者 sheet 加 cell（「B2」） */
+    record FileQuoteRequest(@NotNull UUID attachmentId, Integer version, Integer page, @Size(max = 100) String sheet,
                             @Size(max = 10) String cell) {
     }
 
@@ -73,6 +73,7 @@ final class ConversationDtos {
                      @JsonInclude(JsonInclude.Include.NON_NULL) UUID messageId,
                      @JsonInclude(JsonInclude.Include.NON_NULL) UUID senderId,
                      @JsonInclude(JsonInclude.Include.NON_NULL) Instant sentAt,
+                     @JsonInclude(JsonInclude.Include.NON_NULL) Integer version,
                      @JsonInclude(JsonInclude.Include.NON_NULL) Integer page,
                      @JsonInclude(JsonInclude.Include.NON_NULL) String sheet,
                      @JsonInclude(JsonInclude.Include.NON_NULL) String cell,
@@ -82,8 +83,9 @@ final class ConversationDtos {
             if (saved == null) {
                 return null;
             }
-            return file == null ? new FileQuote(null, null, null, null, null, null, null, null)
-                : new FileQuote(file.attachment(), file.messageId(), file.senderId(), file.sentAt(), saved.page(),
+            return file == null ? new FileQuote(null, null, null, null, null, null, null, null, null)
+                : new FileQuote(file.attachment(), file.messageId(), file.senderId(), file.sentAt(),
+                    saved.version() == null ? 1 : saved.version(), saved.page(),
                     saved.sheet(), saved.cell(), saved.text());
         }
     }

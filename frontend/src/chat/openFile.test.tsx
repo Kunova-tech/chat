@@ -18,7 +18,7 @@ const message = (id: string, seq: number, patch: Partial<Message> = {}): Message
   mentionsAll: false, reactions: [], attachments: [], editedAt: null, deletedAt: null, createdAt: '2026-12-28T08:00:00Z', ...patch,
 }) as Message
 
-function open(messages: Message[], sheets: { status: number; body?: unknown }) {
+function open(messages: Message[], sheets: { status: number; body?: unknown }, history?: () => object) {
   const sent: Record<string, unknown>[] = []
   const chat = {
     id: 'g1', teamId: null, type: 'group', name: '门店', topic: null, isPrivate: true, isDefault: false, lastSeq: 9, lastReadSeq: 9, unreadCount: 0,
@@ -30,7 +30,12 @@ function open(messages: Message[], sheets: { status: number; body?: unknown }) {
     if (url === '/api/teams' || url.startsWith('/api/calendar')) return { status: 200, body: [] }
     if (url === '/api/chats') return { status: 200, body: [chat] }
     if (url === '/api/presence/status') return { status: 200, body: {} }
-    if (url === '/api/files/f1/sheets') return sheets
+    if (url.startsWith('/api/files/f1/sheets')) {
+      sheetUrls.push(url)
+      return sheets
+    }
+    if (url === '/api/files/f1/versions' && history) return { status: 200, body: history() }
+    if (url === '/api/files/f1/editor') return { status: 200, body: { url: 'https://office.k.example', config: { token: 'signed' } } }
     if (url.includes('/messages') && init?.method === 'POST') {
       const body = JSON.parse(init.body as string) as Record<string, unknown>
       sent.push(body)
@@ -41,6 +46,8 @@ function open(messages: Message[], sheets: { status: number; body?: unknown }) {
   })
   return sent
 }
+
+const sheetUrls: string[] = []
 
 const WORKBOOK = {
   styles: [{ al: 'right' }],
@@ -53,6 +60,7 @@ const WORKBOOK = {
 beforeEach(async () => {
   await i18n.changeLanguage('zh')
   localStorage.clear()
+  sheetUrls.length = 0
   stubViewport(false)
   useMessageStore.setState({ byConversation: {}, pending: {} })
   useFileQuoteDraft.setState({ byConversation: {} })
@@ -106,11 +114,67 @@ describe('opening files in a chat', () => {
     expect(screen.getByText('引用的文件已撤回').closest('button')).toBeNull()
   })
 
+  const versions = (latest: number, canEdit = true) => ({
+    id: 'f1', version: latest, canEdit, canRestore: canEdit,
+    versions: Array.from({ length: latest }, (_, i) => ({ number: latest - i, current: i === 0, at: '2026-12-28T09:00:00Z', size: 2048 })),
+  })
+
+  it('an old quote opens the version it was made on, and offers the latest', async () => {
+    const quote: FileQuote = { attachment: { ...book, version: 3 }, messageId: 'm1', senderId: 'u2', sentAt: '2026-12-28T08:00:00Z', version: 2, sheet: '明细', cell: 'B2', text: '8' }
+    open([message('m2', 2, { body: '看这里', fileQuote: quote })], { status: 200, body: WORKBOOK }, () => versions(3))
+    fireEvent.click(await screen.findByRole('button', { name: /明细 · B2：8/ }))
+    const pane = await screen.findByRole('region', { name: /补货\.xlsx/ })
+    expect(await within(pane).findByText(/正在看第 2 版/)).toBeInTheDocument()
+    expect(within(pane).queryByRole('button', { name: '编辑' })).not.toBeInTheDocument()
+    expect(within(pane).getByRole('link', { name: '下载' })).toHaveAttribute('href', '/api/files/f1?download=true&version=2')
+    fireEvent.click(within(pane).getByRole('button', { name: '看最新的' }))
+    expect(await within(pane).findByRole('button', { name: '编辑' })).toBeInTheDocument()
+    await waitFor(() => expect(sheetUrls).toEqual(['/api/files/f1/sheets?version=2', '/api/files/f1/sheets?version=3']))
+  })
+
+  it('edits in a frame on the editor site, only trusts messages from it, then shows the saved version', async () => {
+    let latest = 1
+    open([message('m1', 1, { attachments: [book] })], { status: 200, body: WORKBOOK }, () => versions(latest))
+    fireEvent.click(await screen.findByRole('button', { name: '打开 补货.xlsx' }))
+    const pane = await screen.findByRole('region', { name: /补货\.xlsx/ })
+    fireEvent.click(await within(pane).findByRole('button', { name: '编辑' }))
+    const frame = await waitFor(() => {
+      const found = pane.querySelector('iframe')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    expect(frame.src).toMatch(/^https:\/\/office\.k\.example\//)
+    const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+    const say = (type: string, value?: unknown, origin = 'https://office.k.example') =>
+      act(() => void window.dispatchEvent(new MessageEvent('message', { data: { type, value }, origin, source: frame.contentWindow })))
+    say('office:ready', undefined, 'https://evil.example')
+    expect(post).not.toHaveBeenCalled()
+    say('office:ready')
+    expect(post).toHaveBeenCalledWith({ type: 'office:open', config: { token: 'signed' } }, 'https://office.k.example')
+    say('office:opened')
+    say('office:dirty', true)
+    say('office:dirty', false)
+    fireEvent.click(within(pane).getByRole('button', { name: '完成' }))
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith({ type: 'office:finish' }, 'https://office.k.example'))
+    latest = 2
+    say('office:finishing')
+    expect(await within(pane).findByText('已存成第 2 版', {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(pane.querySelector('iframe')).toBeNull()
+  })
+
+  it('has no edit button when the server says no', async () => {
+    open([message('m1', 1, { attachments: [book] })], { status: 200, body: WORKBOOK }, () => versions(2, false))
+    fireEvent.click(await screen.findByRole('button', { name: '打开 补货.xlsx' }))
+    const pane = await screen.findByRole('region', { name: /补货\.xlsx/ })
+    expect(await within(pane).findByText(/第 2 版/)).toBeInTheDocument()
+    expect(within(pane).queryByRole('button', { name: '编辑' })).not.toBeInTheDocument()
+  })
+
   it('says why a file does not open and still offers the original', async () => {
     open([message('m1', 1, { attachments: [book, attachment('f2', '大.pdf', 'application/pdf', 60 * 1024 * 1024)] })], { status: 422, body: { code: 'preview_failed' } })
     fireEvent.click(await screen.findByRole('button', { name: '打开 补货.xlsx' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('可能加了密码')
-    expect(screen.getByRole('link', { name: '下载原文件' })).toHaveAttribute('href', '/api/files/f1?download=true')
+    expect(screen.getByRole('link', { name: '下载原文件' })).toHaveAttribute('href', '/api/files/f1?download=true&version=1')
     fireEvent.click(screen.getByRole('button', { name: '打开 大.pdf' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('50 MB')
   })

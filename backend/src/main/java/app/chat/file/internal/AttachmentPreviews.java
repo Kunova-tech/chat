@@ -64,8 +64,8 @@ class AttachmentPreviews {
     }
 
     /** 415 no_preview：这种文件不能这样看；413 preview_too_large；503 preview_unavailable；422 preview_failed */
-    Preview pages(UUID attachmentId, UUID userId) throws IOException {
-        var row = service.readable(attachmentId, userId);
+    Preview pages(UUID attachmentId, UUID userId, Integer version) throws IOException {
+        var row = service.readable(attachmentId, userId, version);
         if (pdf(row)) {
             return new Preview(row, row.objectKey());
         }
@@ -79,8 +79,8 @@ class AttachmentPreviews {
         });
     }
 
-    Preview sheets(UUID attachmentId, UUID userId) throws IOException {
-        var row = service.readable(attachmentId, userId);
+    Preview sheets(UUID attachmentId, UUID userId, Integer version) throws IOException {
+        var row = service.readable(attachmentId, userId, version);
         if (!sheet(row)) {
             throw noPreview();
         }
@@ -100,7 +100,7 @@ class AttachmentPreviews {
     }
 
     private Preview prepared(AttachmentRow row, Maker maker) throws IOException {
-        var cached = attachments.previewKey(row.id());
+        var cached = attachments.previewKey(row.id(), row.version());
         if (cached.isPresent()) {
             return new Preview(row, cached.get());
         }
@@ -111,12 +111,12 @@ class AttachmentPreviews {
         var made = maker.make();
         var key = storage.newKey();
         storage.store(key, new ByteArrayInputStream(made), DocumentPreviews.MAX_PDF_BYTES);
-        if (attachments.setPreview(row.id(), key)) {
+        if (attachments.setPreview(row.id(), row.version(), key)) {
             return new Preview(row, key);
         }
         // 同时有人也在做，他的先存上了：用他的。做的时候消息撤回了：附件没了，404
         storage.delete(key);
-        return new Preview(row, attachments.previewKey(row.id()).orElseThrow(AttachmentService::notFound));
+        return new Preview(row, attachments.previewKey(row.id(), row.version()).orElseThrow(AttachmentService::notFound));
     }
 
     private static ApiException noPreview() {

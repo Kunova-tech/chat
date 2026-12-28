@@ -101,6 +101,14 @@ chat:
   preview:
     # 把 Word、Excel、PPT 转成 PDF 的服务（Gotenberg）。空的话这些文件不能预览（PDF、图片、视频照常）
     url: ${CHAT_PREVIEW_URL:http://localhost:3100}
+  office:
+    # 在线编辑的文档服务器（Euro-Office，ADR-0039）。url 是浏览器打开的地址，空的话没有「编辑」，看文件照常；
+    # api-url 是后端取改好的文件用的地址（不设就用 url）；callback-url 是文档服务器连后端用的地址。
+    # 正式环境的密钥要自己生成（OFFICE_JWT_SECRET），两边一样
+    url: ${OFFICE_URL:http://localhost:8096}
+    api-url: ${OFFICE_API_URL:}
+    callback-url: ${OFFICE_CALLBACK_URL:http://host.docker.internal:${server.port:8080}}
+    secret: ${OFFICE_JWT_SECRET:dev-only-office-secret-not-for-production}
   avatars:
     # 头像照片存放的目录（AvatarStorage）。正式环境放在文件卷里的 avatars 子目录，跟着文件一起备份
     root: ${CHAT_AVATARS_ROOT:./data/avatars}

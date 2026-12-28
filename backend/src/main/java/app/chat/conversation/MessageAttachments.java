@@ -1,5 +1,6 @@
 package app.chat.conversation;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -33,15 +34,15 @@ public interface MessageAttachments {
 
     /**
      * 引用文件里的一个位置（ADR-0038）：page（第几页），或者 sheet 加 cell（「B2」）。文件必须是这个会话里发过的，
-     * 而且能这样看，否则抛 400 invalid_quote。返回要存进消息的内容；格子里的字由服务器自己读，不用调用方给。
+     * 而且能这样看，version 是第几版（不写是最新的，ADR-0039），否则抛 400 invalid_quote。返回要存进消息的内容；格子里的字由服务器自己读，不用调用方给。
      */
-    FileQuote quote(UUID conversationId, UUID attachmentId, Integer page, String sheet, String cell);
+    FileQuote quote(UUID conversationId, UUID attachmentId, Integer version, Integer page, String sheet, String cell);
 
     /** 被引用的文件；撤回了的不在结果里 */
     Map<UUID, QuotedFile> quoted(Collection<UUID> attachmentIds);
 
-    /** 存在消息里的引用：第几页，或者哪张工作表的哪一格、当时格子里的字（可能是 null） */
-    record FileQuote(UUID attachmentId, Integer page, String sheet, String cell, String text) {
+    /** 存在消息里的引用：第几版（ADR-0039 以前存的没有，都是第一版）、第几页，或者哪张工作表的哪一格、当时格子里的字（可能是 null） */
+    record FileQuote(UUID attachmentId, Integer version, Integer page, String sheet, String cell, String text) {
     }
 
     /** 被引用的文件：文件信息、在哪条消息里、谁发的、什么时候 */
@@ -56,10 +57,12 @@ public interface MessageAttachments {
      * durationMs 不为空就是语音消息（录音的那一端量好的时长）；waveform 是播放条上竖条的高低，每格一个 0–9 的数字。
      * 视频截了封面时 thumbnail 为 true（缩略图就是封面），videoMs 是视频的时长（量不出来是 null）。
      * round 为 true 是圆形视频消息（手机上按住录的正方形小视频，聊天里画成圆）。
+     * version 是第几版：在聊天里编辑过就大于 1（ADR-0039），editedBy、editedAt 是最新这一版谁改的、什么时候。
      */
     record Attachment(UUID id, String fileName, String mimeType, long size, Integer width, Integer height,
                       boolean image, boolean thumbnail, Integer durationMs, String waveform, Integer videoMs,
-                      boolean round) {
+                      boolean round, int version, @JsonInclude(JsonInclude.Include.NON_NULL) UUID editedBy,
+                      @JsonInclude(JsonInclude.Include.NON_NULL) Instant editedAt) {
 
         public boolean voice() {
             return durationMs != null;

@@ -199,6 +199,11 @@ export interface Attachment {
   videoMs?: number | null
   /** 圆形视频消息（手机上按住录的正方形小视频，聊天里画成圆） */
   round?: boolean
+  /** 第几版：在聊天里编辑过就大于 1（ADR-0039）；以前存在本机的消息没有，就是 1 */
+  version?: number
+  /** 最新这一版谁改的、什么时候 */
+  editedBy?: string
+  editedAt?: string
 }
 
 export interface SearchHit {
@@ -280,6 +285,8 @@ export interface FileQuote {
   messageId?: string
   senderId?: string
   sentAt?: string
+  /** 引用的是第几版（ADR-0039），点开还是那一版 */
+  version?: number
   page?: number
   sheet?: string
   cell?: string

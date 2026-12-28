@@ -35,6 +35,8 @@ public class SecurityConfig {
         "/api/auth/password/set/check", "/api/auth/password/set",
         // LiveKit 服务器发来的通话事件：不登录，靠请求里的签名认（通话模块检查）
         "/api/livekit/webhook",
+        // 在线编辑的文档服务器报告文件改好了：不登录，靠签名认（文件模块检查，ADR-0039）
+        "/api/office/callback",
     };
 
     @Bean
@@ -45,13 +47,13 @@ public class SecurityConfig {
             .addFilterBefore(new InactiveAccountFilter(activeAccounts), AnonymousAuthenticationFilter.class)
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/actuator/health", "/actuator/health/**", "/error").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/privacy/policy").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/auth/csrf", "/api/privacy/policy", "/api/office/file").permitAll()
                 .requestMatchers(HttpMethod.POST, PUBLIC_POST).permitAll()
                 .anyRequest().authenticated())
             .csrf(csrf -> csrf
                 .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-                // LiveKit 的 webhook 不是浏览器发的，没有 Cookie，也就没有防伪令牌
-                .ignoringRequestMatchers("/api/livekit/webhook")
+                // LiveKit、文档服务器的请求不是浏览器发的，没有 Cookie，也就没有防伪令牌
+                .ignoringRequestMatchers("/api/livekit/webhook", "/api/office/callback")
                 // 前端把 Cookie 原样放进请求头，所以用不做 XOR 编码的处理器
                 .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
             .securityContext(context -> context.securityContextRepository(securityContextRepository()))

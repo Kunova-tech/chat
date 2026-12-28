@@ -18,6 +18,7 @@ import org.apache.poi.openxml4j.opc.PackageAccess;
 import org.apache.poi.openxml4j.util.ZipSecureFile;
 import org.apache.poi.ss.usermodel.BuiltinFormats;
 import org.apache.poi.ss.usermodel.DataFormatter;
+import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.FillPatternType;
 import org.apache.poi.ss.usermodel.HorizontalAlignment;
 import org.apache.poi.ss.util.CellRangeAddress;
@@ -202,6 +203,10 @@ class SheetGrids {
             if (color == null || color.isAuto()) {
                 return null;
             }
+            // 65 号是「窗口背景」，就是白：在线编辑器存回来的白字用它
+            if (color.isIndexed() && color.getIndexed() == 65) {
+                return "#ffffff";
+            }
             var tinted = color.getRGBWithTint();
             // 用编号记的老颜色（黄色 13 号之类）只有 getRGB 认识
             var rgb = tinted == null ? color.getRGB() : tinted;
@@ -230,6 +235,10 @@ class SheetGrids {
                 pattern = "yyyy-mm-dd h:mm";
             } else if (pattern == null) {
                 pattern = BuiltinFormats.getBuiltinFormat(format) == null ? "General" : BuiltinFormats.getBuiltinFormat(format);
+            }
+            // 「yyyy"年"m"月"d"日"」：POI 会把日期格式里的引号也写出来，字本来就不用引
+            if (pattern.indexOf('"') >= 0 && DateUtil.isADateFormat(format, pattern)) {
+                pattern = pattern.replaceAll("\"([^\"A-Za-z]*)\"", "$1");
             }
             return formatter.formatRawCellContents(value, format == 14 || format == 22 ? 0xff : format, pattern, date1904);
         }

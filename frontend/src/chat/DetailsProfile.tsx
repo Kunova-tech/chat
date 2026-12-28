@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { usePresenceOf } from '../api/conversations'
-import { fileUrl, formatSize, thumbnailUrl } from '../api/files'
+import { attachmentUrl, formatSize, thumbnailUrl } from '../api/files'
 import type { PinnedMessage } from '../api/types'
 import { usePeople } from '../api/users'
 import { useStartCall } from '../calls/useStartCall'
@@ -118,7 +118,7 @@ export function SharedFileRow({ file: f, when, onOpen }: { file: SharedFile; whe
           <span className="details-meta">{[ext, formatSize(f.size, i18n.language), when].filter(Boolean).join(' · ')}</span>
         </span>
       </button>
-      <a className="details-file-download" href={fileUrl(f.id, true)} download={f.fileName} aria-label={t('details.download', { name: f.fileName })} title={t('details.download', { name: f.fileName })}>
+      <a className="details-file-download" href={attachmentUrl(f)} download={f.fileName} aria-label={t('details.download', { name: f.fileName })} title={t('details.download', { name: f.fileName })}>
         <DownloadIcon />
       </a>
     </li>

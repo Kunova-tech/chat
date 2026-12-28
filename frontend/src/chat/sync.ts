@@ -510,7 +510,10 @@ async function attempt(p: PendingMessage): Promise<{ status: number; code: strin
       ...(p.sticker ? { stickerId: p.sticker.id } : {}),
       ...(p.noLinkPreview ? { linkPreview: false } : {}),
       ...(p.fileQuote?.attachment ? {
-        fileQuote: { attachmentId: p.fileQuote.attachment.id, page: p.fileQuote.page, sheet: p.fileQuote.sheet, cell: p.fileQuote.cell },
+        fileQuote: { 
+          attachmentId: p.fileQuote.attachment.id, version: p.fileQuote.version, page: p.fileQuote.page, sheet: p.fileQuote.sheet,
+          cell: p.fileQuote.cell,
+        },
       } : {}),
     })
     // 等回答时退出登录、登录过期了：只记下这条发出去了，不放进消息、不改下一个人的会话列表

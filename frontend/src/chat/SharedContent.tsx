@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useMe } from '../api/account'
 import { conversationPath } from '../api/conversations'
-import { fileUrl, formatSize, playUrl, thumbnailUrl } from '../api/files'
+import { attachmentUrl, fileUrl, formatSize, playUrl, thumbnailUrl } from '../api/files'
 import type { Attachment, Conversation } from '../api/types'
 import { ChatIcon, ChevronDownIcon, DownloadIcon, FileIcon, LinkIcon, PlayIcon, SearchIcon, TrashIcon } from '../ui/icons'
 import { ListEmpty } from '../ui/ListEmpty'
@@ -92,6 +92,7 @@ const asAttachment = (f: SharedFile): Attachment => ({
   image: f.image,
   thumbnail: f.thumbnail,
   videoMs: f.videoMs ?? null,
+  version: f.version,
 })
 
 interface ListProps {
@@ -459,13 +460,13 @@ function FileRows({ conversation: c, members, filter }: ListProps) {
                     {row(f)}
                   </button>
                 ) : (
-                  <a className="shared-file-open" href={fileUrl(f.id, true)} download={f.fileName} aria-label={t('shared.downloadName', { name: f.fileName })}>
+                  <a className="shared-file-open" href={attachmentUrl(f)} download={f.fileName} aria-label={t('shared.downloadName', { name: f.fileName })}>
                     {row(f)}
                   </a>
                 )}
                 <span className="shared-file-actions">
                   {/* 手机上点一行就是下载的，不用再放下载键；音频点了是播放，要留着 */}
-                  <a className={`files-act${isAudioFile(asAttachment(f)) ? '' : ' shared-file-extra'}`} href={fileUrl(f.id, true)} download={f.fileName} aria-label={t('files.download')} title={t('files.download')}>
+                  <a className={`files-act${isAudioFile(asAttachment(f)) ? '' : ' shared-file-extra'}`} href={attachmentUrl(f)} download={f.fileName} aria-label={t('files.download')} title={t('files.download')}>
                     <DownloadIcon />
                   </a>
                   <span className="shared-file-extra">

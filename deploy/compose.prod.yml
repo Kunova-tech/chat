@@ -14,6 +14,8 @@ services:
       # Caddyfile 的站点地址：不设就是域名（Caddy 自己管证书）；compose.traefik.yml 里设成 :80
       CADDY_SITE: ${CADDY_SITE:-${DOMAIN}}
       CADDY_TRUSTED_PROXIES: ${CADDY_TRUSTED_PROXIES:-127.0.0.1/32}
+      # 在线编辑的网址（https://office.域名）：聊天室的页面只许把它放进框里。没开是空
+      OFFICE_URL: ${OFFICE_URL:-}
     volumes:
       - caddy_data:/data
       - caddy_config:/config
@@ -69,6 +71,12 @@ services:
       LIVEKIT_API_URL: ${LIVEKIT_API_URL:-http://livekit:7880}
       # 文件预览时把 Word、Excel、PPT 转成 PDF 的服务（下面的 docs，ADR-0028）。它不在时只是这些文件不能预览
       CHAT_PREVIEW_URL: ${CHAT_PREVIEW_URL:-http://docs:3000}
+      # 在线编辑（compose.office.yml，ADR-0039）。没设时是空：没有「编辑」，看文件照常。
+      # 不能省掉：不传的话后端会用开发用的地址和密钥，prod 配置会拒绝启动
+      OFFICE_URL: ${OFFICE_URL:-}
+      OFFICE_JWT_SECRET: ${OFFICE_JWT_SECRET:-}
+      OFFICE_API_URL: ${OFFICE_API_URL:-http://office}
+      OFFICE_CALLBACK_URL: ${OFFICE_CALLBACK_URL:-http://app:8080}
     volumes:
       # 上传的文件存在 VPS 的 /opt/chat/data/files，每天随数据库一起备份（ADR-0008）
       - ../data/files:/var/lib/chat/files

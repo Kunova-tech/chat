@@ -1,0 +1,48 @@
+# 在线编辑（Euro-Office，ADR-0039）。要用时在 .env 的 COMPOSE_FILE 最后加上 :compose.office.yml，
+# 再设 OFFICE_URL=https://office.<域名> 和 OFFICE_JWT_SECRET，步骤见 docs/runbook.md「在线编辑（Euro-Office）」。
+# 只给挂在 Traefik 后面的服务器用（compose.traefik.yml）：office.<域名> → Traefik → web（Caddy）→ office。
+# office 只在自己的内部网络里，只有 web 和 app 连得到它；它自己上不了网，也碰不到数据库、Redis 和别的容器：
+# 编辑器能按网址插图片，不隔开的话等于让用户借它去访问内网。
+
+services:
+  office:
+    image: ghcr.io/euro-office/documentserver@sha256:cf72abbbd8a1b2ab0516eb5f5a486c826debe763e1b73cf287d332443d03e486
+    restart: unless-stopped
+    environment:
+      JWT_ENABLED: "true"
+      JWT_SECRET: ${OFFICE_JWT_SECRET:?}
+      # 它要从容器网络里的 app 取文件（内网地址），出不了 office 这个网络
+      ALLOW_PRIVATE_IP_ADDRESS: "true"
+    volumes:
+      # 聊天室用的外框页面（编辑器在它里面打开）
+      - ./office:/var/www/euro-office/documentserver/web-apps/apps/api/documents/chat:ro
+      # 正在改、还没存回聊天室的内容在这两处，重建容器不能丢
+      - officedata:/var/lib/euro-office
+      - officedb:/var/lib/postgresql
+    networks: [office]
+    mem_limit: 5g
+    # 停之前给它时间把大家正在改的存回来
+    stop_grace_period: 60s
+
+  app:
+    networks: [default, office]
+
+  web:
+    environment:
+      OFFICE_HOST: office.${DOMAIN}
+    networks: [default, office]
+    labels:
+      # web 在两个网络里，告诉 Traefik 走原来那个
+      - traefik.docker.network=${COMPOSE_PROJECT_NAME:-chat}_default
+      - traefik.http.routers.kunzz-office.rule=Host(`office.${DOMAIN}`)
+      - traefik.http.routers.kunzz-office.entrypoints=${TRAEFIK_ENTRYPOINT:-websecure}
+      - traefik.http.routers.kunzz-office.tls.certresolver=${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      - traefik.http.routers.kunzz-office.service=kunzz-chat
+
+networks:
+  office:
+    internal: true
+
+volumes:
+  officedata:
+  officedb:

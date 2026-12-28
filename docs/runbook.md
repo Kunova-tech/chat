@@ -203,6 +203,36 @@ MAIL_FROM="Chat <你的地址@gmail.com>"
 - 转好的 PDF 存在文件目录里，跟着文件一起备份；原文件删了它也删。
 - 看它在不在：服务器上 `docker compose ps docs`；日志 `docker compose logs --tail 50 docs`（日志里没有文件内容，只有请求）。
 
+## 在线编辑（Euro-Office）
+
+聊天里的 docx、xlsx、pptx、pdf 点「编辑」就能改（ADR-0039）。编辑器是单独的容器 `office`（`deploy/compose.office.yml`），
+在自己的域名 `office.<域名>` 上，经 Traefik → `web`（Caddy）→ `office`。**没开时**：没有「编辑」，看、下载照常。
+
+### 开通步骤
+
+1. **DNS**：加一条 A 记录 `office.<域名>`，指向服务器的公网 IP（和聊天的域名同一个）。要先生效，Traefik 才申请得到证书。
+2. **`.env`**：在服务器的 `deploy/` 里（没有这两行先照 `.env.example` 加上空的；值不要显示出来）：
+   ```bash
+   sed -i "s|^OFFICE_JWT_SECRET=.*|OFFICE_JWT_SECRET=$(openssl rand -hex 32)|; s|^OFFICE_URL=.*|OFFICE_URL=https://office.$(grep '^DOMAIN=' .env | cut -d= -f2)|" .env
+   ```
+   再在 `COMPOSE_FILE` 最后加上 `:compose.office.yml`。
+3. **启动**：`docker compose pull office && docker compose up -d`（不写 `-f`）。镜像约 1 GB，第一次启动要一两分钟。
+4. **试一下**：`curl https://office.<域名>/healthcheck` 返回 `true`。然后在聊天里发一个 Excel，点「编辑」改一格，点「完成」，约 10 秒后卡片上写「第 2 版」。
+
+### 平时要知道的
+
+- **内存**：平时 1 到 3 GB，上限 5 GB。
+- **存在哪**：每一版都和别的附件一样存在文件卷里，跟着一起备份。`officedata`、`officedb` 只有正在改、还没存回来的内容，不用备份，但有人在编辑时别删。
+- **重启**：`office` 停之前有 60 秒把改动存回来。尽量挑没人编辑的时候。
+- **日志**：`docker compose logs --tail 50 office`；存不成时看 `app` 的日志（只有附件 id，没有文件名和内容）。
+- **「编辑器打不开」**：先看 healthcheck，再看证书（浏览器直接打开上面那个地址）。
+- **关掉**：`.env` 里 `OFFICE_URL` 清空，`docker compose up -d`。改好的版本都还在。
+- **换密钥**：改 `OFFICE_JWT_SECRET` 后 `up -d`，正在编辑的人要重新打开。
+- **升级**：镜像按 sha256 固定。换新的要同时改 `compose.office.yml` 和 `compose.dev.yml`，再跑一遍 `E2E_OFFICE=1` 的 `edit-files`。
+- **换成 ONLYOFFICE 企业版**：换镜像、放许可证，把挂载路径里的 `euro-office` 改成 `onlyoffice`；密钥和网址不变。
+
+开发：`docker compose -f deploy/compose.dev.yml up -d office`（本机 8096 端口）。没起时点「编辑」会说编辑器打不开。
+
 ## 视频封面（ffmpeg）
 
 上传视频时后端用 ffmpeg 截第 0.1 秒那一帧当封面（按手机拍的方向转正，缩到最长边 480），同时量出画面尺寸和时长（表 `attachments` 的 `video_ms`），

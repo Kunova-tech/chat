@@ -391,7 +391,7 @@ export interface Outgoing {
   /** 正文里有网址时带不带卡片，不写就是带（输入框里点了 × 就是 false） */
   linkPreview?: boolean
   /** 引用文件里的一个位置：第几页，或者哪张工作表的哪一格。要和字或附件一起发 */
-  fileQuote?: { attachmentId: string; page?: number; sheet?: string; cell?: string }
+  fileQuote?: { attachmentId: string; version?: number; page?: number; sheet?: string; cell?: string }
 }
 
 /** 输入框里贴了网址：服务器去抓网页，拿到了是卡片，拿不到是 null（204） */

@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- 在线编辑器的外框（ADR-0039）：放在文档服务器自己的域名上，聊天室用 iframe 打开它。
+     编辑器的脚本（api.js）只在这个域名里跑，碰不到聊天室的页面和登录。
+     改了这个文件要把 frontend/src/chat/FileEditor.tsx 里的 ?v= 加一，浏览器会一直缓存。 -->
+<html lang="zh">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Editor</title>
+<style>html, body { margin: 0; height: 100%; overflow: hidden } #editor { height: 100% }</style>
+<div id="editor"></div>
+<script src="../api.js"></script>
+<script>
+  // 只听外面那层（哪些网站能把这个页面放进框里，由 frame-ancestors 管）。配置带着后端的签名，别处编的文档服务器不认
+  let origin = null, editor = null
+  const tell = (type, value) => window.parent.postMessage({ type: 'office:' + type, value }, origin ?? '*')
+  window.addEventListener('message', (e) => {
+    if (e.source !== window.parent || !e.data) return
+    // 点了「完成」：Excel 里正在打的那一格、PDF 里正在填的那一栏算打完（不然没按回车的会丢），把改动送到服务器，
+    // 再告诉外面可以等存好了
+    if (e.data.type === 'office:finish' && e.origin === origin) {
+      try {
+        const api = document.querySelector('iframe').contentWindow.Asc.editor
+        api.asc_closeCellEditor?.(false)
+        api.asc_Save()
+      } catch (reason) {
+        console.warn('finish', reason)
+      }
+      tell('finishing')
+      return
+    }
+    if (e.data.type !== 'office:open' || editor) return
+    origin = e.origin
+    const config = e.data.config
+    config.events = {
+      onDocumentReady: () => tell('opened'),
+      onDocumentStateChange: (x) => tell('dirty', x.data === true),
+      onError: () => tell('error'),
+      // 打开的这一版已经不是最新的了：外面重新要一份配置
+      onOutdatedVersion: () => tell('outdated'),
+      onRequestRefreshFile: () => tell('outdated'),
+    }
+    editor = new DocsAPI.DocEditor('editor', config)
+  })
+  tell(typeof DocsAPI === 'undefined' ? 'error' : 'ready')
+</script>
+</html>

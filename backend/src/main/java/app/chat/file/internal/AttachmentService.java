@@ -297,6 +297,18 @@ class AttachmentService implements MessageAttachments {
         return download(attachmentId, userId, false).row();
     }
 
+    /** 某一版（null 是最新的）；那一版已经清掉了 404 version_not_found */
+    AttachmentRow readable(UUID attachmentId, UUID userId, Integer version) {
+        var row = readable(attachmentId, userId);
+        return version == null ? row : atVersion(row, version);
+    }
+
+    AttachmentRow atVersion(AttachmentRow row, int version) {
+        return version == row.version() ? row : attachments.oldVersions(row.id()).stream()
+            .filter(v -> v.number() == version).findFirst().map(row::at)
+            .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "version_not_found", "That version is gone"));
+    }
+
     /** 存好的一个文件：硬盘上的 key、缩略图的 key（没有是 null）、文件名、认出来的类型和尺寸。附件和网盘（DriveService）共用 */
     record Stored(String key, String thumbKey, String name, String mimeType, long size, Integer width, Integer height,
                   Integer durationMs, String waveform, Integer videoMs) {
@@ -378,7 +390,8 @@ class AttachmentService implements MessageAttachments {
 
     /** 会话「文件」分页、详情面板里的一个文件：文件本身，加上在哪条消息里、谁发的、什么时候 */
     record SharedFile(UUID id, String fileName, String mimeType, long size, Integer width, Integer height, boolean image,
-                      boolean thumbnail, UUID messageId, long seq, UUID senderId, Instant createdAt, Integer videoMs) {
+                      boolean thumbnail, UUID messageId, long seq, UUID senderId, Instant createdAt, Integer videoMs,
+                      int version) {
     }
 
     /**
@@ -411,7 +424,7 @@ class AttachmentService implements MessageAttachments {
         var files = rows.subList(0, end).stream().map(r -> {
             var a = r.attachment();
             return new SharedFile(a.id(), a.fileName(), a.mimeType(), a.size(), a.width(), a.height(), a.image(),
-                a.thumbKey() != null || a.image(), r.messageId(), r.seq(), r.senderId(), r.sentAt(), a.videoMs());
+                a.thumbKey() != null || a.image(), r.messageId(), r.seq(), r.senderId(), r.sentAt(), a.videoMs(), a.version());
         }).toList();
         boolean hasMore = rows.size() > end;
         if (query.cursor() != null) {
@@ -595,25 +608,26 @@ class AttachmentService implements MessageAttachments {
     private static final int MAX_QUOTED_TEXT = 100;
 
     @Override
-    public FileQuote quote(UUID conversationId, UUID attachmentId, Integer page, String sheet, String cell) {
-        var row = attachments.find(attachmentId)
+    public FileQuote quote(UUID conversationId, UUID attachmentId, Integer version, Integer page, String sheet, String cell) {
+        var latest = attachments.find(attachmentId)
             .filter(a -> a.messageId() != null && a.conversationId().equals(conversationId))
             .orElseThrow(AttachmentService::invalidQuote);
+        var row = version == null ? latest : atVersion(latest, version);
         if (page != null) {
             if (sheet != null || cell != null || page < 1 || page > 100_000 || !AttachmentPreviews.paged(row)) {
                 throw invalidQuote();
             }
-            return new FileQuote(attachmentId, page, null, null, null);
+            return new FileQuote(attachmentId, row.version(), page, null, null, null);
         }
         if (sheet == null || cell == null || !CELL.matcher(cell).matches() || !AttachmentPreviews.sheet(row)) {
             throw invalidQuote();
         }
-        return new FileQuote(attachmentId, null, sheet, cell, cellText(attachmentId, sheet, cell));
+        return new FileQuote(attachmentId, row.version(), null, sheet, cell, cellText(row, sheet, cell));
     }
 
     /** 那一格里的字，从读好的表格里拿，不信网页报上来的。空的格子、表格还没读过是 null */
-    private String cellText(UUID attachmentId, String sheet, String cell) {
-        var key = attachments.previewKey(attachmentId).orElse(null);
+    private String cellText(AttachmentRow row, String sheet, String cell) {
+        var key = attachments.previewKey(row.id(), row.version()).orElse(null);
         if (key == null) {
             return null;
         }
@@ -742,7 +756,7 @@ class AttachmentService implements MessageAttachments {
     private static Attachment view(AttachmentRow row) {
         return new Attachment(row.id(), row.fileName(), row.mimeType(), row.size(), row.width(), row.height(),
             row.image(), row.thumbKey() != null || row.image(), row.durationMs(), row.waveform(), row.videoMs(),
-            row.round());
+            row.round(), row.version(), row.version() == 1 ? null : row.editedBy(), row.editedAt());
     }
 
     /** 浏览器录音的几种格式，按文件开头认：webm（Chrome、Edge、安卓）、ogg（Firefox）、mp4（Safari、iPhone） */

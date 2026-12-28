@@ -14,7 +14,13 @@ export const MAX_IMAGE_BYTES = 25 * 1024 * 1024
 export const MAX_GALLERY_BYTES = 100 * 1024 * 1024
 export const MAX_FILES = 10
 
-export const fileUrl = (id: string, download = false) => `/api/files/${id}${download ? '?download=true' : ''}`
+/** version：在聊天里编辑过的文件（ADR-0039）要第几版，不写是最新的 */
+export const fileUrl = (id: string, download = false, version?: number) => {
+  const query = [download && 'download=true', version && `version=${version}`].filter(Boolean).join('&')
+  return `/api/files/${id}${query && `?${query}`}`
+}
+/** 消息上的附件：改过的带上第几版，浏览器不会拿以前存着的旧文件 */
+export const attachmentUrl = (a: Pick<Attachment, 'id' | 'version'>) => fileUrl(a.id, true, (a.version ?? 1) > 1 ? a.version : undefined)
 /** 几个附件打成一个 zip 下载（消息右键「全部下载」、多选后下载），视频是原片 */
 export const filesZipUrl = (ids: string[]) => `/api/files/zip?${ids.map((id) => `ids=${id}`).join('&')}`
 export const thumbnailUrl = (id: string) => `/api/files/${id}/thumbnail`

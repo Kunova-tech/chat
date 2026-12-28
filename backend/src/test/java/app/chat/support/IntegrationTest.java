@@ -30,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
     "chat.dev-admin.file=build/test-dev-admin.properties", "chat.calendar.reminders.enabled=false",
     // 测试里没有转换服务：Word、Excel、PPT 的预览回 503
     "chat.preview.url=",
+    "chat.office.secret=" + FakeOffice.SECRET, "chat.office.callback-url=http://backend.test",
     // 链接卡片的测试网站开在本机（正式环境不抓内网地址）
     "chat.link-previews.allow-private-addresses=true"})
 @Import(IntegrationTest.Infra.class)
@@ -50,6 +51,11 @@ public abstract class IntegrationTest {
         @ServiceConnection(name = "redis")
         GenericContainer<?> redis() {
             return new GenericContainer<>("redis:8-alpine").withExposedPorts(6379);
+        }
+
+        @Bean
+        org.springframework.test.context.DynamicPropertyRegistrar office() {
+            return registry -> registry.add("chat.office.api-url", FakeOffice::url);
         }
 
         @Bean

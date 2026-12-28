@@ -27,13 +27,14 @@ export interface Workbook {
   sheets: SheetData[]
 }
 
-export const filePreviewUrl = (attachmentId: string) => `/api/files/${attachmentId}/preview`
+const at = (version?: number) => (version ? `?version=${version}` : '')
+export const filePreviewUrl = (attachmentId: string, version?: number) => `/api/files/${attachmentId}/preview${at(version)}`
 
-/** 发出去的文件不会变，读过一次就不用再问 */
-export const useWorkbook = (attachmentId: string) =>
+/** 同一版不会变，读过一次就不用再问 */
+export const useWorkbook = (attachmentId: string, version?: number) =>
   useQuery({
-    queryKey: ['file-sheets', attachmentId],
-    queryFn: ({ signal }) => api<Workbook>(`/api/files/${attachmentId}/sheets`, { signal }),
+    queryKey: ['file-sheets', attachmentId, version ?? null],
+    queryFn: ({ signal }) => api<Workbook>(`/api/files/${attachmentId}/sheets${at(version)}`, { signal }),
     staleTime: Infinity,
     gcTime: 5 * 60_000,
     retry: false,

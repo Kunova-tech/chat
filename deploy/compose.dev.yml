@@ -48,5 +48,16 @@ services:
     command: ["gotenberg", "--api-timeout=90s", "--chromium-auto-start=false"]
     ports: ["127.0.0.1:3100:3000"]
 
+  # 在线编辑（Euro-Office，ADR-0039）：浏览器开 http://localhost:8096，它连本机的后端。约 2.5 GB 内存；不开它只是不能编辑，看文件照常
+  office:
+    image: ghcr.io/euro-office/documentserver@sha256:cf72abbbd8a1b2ab0516eb5f5a486c826debe763e1b73cf287d332443d03e486
+    environment:
+      JWT_ENABLED: "true"
+      JWT_SECRET: ${OFFICE_JWT_SECRET:-dev-only-office-secret-not-for-production}
+      ALLOW_PRIVATE_IP_ADDRESS: "true"
+    ports: ["127.0.0.1:8096:80"]
+    volumes: [./office:/var/www/euro-office/documentserver/web-apps/apps/api/documents/chat:ro]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+
 volumes:
   pgdata:

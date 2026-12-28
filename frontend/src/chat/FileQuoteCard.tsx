@@ -27,7 +27,7 @@ export function FileQuoteCard({ quote }: { quote: FileQuote }) {
   const jump = (e: MouseEvent) => {
     e.stopPropagation()
     opener.open(file, { messageId: quote.messageId!, seq: 0, senderId: quote.senderId ?? '', sentAt: quote.sentAt ?? '' },
-      { page: quote.page, sheet: quote.sheet, cell: quote.cell })
+      { version: quote.version, page: quote.page, sheet: quote.sheet, cell: quote.cell })
   }
   return (
     <button type="button" className="quote file-quote" title={t('openFile.jump')} onClick={jump}>

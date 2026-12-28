@@ -2314,6 +2314,7 @@ paths:
                   required: [attachmentId]
                   properties:
                     attachmentId: { type: string, format: uuid }
+                    version: { type: integer, minimum: 1, description: 看着的是第几版（ADR-0039）；不写是最新的 }
                     page: { type: integer, minimum: 1, description: 第几页（PPT 是第几张） }
                     sheet: { type: string, description: 工作表的名字 }
                     cell: { type: string, example: B2 }
@@ -2807,13 +2808,14 @@ paths:
         下载附件。会话成员才能打开（不是成员：频道 403 not_member，聊天 404）；还没发出去的附件只有上传的人能打开（别人 404）。
         图片和视频（按文件头认出的 mp4 / mov / webm）直接显示（inline），其他文件一律 application/octet-stream 下载；带 nosniff 和 sandbox CSP。
         原文件支持 Range（206，拖视频进度条用），缩略图不支持。
-        内容永远不变，浏览器私有缓存一年
+        能在线编辑的文件（docx、xlsx、pptx、pdf）不带 version 时每次都要问服务器（no-cache），带了 version 的和别的文件内容永远不变，浏览器私有缓存一年
       parameters:
         - { name: download, in: query, schema: { type: boolean, default: false }, description: 图片也当附件下载 }
+        - { name: version, in: query, schema: { type: integer, minimum: 1 }, description: 第几版（ADR-0039）；不写是最新的 }
       responses:
         "200": { description: 文件内容 }
         "403": { description: not_member }
-        "404": { description: file_not_found（不存在、已撤回、或者是别人还没发出去的附件） }
+        "404": { description: file_not_found（不存在、已撤回、或者是别人还没发出去的附件）；version_not_found（没有这一版，或者太旧清掉了） }
 
   /api/files/zip:
     get:
@@ -2906,6 +2908,8 @@ paths:
     get:
       tags: [files]
       summary: 在聊天里一页一页看（ADR-0038）：PDF 给原文件，Word、PPT、xls、ods、csv 给转成的 PDF（第一次要等几秒）。权限同上
+      parameters:
+        - { name: version, in: query, schema: { type: integer, minimum: 1 }, description: 第几版（ADR-0039）；不写是最新的 }
       responses:
         "200": { description: PDF, content: { application/pdf: {} } }
         "403": { description: not_member }
@@ -2920,11 +2924,91 @@ paths:
     get:
       tags: [files]
       summary: xlsx、xlsm、xltx、xltm 读成表格（ADR-0038）。公式给存着的结果；隐藏的表、行、列不给。错误同 /preview
+      parameters:
+        - { name: version, in: query, schema: { type: integer, minimum: 1 }, description: 第几版（ADR-0039）；不写是最新的 }
       responses:
         "200":
           description: 表格
           content: { application/json: { schema: { $ref: "#/components/schemas/Workbook" } } }
         "415": { description: no_preview }
+
+  /api/files/{attachmentId}/versions:
+    parameters: [{ $ref: "#/components/parameters/AttachmentId" }]
+    get:
+      tags: [files]
+      summary: 聊天里的文件改过的每一版（ADR-0039），新的在前。看得到文件的人都能看
+      responses:
+        "200": { description: 版本, content: { application/json: { schema: { $ref: "#/components/schemas/FileHistory" } } } }
+        "403": { description: not_member }
+        "404": { description: file_not_found }
+
+  /api/files/{attachmentId}/versions/{number}/restore:
+    parameters:
+      - { $ref: "#/components/parameters/AttachmentId" }
+      - { name: number, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    post:
+      tags: [files]
+      summary: 恢复成旧的一版：把它再存成新的一版，中间的都还在。推 message.updated
+      responses:
+        "200": { description: 恢复以后的版本, content: { application/json: { schema: { $ref: "#/components/schemas/FileHistory" } } } }
+        "403": { description: 不能在这个会话里发消息 }
+        "404": { description: file_not_found / version_not_found }
+        "415": { description: not_editable（不是 docx、xlsx、pptx、pdf） }
+
+  /api/files/{attachmentId}/editor:
+    parameters: [{ $ref: "#/components/parameters/AttachmentId" }]
+    post:
+      tags: [files]
+      summary: |
+        打开在线编辑器（ADR-0039）。返回编辑器所在的网站和带签名的配置，前端原样交给编辑器。同时打开的人一起改；
+        都关掉约 10 秒后存成新的一版，推 message.updated
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                mobile: { type: boolean, description: 用手机版编辑器 }
+                dark: { type: boolean }
+                lang: { type: string, example: zh-CN }
+      responses:
+        "200":
+          description: 编辑器
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, config]
+                properties:
+                  url: { type: string, example: https://office.example.com }
+                  config: { type: object, additionalProperties: true }
+        "403": { description: 不能在这个会话里发消息 }
+        "404": { description: file_not_found }
+        "413": { description: preview_too_large（超过 50 MB） }
+        "415": { description: not_editable }
+        "503": { description: editing_unavailable（服务器没开在线编辑） }
+
+  /api/office/file:
+    get:
+      tags: [files]
+      summary: 只给文档服务器用：取要编辑的文件。不登录，靠地址里的签名（有期限）
+      parameters:
+        - { name: token, in: query, required: true, schema: { type: string } }
+      responses:
+        "200": { description: 文件内容 }
+        "404": { description: 签名不对、过期、文件没了 }
+
+  /api/office/callback:
+    post:
+      tags: [files]
+      summary: 只给文档服务器用：大家都关掉了，交回改好的文件。不登录，靠 token 里的签名
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [token], properties: { token: { type: string } } } } }
+      responses:
+        "200": { description: "error 为 0 是收到了，1 是没存成（文档服务器会留着）", content: { application/json: { schema: { type: object, properties: { error: { type: integer } } } } } }
+        "401": { description: 签名不对 }
 
   /api/drive/items:
     get:
@@ -5768,6 +5852,7 @@ components:
             messageId: { type: string, format: uuid, description: 文件在哪条消息里 }
             senderId: { type: string, format: uuid }
             sentAt: { type: string, format: date-time }
+            version: { type: integer, description: 引用的是第几版；没有就是第 1 版 }
             page: { type: integer }
             sheet: { type: string }
             cell: { type: string }
@@ -6259,6 +6344,30 @@ components:
         waveform: { type: [string, "null"], description: 语音的波形，每格一个 0–9 的数字（最多 64 格） }
         videoMs: { type: [integer, "null"], description: 视频的时长（毫秒），截封面时量的；不是视频、老视频、量不出来是 null。和 durationMs 分开：durationMs 不为空就是语音 }
         round: { type: boolean, description: 圆形视频消息（上传时带了 roundMs）：聊天里画成一个圆、静音循环，点开带声音放；videoMs 是它的时长 }
+        version: { type: integer, description: 第几版。在线编辑、恢复过就大于 1（ADR-0039），上面的 size 等都是最新这一版的 }
+        editedBy: { type: string, format: uuid, description: 最新这一版谁改的；没改过没有 }
+        editedAt: { type: string, format: date-time, description: 最新这一版什么时候存的；没改过没有 }
+
+    FileHistory:
+      type: object
+      required: [id, version, canEdit, canRestore, versions]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer, description: 最新的是第几版 }
+        canEdit: { type: boolean, description: 能在线编辑：开了文档服务器、文件不太大、能在这个会话里发消息 }
+        canRestore: { type: boolean }
+        versions:
+          type: array
+          items:
+            type: object
+            required: [number, current, at, size]
+            properties:
+              number: { type: integer }
+              current: { type: boolean }
+              by: { type: string, format: uuid }
+              byName: { type: string }
+              at: { type: string, format: date-time }
+              size: { type: integer, format: int64 }
 
     SearchHit:
       type: object

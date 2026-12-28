@@ -116,15 +116,19 @@ class FileController {
     @GetMapping("/api/files/{attachmentId}")
     ResponseEntity<Resource> download(@AuthenticationPrincipal CurrentUser user,
                                                  @PathVariable UUID attachmentId,
-                                                 @RequestParam(defaultValue = "false") boolean download)
+                                                 @RequestParam(defaultValue = "false") boolean download,
+                                                 @RequestParam(required = false) Integer version)
         throws IOException {
-        return serve(attachments.download(attachmentId, user.id(), false), download);
+        var row = attachments.readable(attachmentId, user.id(), version);
+        // 能在聊天里编辑的文件（ADR-0039），不写第几版时给最新的，下次可能就不一样了：浏览器每次都要来问
+        boolean settled = version != null || !AttachmentVersions.editable(row);
+        return serve(new AttachmentService.Download(row, row.objectKey(), row.mimeType(), false), download, settled);
     }
 
     @GetMapping("/api/files/{attachmentId}/thumbnail")
     ResponseEntity<Resource> thumbnail(@AuthenticationPrincipal CurrentUser user,
                                                   @PathVariable UUID attachmentId) throws IOException {
-        return serve(attachments.download(attachmentId, user.id(), true), false);
+        return serve(attachments.download(attachmentId, user.id(), true), false, true);
     }
 
     /**
@@ -146,16 +150,18 @@ class FileController {
 
     /** 在聊天里一页页看的 PDF：PDF 原文件，或者 Word、PPT 转成的。页面里用 pdf.js 取来画，所以按下载给 */
     @GetMapping("/api/files/{attachmentId}/preview")
-    ResponseEntity<Resource> preview(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID attachmentId)
+    ResponseEntity<Resource> preview(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID attachmentId,
+                                     @RequestParam(required = false) Integer version)
         throws IOException {
-        return prepared(previews.pages(attachmentId, user.id()), MediaType.APPLICATION_PDF);
+        return prepared(previews.pages(attachmentId, user.id(), version), MediaType.APPLICATION_PDF);
     }
 
     /** 在聊天里看的 Excel 表格（SheetGrids.Grid） */
     @GetMapping("/api/files/{attachmentId}/sheets")
-    ResponseEntity<Resource> sheets(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID attachmentId)
+    ResponseEntity<Resource> sheets(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID attachmentId,
+                                    @RequestParam(required = false) Integer version)
         throws IOException {
-        return prepared(previews.sheets(attachmentId, user.id()), MediaType.APPLICATION_JSON);
+        return prepared(previews.sheets(attachmentId, user.id(), version), MediaType.APPLICATION_JSON);
     }
 
     private ResponseEntity<Resource> prepared(AttachmentPreviews.Preview file, MediaType type) throws IOException {
@@ -164,13 +170,14 @@ class FileController {
             .body(new InputStreamResource(attachments.open(file.key())));
     }
 
-    private ResponseEntity<Resource> serve(AttachmentService.Download file, boolean forceDownload)
+    private ResponseEntity<Resource> serve(AttachmentService.Download file, boolean forceDownload, boolean settled)
         throws IOException {
         var row = file.row();
         boolean inline = (row.image() || row.video()) && !forceDownload;
-        // 同一个 id 的内容永远不变，浏览器可以一直缓存（只缓存在自己的设备上）
-        var builder = headers(row, inline ? file.mimeType() : null,
-            CacheControl.maxAge(java.time.Duration.ofDays(365)).cachePrivate().immutable());
+        // settled：内容永远不变，浏览器可以一直缓存（只缓存在自己的设备上）
+        var builder = headers(row, inline ? file.mimeType() : null, settled
+            ? CacheControl.maxAge(java.time.Duration.ofDays(365)).cachePrivate().immutable()
+            : CacheControl.noCache().cachePrivate());
         if (file.key().equals(row.objectKey())) {
             // 原文件知道大小：交给 Spring 处理 Range（206，只回要的那一段），长度也由它写
             return builder.header(HttpHeaders.ACCEPT_RANGES, "bytes")

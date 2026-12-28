@@ -19,7 +19,32 @@ class AttachmentRepository {
 
     record AttachmentRow(UUID id, UUID teamId, UUID conversationId, UUID messageId, UUID uploaderId, String objectKey,
                          String thumbKey, String fileName, String mimeType, long size, Integer width, Integer height,
-                         Integer durationMs, String waveform, Integer videoMs, boolean round, Instant createdAt) {
+                         Integer durationMs, String waveform, Integer videoMs, boolean round, Instant createdAt,
+                         int version, UUID editedBy, Instant editedAt) {
+
+        /** 刚传上来的：第一版 */
+        AttachmentRow(UUID id, UUID teamId, UUID conversationId, UUID messageId, UUID uploaderId, String objectKey,
+                      String thumbKey, String fileName, String mimeType, long size, Integer width, Integer height,
+                      Integer durationMs, String waveform, Integer videoMs, boolean round, Instant createdAt) {
+            this(id, teamId, conversationId, messageId, uploaderId, objectKey, thumbKey, fileName, mimeType, size, width,
+                height, durationMs, waveform, videoMs, round, createdAt, 1, null, null);
+        }
+
+        /** 这一版是谁弄的（改的人；第一版是发的人；账号没了是 null）、什么时候 */
+        UUID changedBy() {
+            return version == 1 ? uploaderId : editedBy;
+        }
+
+        Instant changedAt() {
+            return editedAt == null ? createdAt : editedAt;
+        }
+
+        /** 同一个附件的旧一版：文件和大小换成那一版的 */
+        AttachmentRow at(VersionRow old) {
+            return new AttachmentRow(id, teamId, conversationId, messageId, uploaderId, old.objectKey(), null, fileName,
+                mimeType, old.size(), null, null, null, null, null, false, createdAt, old.number(), old.createdBy(),
+                old.createdAt());
+        }
 
         boolean image() {
             return mimeType.startsWith("image/");
@@ -38,7 +63,8 @@ class AttachmentRepository {
 
     private static final String SELECT = """
         SELECT id, team_id, conversation_id, message_id, uploader_id, object_key, thumb_key, file_name, mime_type,
-               size_bytes, width, height, duration_ms, waveform, video_ms, round, created_at
+               size_bytes, width, height, duration_ms, waveform, video_ms, round, created_at,
+               version, edited_by, edited_at
         FROM attachments
         """;
 
@@ -107,36 +133,42 @@ class AttachmentRepository {
         return result;
     }
 
-    /** 删掉记录，返回要从硬盘上删的 key（原文件、缩略图、播放版、预览） */
+    /** 一批附件的所有 key：现在这一版的（原文件、缩略图、播放版、预览）加上旧版的。gone 是选出或删掉这些附件的语句 */
+    private static String keysOf(String gone) {
+        return "WITH gone AS (" + gone + """
+            )
+            SELECT object_key, thumb_key, play_key, preview_key FROM gone
+            UNION ALL
+            SELECT v.object_key, NULL, NULL, v.preview_key FROM attachment_versions v JOIN gone ON gone.id = v.attachment_id
+            """;
+    }
+
+    private static final String KEYS = "SELECT id, object_key, thumb_key, play_key, preview_key FROM attachments WHERE ";
+    private static final String RETURNING = " RETURNING id, object_key, thumb_key, play_key, preview_key";
+
+    /** 删掉记录，返回要从硬盘上删的 key */
     List<String> deleteForMessage(UUID messageId) {
-        return keys(jdbc.sql("DELETE FROM attachments WHERE message_id = :m RETURNING object_key, thumb_key, play_key, preview_key")
-            .param("m", messageId));
+        return keys(jdbc.sql(keysOf("DELETE FROM attachments WHERE message_id = :m" + RETURNING)).param("m", messageId));
     }
 
     List<String> deleteUnclaimedBefore(Instant cutoff) {
-        return keys(jdbc.sql("""
-                DELETE FROM attachments WHERE message_id IS NULL AND created_at < :cutoff
-                RETURNING object_key, thumb_key, play_key, preview_key
-                """)
+        return keys(jdbc.sql(keysOf("DELETE FROM attachments WHERE message_id IS NULL AND created_at < :cutoff" + RETURNING))
             .param("cutoff", OffsetDateTime.ofInstant(cutoff, java.time.ZoneOffset.UTC)));
     }
 
     /** 团队删除前：这个团队所有附件的 key（记录会跟着团队级联删掉） */
     List<String> keysForTeam(UUID teamId) {
-        return keys(jdbc.sql("SELECT object_key, thumb_key, play_key, preview_key FROM attachments WHERE team_id = :team")
-            .param("team", teamId));
+        return keys(jdbc.sql(keysOf(KEYS + "team_id = :team")).param("team", teamId));
     }
 
     /** 删公司前：这些人上传的所有附件的 key（记录会跟着账号级联删掉） */
     List<String> keysForUploaders(java.util.Collection<UUID> uploaderIds) {
-        return keys(jdbc.sql("SELECT object_key, thumb_key, play_key, preview_key FROM attachments WHERE uploader_id = ANY(:users)")
-            .param("users", uploaderIds.toArray(UUID[]::new)));
+        return keys(jdbc.sql(keysOf(KEYS + "uploader_id = ANY(:users)")).param("users", uploaderIds.toArray(UUID[]::new)));
     }
 
     /** 频道删除前：这个频道所有附件的 key（记录会跟着频道级联删掉） */
     List<String> keysForConversation(UUID conversationId) {
-        return keys(jdbc.sql("SELECT object_key, thumb_key, play_key, preview_key FROM attachments WHERE conversation_id = :c")
-            .param("c", conversationId));
+        return keys(jdbc.sql(keysOf(KEYS + "conversation_id = :c")).param("c", conversationId));
     }
 
     private static List<String> keys(JdbcClient.StatementSpec statement) {
@@ -154,15 +186,74 @@ class AttachmentRepository {
 
     // ---- 在聊天里打开（AttachmentPreviews）：转好的 PDF 或读好的表格 ----
 
-    Optional<String> previewKey(UUID id) {
-        return jdbc.sql("SELECT preview_key FROM attachments WHERE id = :id AND preview_key IS NOT NULL")
-            .param("id", id).query(String.class).optional();
+    /** 某一版做好的预览；那一版没了、还没做过是空 */
+    Optional<String> previewKey(UUID id, int version) {
+        return jdbc.sql("""
+                SELECT preview_key FROM attachments WHERE id = :id AND version = :v AND preview_key IS NOT NULL
+                UNION ALL
+                SELECT preview_key FROM attachment_versions WHERE attachment_id = :id AND number = :v AND preview_key IS NOT NULL
+                """)
+            .param("id", id).param("v", version).query(String.class).optional();
     }
 
-    /** 记下做好的预览；已经有了、或者附件没了返回 false，调用方删掉自己那份 */
-    boolean setPreview(UUID id, String key) {
-        return jdbc.sql("UPDATE attachments SET preview_key = :key WHERE id = :id AND preview_key IS NULL")
-            .param("id", id).param("key", key).update() == 1;
+    /** 记下某一版做好的预览；已经有了、或者附件没了返回 false，调用方删掉自己那份。做的时候刚好存了新版，就记到旧版上 */
+    boolean setPreview(UUID id, int version, String key) {
+        return jdbc.sql("UPDATE attachments SET preview_key = :key WHERE id = :id AND version = :v AND preview_key IS NULL")
+            .param("id", id).param("v", version).param("key", key).update() == 1
+            || jdbc.sql("""
+                UPDATE attachment_versions SET preview_key = :key
+                WHERE attachment_id = :id AND number = :v AND preview_key IS NULL
+                """)
+            .param("id", id).param("v", version).param("key", key).update() == 1;
+    }
+
+    // ---- 改过的文件的旧版（AttachmentVersions，V83）----
+
+    /** 被换下来的一版 */
+    record VersionRow(int number, String objectKey, long size, UUID createdBy, Instant createdAt) {
+    }
+
+    /** 旧版，新的在前（不含现在这一版） */
+    List<VersionRow> oldVersions(UUID id) {
+        return jdbc.sql("""
+                SELECT number, object_key, size_bytes, created_by, created_at FROM attachment_versions
+                WHERE attachment_id = :id ORDER BY number DESC
+                """)
+            .param("id", id)
+            .query((rs, i) -> new VersionRow(rs.getInt(1), rs.getString(2), rs.getLong(3), rs.getObject(4, UUID.class),
+                rs.getObject(5, OffsetDateTime.class).toInstant()))
+            .list();
+    }
+
+    /** 现在这一版搬进旧版，换上新的。附件没了返回 false */
+    boolean addVersion(UUID id, UUID by, String key, long size) {
+        jdbc.sql("SELECT 1 FROM attachments WHERE id = :id FOR UPDATE").param("id", id).query(Integer.class).optional();
+        jdbc.sql("""
+                INSERT INTO attachment_versions (attachment_id, number, object_key, size_bytes, preview_key, created_by, created_at)
+                SELECT id, version, object_key, size_bytes, preview_key,
+                       CASE WHEN version = 1 THEN uploader_id ELSE edited_by END, coalesce(edited_at, created_at)
+                FROM attachments WHERE id = :id
+                """)
+            .param("id", id).update();
+        return jdbc.sql("""
+                UPDATE attachments SET version = version + 1, object_key = :key, size_bytes = :size, preview_key = NULL,
+                                       edited_by = :by, edited_at = now()
+                WHERE id = :id
+                """)
+            .param("id", id).param("key", key).param("size", size).param("by", by).update() == 1;
+    }
+
+    /** 旧版只留最近 keep 个，返回要删的 key；第一版和被引用过的不删（没写版本的老引用都是第一版） */
+    List<String> pruneVersions(UUID id, int keep) {
+        return keys(jdbc.sql("""
+                DELETE FROM attachment_versions v USING attachments a
+                WHERE a.id = :id AND v.attachment_id = a.id AND v.number > 1 AND v.number < a.version - :keep
+                  AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = a.conversation_id
+                                  AND m.file_quote IS NOT NULL AND m.file_quote ->> 'attachmentId' = a.id::text
+                                  AND m.file_quote ->> 'version' = v.number::text)
+                RETURNING v.object_key, v.preview_key, NULL::text, NULL::text
+                """)
+            .param("id", id).param("keep", keep));
     }
 
     List<AttachmentRow> sentByIds(Collection<UUID> ids) {
@@ -269,7 +360,7 @@ class AttachmentRepository {
         return jdbc.sql("""
                 SELECT a.id, a.team_id, a.conversation_id, a.message_id, a.uploader_id, a.object_key, a.thumb_key,
                        a.file_name, a.mime_type, a.size_bytes, a.width, a.height, a.duration_ms, a.waveform,
-                       a.video_ms, a.round, a.created_at, m.seq, m.sender_id, m.created_at AS sent_at
+                       a.video_ms, a.round, a.created_at, a.version, a.edited_by, a.edited_at, m.seq, m.sender_id, m.created_at AS sent_at
                 """ + SHARED_FROM + query.kind().sql + """
                   AND (CAST(:sender AS uuid) IS NULL OR m.sender_id = :sender)
                   AND (CAST(:cursor AS bigint) IS NULL OR m.seq %s :cursor)
@@ -353,6 +444,13 @@ class AttachmentRepository {
             rs.getString("waveform"),
             (Integer) rs.getObject("video_ms"),
             rs.getBoolean("round"),
-            rs.getObject("created_at", OffsetDateTime.class).toInstant());
+            rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+            rs.getInt("version"),
+            rs.getObject("edited_by", UUID.class),
+            instant(rs.getObject("edited_at", OffsetDateTime.class)));
+    }
+
+    private static Instant instant(OffsetDateTime at) {
+        return at == null ? null : at.toInstant();
     }
 }

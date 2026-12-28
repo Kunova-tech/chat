@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useContext, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { fileUrl, formatSize, thumbnailUrl } from '../api/files'
+import { attachmentUrl, fileUrl, formatSize, thumbnailUrl } from '../api/files'
 import type { Attachment, Message } from '../api/types'
 import { DownloadIcon, FileIcon } from '../ui/icons'
 import { startAttachmentDrag } from './dragAttachment'
@@ -209,7 +209,7 @@ function AttachmentBlock({ voices, rounds, media, files, lang, imageButton, onOp
                 onClick={() => opener.open(a, { messageId: source.id, seq: source.seq, senderId: source.senderId, sentAt: source.createdAt })}>
                 <FileFace file={a} lang={lang} />
               </button>
-              <a className="attachment-file-get" href={fileUrl(a.id, true)} download={a.fileName} title={t('chat.download')}
+              <a className="attachment-file-get" href={attachmentUrl(a)} download={a.fileName} title={t('chat.download')}
                 aria-label={t('shared.downloadName', { name: a.fileName })}>
                 <DownloadIcon className="attachment-file-download" />
               </a>
@@ -237,6 +237,7 @@ function AttachmentBlock({ voices, rounds, media, files, lang, imageButton, onOp
 
 /** 文件卡片左边：图标、名字、多大 */
 function FileFace({ file, lang }: { file: Attachment; lang: string }) {
+  const { t } = useTranslation()
   return (
     <>
       <span className="attachment-file-icon" aria-hidden="true">
@@ -245,7 +246,10 @@ function FileFace({ file, lang }: { file: Attachment; lang: string }) {
       </span>
       <span className="attachment-file-text">
         <span className="attachment-file-name">{file.fileName}</span>
-        <span className="attachment-file-size">{formatSize(file.size, lang)}</span>
+        <span className="attachment-file-size">
+          {formatSize(file.size, lang)}
+          {(file.version ?? 1) > 1 && ` · ${t('drive.versions.number', { n: file.version })}`}
+        </span>
       </span>
     </>
   )

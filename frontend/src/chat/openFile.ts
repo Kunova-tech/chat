@@ -6,6 +6,8 @@ import type { Attachment, FileQuote } from '../api/types'
 
 /** 打开到哪里：第几页，或者哪张工作表的哪一格 */
 export interface FilePlace {
+  /** 第几版（ADR-0039），不写是最新的 */
+  version?: number
   page?: number
   sheet?: string
   cell?: string
@@ -50,6 +52,11 @@ export function openedAs(file: Named): 'sheet' | 'pages' | null {
   const ext = extension(file.fileName)
   return SHEETS.has(ext) ? 'sheet' : PAGED.has(ext) ? 'pages' : null
 }
+
+const EDITABLE = new Set(['docx', 'xlsx', 'pptx', 'pdf'])
+
+/** 能在线编辑的几种（ADR-0039），有版本；让不让编辑由服务器说 */
+export const editableKind = (file: Named) => EDITABLE.has(extension(file.fileName))
 
 /** PPT 按「张」数，别的按「页」 */
 export const isSlides = (file: Named) => file.mimeType !== 'application/pdf' && SLIDES.has(extension(file.fileName))

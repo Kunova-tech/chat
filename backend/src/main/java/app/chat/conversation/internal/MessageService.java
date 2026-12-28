@@ -1,5 +1,6 @@
 package app.chat.conversation.internal;
 
+import app.chat.conversation.AttachmentChanges;
 import app.chat.conversation.FileNotices;
 import app.chat.conversation.MeetingCards;
 import app.chat.conversation.MessageAttachments;
@@ -59,7 +60,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @Service
 @EnableConfigurationProperties(MessageProperties.class)
-class MessageService implements MeetingCards, FileNotices {
+class MessageService implements MeetingCards, FileNotices, AttachmentChanges {
 
     record SendResult(Message message, boolean created) {
     }
@@ -153,7 +154,7 @@ class MessageService implements MeetingCards, FileNotices {
                 }
                 // 先查好再取号：读格子里的字要开文件，不在锁着会话的时候做
                 var quote = fileQuote == null ? null : attachments.quote(conversationId, fileQuote.attachmentId(),
-                    fileQuote.page(), fileQuote.sheet(), fileQuote.cell());
+                    fileQuote.version(), fileQuote.page(), fileQuote.sheet(), fileQuote.cell());
                 var sticker = stickerId == null ? null : stickers.forMessage(stickerId, senderId);
                 long seq = messages.nextSeq(conversationId);
                 var row = sticker != null
@@ -482,6 +483,25 @@ class MessageService implements MeetingCards, FileNotices {
                     SystemEvent.meeting(meeting), members);
             }
         });
+    }
+
+    @Override
+    public boolean change(UUID messageId, java.util.function.BooleanSupplier work) {
+        return Boolean.TRUE.equals(tx.execute(status -> {
+            var conversationId = messages.findById(messageId).map(MessageRow::conversationId).orElse(null);
+            if (conversationId == null) {
+                return false;
+            }
+            messages.lockConversation(conversationId);
+            // 等锁的时候可能撤回了
+            if (messages.findById(messageId).filter(m -> !m.deleted()).isEmpty() || !work.getAsBoolean()) {
+                return false;
+            }
+            long seq = messages.nextChangeSeq(conversationId);
+            messages.setUpdatedSeq(messageId, seq);
+            pushUpdated(conversationRows.memberIds(conversationId), messageId, seq);
+            return true;
+        }));
     }
 
     /** 文件更新提醒（ADR-0029）：在文件模块传文件的事务里同步执行。能合进前一条的就改那一条 */
