@@ -54,6 +54,18 @@ test('my own picture as the chat background, on every device', async ({ browser,
   const url = /\/api\/me\/wallpaper\/[0-9a-f]+/.exec(background)![0]
   expect((await phone.page.request.get(url)).status()).toBe(200)
 
+  // 对方正在输入：小胶囊完整，字没被切掉
+  const other = await newDevice(browser)
+  await signInThroughUi(other.page, friend.email, friend.password)
+  await other.page.goto(phone.page.url())
+  await other.page.locator('.composer-editor').click()
+  await other.page.keyboard.type('在吗')
+  const pill = phone.page.locator('.typing-line-pill')
+  await expect(pill).toBeVisible()
+  expect(await pill.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+  if (process.env.SHOT) await phone.page.screenshot({ path: process.env.SHOT })
+  await other.context.close()
+
   // 换成星空再换回来，不用重新上传
   await desk.page.getByText('星空', { exact: true }).click()
   await expect(chat).toHaveClass(/is-stars/)

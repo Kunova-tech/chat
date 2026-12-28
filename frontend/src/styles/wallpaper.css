@@ -97,13 +97,14 @@
   background: linear-gradient(var(--violet-soft), var(--violet-soft)), var(--card-solid);
 }
 
-/* 名字、时间、「已读」、正在输入：字的周围垫一圈背景色，线条不会穿过字 */
-.convo.wallpaper :is(.msg-meta, .msg-foot, .msg-receipt, .msg-stamp.is-under, .msg-editing-note, .typing-line) {
+/* 名字、时间、「已读」：字的周围垫一圈背景色，线条不会穿过字 */
+.convo.wallpaper :is(.msg-meta, .msg-foot, .msg-receipt, .msg-stamp.is-under, .msg-editing-note) {
   text-shadow: 0 0 2px var(--wall), 0 0 3px var(--wall), 0 0 5px var(--wall);
 }
 
-/* 图片上什么颜色都有，光垫一圈不够：名字、时间这些字放在一块底色上 */
-.convo.wallpaper.is-photo :is(.msg-meta, .msg-foot, .msg-receipt, .msg-stamp.is-under, .msg-editing-note, .typing-line:not(:empty)) {
+/* 图片上什么颜色都有，光垫一圈不够：名字、时间这些字放在一块底色上。
+   「正在输入」（.typing-line）不用：它自己就是实底的小胶囊，那一行高 0、宽 100%，压窄了胶囊会被切掉 */
+.convo.wallpaper.is-photo :is(.msg-meta, .msg-foot, .msg-receipt, .msg-stamp.is-under, .msg-editing-note) {
   width: fit-content;
   padding: 1px 8px;
   border-radius: 9px;
