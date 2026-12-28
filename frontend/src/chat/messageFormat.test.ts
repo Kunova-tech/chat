@@ -24,7 +24,7 @@ describe('mentionTokens', () => {
 
   it('highlights @all (and the old wording) for everyone but the sender', () => {
     const tokens = mentionTokens({ senderId: 'li', mentionIds: [], mentionsAll: true }, members, 'me', t)
-    expect(tokens.map((x) => x.text)).toEqual(['@all', '@频道', '@channel'])
+    expect(tokens.map((x) => x.text)).toEqual(['@all', '@全部', '@所有人', '@频道', '@channel'])
     const all = tokens[0]
     expect(tokenAt('hi @All 开会', 3, all)).toBe(true)
     expect(tokenAt('@all开会', 0, all)).toBe(true)
@@ -33,11 +33,11 @@ describe('mentionTokens', () => {
 })
 
 describe('mentionAllIn', () => {
-  it.each(['@all', '@All 开会', '大家好，@all 看一下', '@all开会', 'please read @ALL.'])('counts %s', (body) => {
+  it.each(['@all', '@All 开会', '大家好，@all 看一下', '@all开会', 'please read @ALL.', '@全部 开会', '大家好，@全部开会', '@所有人 开会'])('counts %s', (body) => {
     expect(mentionAllIn(body, [], null)).toBe('@all')
   })
 
-  it.each(['all', '@Allen 看一下', '@allhands', 'me@all.com', 'https://x.example/@all'])('ignores %s', (body) => {
+  it.each(['all', '@Allen 看一下', '@allhands', 'me@all.com', 'https://x.example/@all', '全部', '@全部门'])('ignores %s', (body) => {
     expect(mentionAllIn(body, [], null)).toBeNull()
   })
 
