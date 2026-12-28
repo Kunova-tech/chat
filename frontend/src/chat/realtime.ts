@@ -45,6 +45,7 @@ import { isNativeApp } from '../native/bridge'
 import { playMessageSound } from '../notifications/messageSound'
 import { applyAccountPreferences } from '../lib/accountPreferences'
 import { useMessageStore } from './messageStore'
+import { refreshShared } from './detailsPanelState'
 import { withChangedMessage, withNewMessage } from './lastMessage'
 import { forgetReads, retryReads } from './reportRead'
 import { applyTyping, clearTyping } from './typing'
@@ -419,6 +420,7 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
         ...withChangedMessage(c, message),
         lastSeq: Math.max(c.lastSeq, event.seq),
       }))
+      if (message.deletedAt) refreshShared(queryClient, event.conversationId)
       // 别人撤回了我还没读的消息：未读数和 @ 数要重新算，让服务器算
       if (message.deletedAt && message.senderId !== meId) {
         const c = findConversation(queryClient, event.conversationId)
@@ -456,6 +458,7 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
         (m) => event.data.messageIds.includes(m.id) && m.seq === c?.lastMessage?.seq,
       )
       useMessageStore.getState().hide(event.conversationId, event.data.messageIds)
+      refreshShared(queryClient, event.conversationId)
       if (c && (c.unreadCount > 0 || previewHidden)) void queryClient.invalidateQueries({ queryKey: listKeyOf(c.teamId) })
       return
     }

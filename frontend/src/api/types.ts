@@ -110,7 +110,7 @@ export interface Conversation {
   /** 列表里名字下面那一句：我看得到的最后一条消息；还没有消息是 null。老服务器没有这个字段 */
   lastMessage?: LastMessage | null
   memberIds: string[]
-  /** 未读里 @我 或 @频道 的条数 */
+  /** 未读里 @我 或 @all 的条数 */
   mentionCount: number
   /** 自己置顶了这个会话 */
   pinned: boolean
@@ -503,6 +503,8 @@ export interface NotificationNotice {
   messageId: string
   mention: boolean
   senderId: string
+  /** 编辑了消息的提醒（messageId 和原来那条一样）；新消息不带 */
+  edited?: boolean
   /** 发消息的人的头像照片地址，桌面版拿来当通知图标；没有照片是 null */
   senderAvatarUrl: string | null
   /** 这个人选的提示音（off 是不响）。旧的服务器不带 */

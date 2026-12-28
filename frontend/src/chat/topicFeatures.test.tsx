@@ -1,6 +1,6 @@
 import { fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Conversation } from '../api/types'
+import type { Conversation, Message } from '../api/types'
 import i18n from '../i18n'
 import { stubViewport } from '../test/media'
 import { renderAt } from '../test/render'
@@ -40,7 +40,8 @@ const file = (id: string, fileName: string, mimeType: string, seq: number) => ({
   messageId: `m${seq}`, seq, senderId: 'u2', createdAt: '2026-12-09T08:00:00Z',
 })
 
-function open(path: string, seed?: (server: Conversation[]) => void) {
+function open(path: string, seed?: (server: Conversation[]) => void, messages: Message[] = []) {
+  const hidden = new Set<string>()
   const server = [
     channel('c1', '综合', { isDefault: true }),
     channel('tp1', '需求', { parentId: 'c1', parentName: '综合' }),
@@ -68,6 +69,7 @@ function open(path: string, seed?: (server: Conversation[]) => void) {
     if (u.pathname === '/api/conversations/tp1/files') {
       const kind = u.searchParams.get('kind')
       const all = [file('f2', 'clip.mp4', 'video/mp4', 3), file('f1', 'photo.png', 'image/png', 2), file('f0', 'plan.pdf', 'application/pdf', 1), file('s0', 'song.mp3', 'audio/mpeg', 1)]
+        .filter((f) => !hidden.has(f.messageId))
       const q = u.searchParams.get('q') ?? ''
       const files = all.filter((f) => f.fileName.includes(q)).filter((f) =>
         kind === 'media' ? /^(image|video)\//.test(f.mimeType) : kind === 'files' ? !/^(image|video)\//.test(f.mimeType) : true)
@@ -105,6 +107,15 @@ function open(path: string, seed?: (server: Conversation[]) => void) {
     const single = u.pathname.match(/^\/api\/conversations\/(\w+)$/)
     if (single) return { status: 200, body: server.find((c) => c.id === single[1]) }
     if (url.includes('/calls/active')) return { status: 204 }
+    if (url === '/api/messages/hide') {
+      for (const id of (JSON.parse(init!.body as string) as { messageIds: string[] }).messageIds) hidden.add(id)
+      return { status: 204 }
+    }
+    // 只问一条（很早以前的消息，本机没拉到）
+    const before = Number(u.searchParams.get('before'))
+    if (url.includes('/messages') && before) {
+      return { status: 200, body: { messages: messages.filter((m) => m.seq < before && !hidden.has(m.id)).slice(-1), hasMore: false, syncSeq: null } }
+    }
     if (url.includes('/messages') && method === 'GET') return { status: 200, body: { messages: [], hasMore: false, syncSeq: 1 } }
     if (url.startsWith('/api/calendar')) return { status: 200, body: [] }
     return { status: 404, body: { code: 'unknown' } }
@@ -178,6 +189,57 @@ describe('topics have what channels have', () => {
     fireEvent.click(screen.getByRole('button', { name: /^顺序/ }))
     fireEvent.click(screen.getByRole('option', { name: '旧的在前' }))
     await vi.waitFor(() => expect(fetchMock.mock.calls.some(([url]) => /\/links\?.*order=oldest/.test(String(url)))).toBe(true))
+  })
+
+  // 本机没拉到的老消息：plan.pdf 和 song.mp3 在同一条里，还写了字
+  const oldMessage = (patch: Partial<Message> = {}) => ({
+    id: 'm1', conversationId: 'tp1', seq: 1, updatedSeq: 1, senderId: 'u2', clientMsgId: 'x1', body: '方案在这里', createdAt: '2026-12-09T08:00:00Z',
+    editedAt: null, deletedAt: null, reactions: [], mentionIds: [], mentionsAll: false, recallableUntil: null,
+    attachments: [file('f0', 'plan.pdf', 'application/pdf', 1), file('s0', 'song.mp3', 'audio/mpeg', 1)], ...patch,
+  }) as unknown as Message
+
+  it('a file can be deleted from Files: says what goes with it, then leaves the list', async () => {
+    const { fetchMock } = open('/t/t1/c/tp1?tab=files', undefined, [oldMessage()])
+    fireEvent.click(within(await screen.findByRole('tablist', { name: '文件分类' })).getByRole('tab', { name: '文件' }))
+    fireEvent.click(await screen.findByRole('button', { name: '删除 plan.pdf' }))
+    const box = await screen.findByRole('dialog', { name: '删除这条消息？' })
+    expect(within(box).getByText('这条消息里一共有 2 个文件，会一起删除。')).toBeInTheDocument()
+    expect(within(box).getByText('消息里写的字也会一起删除。')).toBeInTheDocument()
+    // 别人发的：没有「为所有人撤回」
+    expect(within(box).queryByRole('button', { name: '为所有人撤回' })).not.toBeInTheDocument()
+    fireEvent.click(within(box).getByRole('button', { name: '删除' }))
+    await vi.waitFor(() => expect(screen.queryByText('plan.pdf')).not.toBeInTheDocument())
+    expect(screen.queryByRole('dialog', { name: '删除这条消息？' })).not.toBeInTheDocument()
+    const call = fetchMock.mock.calls.find(([url]) => String(url) === '/api/messages/hide')
+    expect(JSON.parse(call![1]!.body as string)).toEqual({ messageIds: ['m1'] })
+  })
+
+  it('my own recent file can be recalled for everyone from Files', async () => {
+    open('/t/t1/c/tp1?tab=files', undefined, [oldMessage({ senderId: 'u1' })])
+    fireEvent.click(within(await screen.findByRole('tablist', { name: '文件分类' })).getByRole('tab', { name: '文件' }))
+    fireEvent.click(await screen.findByRole('button', { name: '删除 plan.pdf' }))
+    const box = await screen.findByRole('dialog', { name: '删除这条消息？' })
+    expect(within(box).getByRole('button', { name: '为所有人撤回' })).toBeInTheDocument()
+    expect(within(box).getByRole('button', { name: '只对我删除' })).toBeInTheDocument()
+  })
+
+  it('media can be deleted from the tile and from the viewer, links too', async () => {
+    const photo = oldMessage({ id: 'm2', seq: 2, body: '', attachments: [file('f1', 'photo.png', 'image/png', 2)] as unknown as Message['attachments'] })
+    const link = oldMessage({ id: 'm4', seq: 4, attachments: [] })
+    open('/t/t1/c/tp1?tab=files', undefined, [photo, link])
+    expect(await screen.findByRole('button', { name: '删除 clip.mp4' })).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: '查看大图：photo.png' }))
+    const viewer = await screen.findByRole('dialog', { name: '图片和视频' })
+    fireEvent.click(within(viewer).getByRole('button', { name: '删除' }))
+    const box = await screen.findByRole('dialog', { name: '删除这条消息？' })
+    expect(within(box).queryByText(/会一起删除/)).not.toBeInTheDocument()
+    fireEvent.click(within(box).getByRole('button', { name: '删除' }))
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: '查看大图：photo.png' })).not.toBeInTheDocument())
+    expect(screen.queryByRole('dialog', { name: '图片和视频' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('tab', { name: /链接/ }))
+    fireEvent.click(await screen.findByRole('button', { name: '删除 https://docs.example.com/spec' }))
+    expect(await screen.findByText('删除的是整条消息，不只是这个网址。')).toBeInTheDocument()
   })
 
   it('a channel shows media, files and links directly, without a channel library switch', async () => {

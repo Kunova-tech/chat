@@ -671,6 +671,10 @@ export const en: Messages = {
     dayCount_other: '{{count}} items',
     moreLinks: 'Older links',
     jumpTo: 'Go to the message from {{name}}',
+    deleteName: 'Delete {{name}}',
+    deleteFilesNote: 'This message has {{count}} files. They will all be deleted.',
+    deleteTextNote: 'The text in the message will be deleted too.',
+    deleteLinkNote: 'This deletes the whole message, not just the link.',
   },
   membersColumn: {
     leads: 'Owners',
@@ -1120,7 +1124,6 @@ export const en: Messages = {
     groupDissolveConfirm: 'Delete',
     reactedBy: '{{names}} reacted with {{emoji}}',
     mentionSomeone: 'Mention someone',
-    mentionAllName: 'channel',
     mentionAllHint: 'Notify everyone in this channel',
     composerHintChannel: 'Enter to send, Shift + Enter for a new line, @ to mention someone',
     attach: 'Add files',
