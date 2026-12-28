@@ -65,7 +65,7 @@ import { presenceLabel, useStatusOf } from './presence'
 import { DissolveGroupDialog } from './GroupInfoPage'
 import { GroupPeopleButton } from './GroupPeopleButton'
 import {
-  announcementBlocks, canManageChannel, canManageTopic, canOpenSubtopic, canOpenTopic, canOpenWorkgroup, isSubtopic, topicsOf,
+  announcementBlocks, canManageChannel, canManageTopic, canOpenSubtopic, canOpenTopic, canOpenWorkgroup, isSubtopic, topicsOf, unreadWithSubs,
 } from './listRules'
 import { topicWords, useTopicActions } from './topicHooks'
 import { ChannelIcon } from './ChannelIcon'
@@ -533,7 +533,7 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
   const topics = c.type === 'channel' && !isSubtopic(c) ? topicsOf(siblings, c.id) : []
   const topicList = isTopic ? 'subtopics' : 'topics'
   // 话题里还没看的消息加起来：话题按钮角上的未读数
-  const topicsUnread = topics.reduce((sum, x) => sum + x.unreadCount, 0)
+  const topicsUnread = topics.reduce((sum, x) => sum + unreadWithSubs(siblings, x), 0)
   const canOpen = channel ? canOpenTopic(c, team, me ?? undefined) : canOpenSubtopic(c, parent, team, me ?? undefined)
   const canOpenGroup = channel && canOpenWorkgroup(c, team, me ?? undefined)
   const [newTopic, setNewTopic] = useState(false)
@@ -669,12 +669,15 @@ function ConversationActions({ conversation: c, title, home, canCall, canStartMe
           alignRight
           label={t(`${topicList}.listTitle`)}
           items={[
-            ...topics.map((x) => ({
-              key: x.id,
-              label: x.unreadCount > 0 ? `${x.name ?? ''} (${x.unreadCount > 99 ? '99+' : x.unreadCount})` : (x.name ?? ''),
-              icon: <ChannelIcon conversation={x} />,
-              onSelect: () => navigate(`/t/${x.teamId}/c/${x.id}`),
-            })),
+            ...topics.map((x) => {
+              const unread = unreadWithSubs(siblings, x)
+              return {
+                key: x.id,
+                label: unread > 0 ? `${x.name ?? ''} (${unread > 99 ? '99+' : unread})` : (x.name ?? ''),
+                icon: <ChannelIcon conversation={x} />,
+                onSelect: () => navigate(`/t/${x.teamId}/c/${x.id}`),
+              }
+            }),
             ...(canOpen
               ? [{ key: 'new-topic', label: t(`${topicList}.new`), icon: <PlusIcon />, separated: true, onSelect: () => setNewTopic(true) }]
               : []),

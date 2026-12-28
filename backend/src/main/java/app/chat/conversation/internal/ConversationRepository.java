@@ -594,6 +594,17 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
             .param("c", conversationId).param("user", userId).update() == 1;
     }
 
+    /** 移出团队前先锁住他在的频道（频道在前，话题、工作组在后，和别处的顺序一样）：等正在开的话题开完，不把他漏在里面 */
+    void lockChannelsOf(UUID teamId, UUID userId) {
+        jdbc.sql("""
+                SELECT c.id FROM conversations c
+                WHERE c.id IN (SELECT conversation_id FROM conversation_members WHERE team_id = :team AND user_id = :user)
+                ORDER BY c.parent_id IS NOT NULL, c.id
+                FOR UPDATE
+                """)
+            .param("team", teamId).param("user", userId).query(UUID.class).list();
+    }
+
     /** 移出团队时，把他从这个团队的所有频道里删掉，返回这些频道的 ID（聊天的成员行没有团队 id，不会被碰）。 */
     List<UUID> removeFromTeam(UUID teamId, UUID userId) {
         return jdbc.sql("""

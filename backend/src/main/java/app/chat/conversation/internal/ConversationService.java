@@ -484,6 +484,8 @@ class ConversationService implements ChannelPosting {
         }
         if (row.isGroup()) {
             row = lockedGroup(conversationId, userId);
+        } else {
+            conversations.lock(conversationId);
         }
         conversations.removeMember(conversationId, userId);
         conversations.clearMemberKey(conversationId);
@@ -752,6 +754,8 @@ class ConversationService implements ChannelPosting {
             requireStandardUntouched(row);
             requireChannelManager(row, userId);
         }
+        // 等正在开的话题、工作组开完（开的时候锁着频道），不然移出的人会留在新话题里
+        conversations.lock(conversationId);
         if (conversations.removeMember(conversationId, targetId)) {
             announceRemoved(conversationId, targetId);
             topicsLeft(conversationId, targetId);
@@ -867,6 +871,7 @@ class ConversationService implements ChannelPosting {
      * （removeFromTeam 只删带团队 id 的成员行，也就是频道的）。他在频道里发过的消息留着。
      */
     void memberRemoved(UUID teamId, UUID userId) {
+        conversations.lockChannelsOf(teamId, userId);
         var left = conversations.removeFromTeam(teamId, userId);
         for (var conversationId : left) {
             announceRemoved(conversationId, userId);
@@ -1107,6 +1112,7 @@ class ConversationService implements ChannelPosting {
                 "Workgroups can only be opened in channels with picked members");
         }
         requireChannelManager(channel, userId);
+        conversations.lock(channelId);
         var wanted = new LinkedHashSet<UUID>(memberIds);
         wanted.remove(userId);
         requireChannelMembers(channelId, wanted);

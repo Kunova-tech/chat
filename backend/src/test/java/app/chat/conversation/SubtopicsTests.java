@@ -8,8 +8,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /** 话题、工作组里的子话题（ADR-0037）：成员跟着上一级走，工作组里的子话题别人看不到。 */
@@ -17,6 +20,12 @@ class SubtopicsTests extends IntegrationTest {
 
     @Autowired
     ConversationAccess access;
+
+    @Autowired
+    JdbcClient jdbc;
+
+    @Autowired
+    TransactionTemplate tx;
 
     /** 老板建的选人频道 Report，Amy、Ben 在里面；Marketing 里有 Amy，「活动」是整个频道的话题 */
     record Report(String teamId, String id, String marketing, String event, ApiClient boss, String bossId,
@@ -202,6 +211,46 @@ class SubtopicsTests extends IntegrationTest {
         assertThat(r.boss().delete("/api/conversations/" + r.marketing()).status()).isEqualTo(204);
         assertThat(see(r.amy(), weekly)).isEqualTo(404);
         assertThat(listed(r.boss(), r.teamId())).doesNotContain(sub, weekly);
+    }
+
+    /** 有人正在 parentId 下面开话题（锁着上一级、名单已经读好、还没提交），这时候移人：移的人要等它，不能把人漏在新话题里 */
+    private UUID openedWhile(String parentId, java.util.function.Supplier<ApiClient.Response> removal) {
+        var id = UUID.randomUUID();
+        var result = new ArrayList<CompletableFuture<ApiClient.Response>>();
+        tx.executeWithoutResult(status -> {
+            var parent = UUID.fromString(parentId);
+            jdbc.sql("SELECT id FROM conversations WHERE id = :p FOR UPDATE").param("p", parent).query(UUID.class).single();
+            jdbc.sql("""
+                    INSERT INTO conversations (id, team_id, type, name, is_private, created_by, parent_id)
+                    SELECT :id, team_id, type, :name, is_private, created_by, id FROM conversations WHERE id = :p
+                    """).param("id", id).param("name", "正在开 " + id).param("p", parent).update();
+            jdbc.sql("""
+                    INSERT INTO conversation_members (conversation_id, team_id, user_id)
+                    SELECT :id, team_id, user_id FROM conversation_members WHERE conversation_id = :p
+                    """).param("id", id).param("p", parent).update();
+            result.add(CompletableFuture.supplyAsync(removal));
+            try {
+                Thread.sleep(1200);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        assertThat(result.getFirst().join().status()).isEqualTo(204);
+        return id;
+    }
+
+    @Test
+    void someoneRemovedWhileATopicIsBeingOpenedDoesNotStayInIt() {
+        var r = report();
+        var topic = openedWhile(r.id(),
+            () -> r.boss().delete("/api/conversations/" + r.id() + "/members/" + r.benId()));
+        assertThat(see(r.ben(), topic.toString())).isEqualTo(404);
+
+        var admin = companyAdmin();
+        var sub = openedWhile(r.marketing(),
+            () -> admin.delete("/api/teams/" + r.teamId() + "/members/" + r.amyId()));
+        assertThat(see(r.amy(), sub.toString())).isEqualTo(404);
+        assertThat(memberIds(get(r.boss(), sub.toString()))).containsExactly(r.bossId());
     }
 
     @Test
