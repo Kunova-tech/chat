@@ -197,7 +197,7 @@ function AttachmentBlock({ voices, rounds, media, files, lang, imageButton, onOp
           )
         }
         return (
-          <a key={keyOf(a)} className={`attachment-file${upload ? ' is-uploading' : ''}`} href={upload ? undefined : fileUrl(a.id, true)}
+          <a key={keyOf(a)} data-attachment-id={upload ? undefined : a.id} className={`attachment-file${upload ? ' is-uploading' : ''}`} href={upload ? undefined : fileUrl(a.id, true)}
             download={upload ? undefined : a.fileName} title={upload ? undefined : t('chat.download')}>
             <span className="attachment-file-icon" aria-hidden="true">
               <FileIcon width={26} height={26} />

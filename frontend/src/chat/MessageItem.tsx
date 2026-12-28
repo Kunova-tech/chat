@@ -187,10 +187,11 @@ export function Bubble(props: BubbleProps) {
 
 /**
  * 右键时留给浏览器（桌面版是外壳）自己的菜单：链接（复制链接）、视频和音频、输入框，还有选着字（复制）。
- * 点在图片上的不管哪里选着字，要的都是这张图的「复制图片」「下载」
+ * 点在图片上的不管哪里选着字，要的都是这张图的「复制图片」「下载」；文件卡片虽然是链接，要的也是「下载」「存到我的文件」
  */
 function nativeContextMenu(e: MouseEvent) {
   const target = e.target as Element
+  if (target.closest('.attachment-file[data-attachment-id]')) return false
   if (target.closest('a[href], input, textarea, video, audio, [contenteditable="true"]')) return true
   if (target.closest('[data-attachment-id]')) return false
   return (window.getSelection()?.toString().trim() ?? '') !== ''

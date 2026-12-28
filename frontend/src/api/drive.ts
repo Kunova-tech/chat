@@ -336,6 +336,10 @@ export function useDriveActions() {
   }
 }
 
+/** 聊天里的附件存一份到「我的文件」最上层（占自己的空间） */
+export const saveToMyFiles = (attachmentId: string) =>
+  post<DriveItem>('/api/drive/saved', { attachmentId, parentId: null, channelId: null })
+
 /** 网盘里的文件复制成这个会话里还没发出去的附件 */
 export const driveToConversation = (itemId: string, conversationId: string) =>
   post<Attachment>(`/api/drive/items/${itemId}/attachment`, { conversationId })

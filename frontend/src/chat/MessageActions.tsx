@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { ApiError } from '../api/client'
 import { conversationKey, markUnread, pinMessage, unpinMessage, usePinnedMessages, useReads } from '../api/conversations'
 import type { ConversationType, Message } from '../api/types'
+import { driveKey, saveToMyFiles } from '../api/drive'
 import { fileUrl } from '../api/files'
 import { addFavorite, refreshStickers, saveSticker } from '../api/stickers'
 import { copyText } from '../lib/clipboard'
@@ -14,7 +15,7 @@ import { canCopyImage, copyImageFrom } from '../snip/imageClipboard'
 import { copyPicture } from './imageMenu'
 import { errorMessage } from '../lib/errors'
 import { passed } from '../lib/serverClock'
-import { CirclePlusIcon, CopyIcon, DownloadIcon, EyeIcon, EyeOffIcon, ForwardIcon, ListChecksIcon, MoreIcon, PencilIcon, PinIcon, PinOffIcon, ReplyIcon, StarIcon, TrashIcon } from '../ui/icons'
+import { CirclePlusIcon, CopyIcon, DownloadIcon, EyeIcon, EyeOffIcon, FolderIcon, ForwardIcon, ListChecksIcon, MoreIcon, PencilIcon, PinIcon, PinOffIcon, ReplyIcon, StarIcon, TrashIcon } from '../ui/icons'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { Emoji, EmojiText } from './EmojiImg'
 import { EmojiPanel } from './EmojiPanel'
@@ -373,6 +374,22 @@ function useActionItems(
     }
   }
 
+  /** 一个一个存；空间不够等存不下时停下来，说存了几个 */
+  const saveFiles = async (ids: string[]) => {
+    let done = 0
+    try {
+      for (const id of ids) {
+        await saveToMyFiles(id)
+        done++
+      }
+      setNote(t('drive.savedToDrive'))
+    } catch (e) {
+      const reason = errorMessage(e, t)
+      setNote(done > 0 ? t('drive.savedSome', { done, left: ids.length - done, reason }) : reason)
+    }
+    if (done > 0) void client.invalidateQueries({ queryKey: driveKey })
+  }
+
   const items: ConvoMenuItem[] = []
   if (canReply) items.push({ key: 'reply', label: t('chat.reply'), icon: <ReplyIcon />, onSelect: () => startReply(m) })
   if (m.body !== '') {
@@ -409,12 +426,12 @@ function useActionItems(
       },
     })
   }
-  // 下载：右键、长按按在哪张图、哪个视频上就下那个，按在别处下第一张；有好几个文件再给「全部下载」，打成一个 zip。
+  // 下载：右键、长按按在哪张图、哪个视频、哪个文件上就下那个，按在别处下第一张图；有好几个文件再给「全部下载」，打成一个 zip。
   // 安卓 App 里存进相册
   if (canDownload()) {
     const files = m.attachments.filter(downloadable)
     const media = (a: Message['attachments'][number]) => a.image || a.mimeType.startsWith('video/')
-    const one = files.find((a) => a.id === props.imageId && media(a)) ?? files.find(media)
+    const one = files.find((a) => a.id === props.imageId) ?? files.find(media)
     if (one) {
       items.push({ key: 'download', label: t('chat.downloadOne'), icon: <DownloadIcon />, onSelect: () => downloadAttachments([one.id]) })
     }
@@ -426,6 +443,21 @@ function useActionItems(
         onSelect: () => downloadAttachments(files.map((a) => a.id)),
       })
     }
+  }
+  // 存到「我的文件」：聊天里的文件不会自己出现在「文件」页，要留着的从这里存。
+  // 按在哪张图、哪个视频、哪个文件上就存那个；有好几个文件时按在别处只给「全部存」，不猜是哪一个
+  const saveable = m.attachments.filter(downloadable)
+  const target = saveable.length === 1 ? saveable[0] : saveable.find((a) => a.id === props.imageId)
+  if (target) {
+    items.push({ key: 'saveToDrive', label: t('drive.saveToDrive'), icon: <FolderIcon />, onSelect: () => void saveFiles([target.id]) })
+  }
+  if (saveable.length > 1) {
+    items.push({
+      key: 'saveAllToDrive',
+      label: t('drive.saveAllToDrive', { count: saveable.length }),
+      icon: <FolderIcon />,
+      onSelect: () => void saveFiles(saveable.map((a) => a.id)),
+    })
   }
   // 添加到贴纸（ADR-0032）：贴纸收藏那一张；图片（包括 GIF）直接加进我的收藏，GIF 原样、别的缩到 512
   if (m.sticker || picture) {

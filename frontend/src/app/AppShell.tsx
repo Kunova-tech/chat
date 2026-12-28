@@ -54,7 +54,7 @@ export function AppShell() {
   const inActivity = useMatch('/activity/*') !== null
   // 「团队」应用：/teams 和 /t/:teamId/* 都算
   const onTeamsPage = useMatch('/teams') !== null
-  // 「文件」：所有聊天和频道里发过的文件。/files/team/:teamId（团队文件）里也有 teamId，不算团队
+  // 「文件」：存进来的文件。/files/team/:teamId（团队文件）里也有 teamId，不算团队
   const inFiles = useMatch('/files/*') !== null
   const inTeams = !inActivity && !inFiles && (onTeamsPage || teamId !== undefined)
   const inCalendar = useMatch('/calendar') !== null

@@ -1,6 +1,7 @@
 import { Suspense, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import { errorMessage } from '../lib/errors'
 import { lazyPanel } from '../lib/lazyPanel'
 import { useDriveActions } from '../api/drive'
 import { fileUrl, formatSize, thumbnailUrl } from '../api/files'
@@ -732,7 +733,7 @@ function SaveToDriveButton({ attachmentId, onNote, className, children, onDone }
         onDone?.()
         saveAttachment.mutate({ attachmentId }, {
           onSuccess: () => onNote(t('drive.savedToDrive')),
-          onError: () => onNote(t('chat.viewerSaveFailed')),
+          onError: (e) => onNote(errorMessage(e, t)),
         })
       }}>
       <FolderIcon />
