@@ -181,13 +181,13 @@ describe('long names', () => {
     expectClipped(await findName('.titlebar-option-text'))
   })
 
-  it('members page on desktop: the list shortens, the person card shows the whole name', async () => {
+  it('members page on desktop: the list shortens, the pop-up person card shows the whole name', async () => {
     await renderApp('/t/123/members')
-    // 名单里一行放不下就省略（鼠标停上去看全名），选上以后右边资料卡里换行显示全名
-    const item = await findName('.members-split .admin-name-text')
+    // 名单里一行放不下就省略（鼠标停上去看全名），点开后资料卡里换行显示全名
+    const item = await findName('.team-members-page .group-member-name')
     expect(item).toHaveClass('name-clip')
     fireEvent.click(item.closest('button')!)
-    const card = await findName('.person-details .person-card-name')
+    const card = await findName('.person-dialog .person-card-name')
     expect(card).toHaveClass('name-wrap')
   })
 

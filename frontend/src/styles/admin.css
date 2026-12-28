@@ -751,6 +751,34 @@
 
 }
 
+/* 团队的成员页（电脑）：没有左栏，成员卡片占满宽度。员工看到的一人一格：名字下面一行小字是邮箱 */
+.people-card-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.people-card-email {
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+@container (min-width: 820px) {
+  .team-members-page .group-info-content {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas:
+      'hero'
+      'members';
+  }
+
+  /* 负责人那格还有标签，格子宽一点，名字不被挤短 */
+  .group-info-page.team-members-page .group-members {
+    --member-cell: 360px;
+  }
+}
+
 /* 内容区很宽时角色、日期两列也宽一点，不全挤在最右边；不够宽时留给名字，不让名字折行 */
 @container (min-width: 1240px) {
   .team-manage-page .member-card .col-role {
@@ -2519,27 +2547,10 @@ label.dept-person.is-on .dept-check {
   font-weight: 400;
 }
 
-/* 名单里管理员的小标签（团队成员页也用） */
+/* 名单里管理员的小标签 */
 .employee-tag.is-admin {
   background: var(--sel);
   color: var(--accent-text);
-}
-
-/* 电脑上团队的「成员」页：名单加资料卡（资料卡和弹出来的那张一样，放在右边中间） */
-.members-split {
-  height: 100%;
-}
-
-.members-split-count {
-  margin: 0 8px;
-  color: var(--slate);
-  font-size: var(--text-xs);
-}
-
-.person-details {
-  max-width: 420px;
-  margin: 24px auto;
-  padding: 0 16px;
 }
 
 /* 「所有公司」（超级管理员）：上面的分页只管自己公司，它管所有公司，中间一条分隔线 */

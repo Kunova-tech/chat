@@ -1,19 +1,21 @@
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { useMe } from '../api/account'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { useAddMembers, useChangeRole, useMembers, useRemoveMember } from '../api/teams'
-import type { Member, Role } from '../api/types'
+import type { Member, Role, Team } from '../api/types'
 import { ConvoMenu } from '../chat/ConvoMenu'
-import { PersonDetails } from '../chat/PersonCard'
+import { PersonCard } from '../chat/PersonCard'
 import { TeamPeoplePicker } from '../chat/dialogs'
 import { formatDate } from '../lib/format'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { MoreIcon, SearchIcon, TrashIcon, UserPlusIcon } from '../ui/icons'
+import { ArrowLeftIcon, MoreIcon, SearchIcon, TrashIcon, UserPlusIcon } from '../ui/icons'
 import { SelectMenu } from '../ui/SelectMenu'
+import { TeamTile } from './TeamTile'
 import { useCurrentTeam } from './useCurrentTeam'
 
 const ROLES: Role[] = ['admin', 'member']
@@ -22,16 +24,15 @@ const ROLE_DOT: Record<Role, string> = { admin: 'var(--violet)', member: 'var(--
 
 /**
  * 团队页的「成员」：大家都能看；公司管理员在这里也能移人、设负责人。
- * 普通员工在电脑上和别的页一样不放大标题：左边成员名单（搜索，负责人带小标签），右边是选中那个人的资料卡（发消息、通话都在上面）；
- * 管理员（电脑和手机）和手机上的所有人还是原来的一张成员卡片，管理员在卡片上加人、移人、设负责人，不跳管理后台
+ * 电脑上和管理团队页同一个样子（DesktopMembersPage）：上面横幅，下面占满宽度的成员。管理员的是一人一行，在上面加人、移人、设负责人，
+ * 不跳管理后台；普通员工的一行排几个人，点一个弹出资料卡（发消息、通话都在上面）。手机上所有人是一张成员卡片
  */
 export function MembersPage() {
   const { t } = useTranslation()
   const team = useCurrentTeam()!
   const me = useMe().data!
   const mobile = useMobileShell()
-  // 管理员要能在这里管人，电脑上也用原来的成员卡片（不跳管理后台）
-  if (!mobile && me.role !== 'superadmin') return <MembersSplit teamId={team.id} teamName={team.name} />
+  if (!mobile) return <DesktopMembersPage team={team} manage={me.role === 'superadmin'} />
   return (
     <div className="page manage-page">
       <h1 className="page-title">{t('teams.members.title')}</h1>
@@ -41,68 +42,112 @@ export function MembersPage() {
   )
 }
 
-/** 电脑上的成员页：名单加资料卡 */
-function MembersSplit({ teamId, teamName }: { teamId: string; teamName: string }) {
+/** 电脑上的成员页：和管理团队页同一个样子（顶上一条、横幅），下面一张占满宽度的成员卡片 */
+function DesktopMembersPage({ team, manage }: { team: Team; manage: boolean }) {
+  const { t } = useTranslation()
+  const members = useMembers(team.id)
+  const leaders = members.data?.filter((m) => m.role === 'admin').length ?? 0
+  return (
+    <div className="group-info-page team-manage-page team-members-page">
+      <header className="convo-head">
+        <Link
+          to={`/t/${team.id}`}
+          className="icon-button icon-button-small group-info-back"
+          data-app-back
+          aria-label={t('teams.manageTeam.back')}
+          title={t('teams.manageTeam.back')}
+        >
+          <ArrowLeftIcon />
+        </Link>
+        <h1 className="convo-title">{t('teams.members.title')}</h1>
+      </header>
+      <div className="group-info-scroll">
+        <div className="group-info-content">
+          <div className="manage-head">
+            <TeamTile team={team} className="manage-tile" />
+            <div className="manage-head-text">
+              <h2 className="manage-title name-wrap">{team.name}</h2>
+              <p className="manage-meta">
+                {t('teams.memberCount', { count: members.data?.length ?? team.memberCount })}
+                {members.data && (
+                  <>
+                    <span aria-hidden="true"> · </span>
+                    {leaders ? t('teams.manageTeam.leaderCount', { count: leaders }) : t('admin.teams.noLeader')}
+                  </>
+                )}
+              </p>
+            </div>
+          </div>
+          {manage ? (
+            <TeamMembers teamId={team.id} teamName={team.name} manage title={t('teams.manageTeam.membersTitle')} />
+          ) : (
+            <PeopleCard teamId={team.id} teamName={team.name} />
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** 普通员工看到的成员：搜索，一行排几个人（名字、邮箱，负责人带小标签），点一个人弹出他的资料卡 */
+function PeopleCard({ teamId, teamName }: { teamId: string; teamName: string }) {
   const { t } = useTranslation()
   const me = useMe().data!
   const members = useMembers(teamId)
   const [query, setQuery] = useState('')
-  const [pickedId, setPickedId] = useState<string | null>(null)
+  const [cardFor, setCardFor] = useState<string | null>(null)
   const list = members.data ?? []
   const q = query.trim().toLowerCase()
   const shown = q
     ? list.filter((m) => m.displayName.toLowerCase().includes(q) || (m.email ?? '').toLowerCase().includes(q))
     : list
-  // 没选过时先选第一个
-  const picked = shown.find((m) => m.userId === pickedId) ?? shown[0] ?? null
   return (
-    <div className="employee-split members-split">
-      <h1 className="visually-hidden">{t('teams.members.title')}</h1>
-      <section className="employee-list-pane" aria-label={t('teams.members.listLabel', { team: teamName })}>
-        <div className="employee-list-tools">
-          <span className="employee-search-box">
-            <SearchIcon width={16} height={16} aria-hidden="true" />
-            <input
-              type="search"
-              className="input employee-search"
-              value={query}
-              placeholder={t('teams.members.search')}
-              aria-label={t('teams.members.search')}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </span>
+    <>
+      <section className="group-card group-card-members" aria-label={t('teams.members.listLabel', { team: teamName })}>
+        <div className="group-members-head">
+          <h2 className="group-card-title">{t('teams.manageTeam.membersTitle')}</h2>
+          {list.length > 0 && (
+            <label className="member-search">
+              <SearchIcon width={15} height={15} aria-hidden="true" />
+              <input
+                type="search"
+                value={query}
+                placeholder={t('teams.members.search')}
+                aria-label={t('teams.members.search')}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </label>
+          )}
         </div>
-        <p className="members-split-count">{t('teams.memberCount', { count: list.length })}</p>
         <ErrorNotice error={members.error} />
-        {members.isSuccess && list.length === 0 && <p className="empty">{t('teams.members.empty')}</p>}
-        {list.length > 0 && shown.length === 0 && <p className="empty">{t('teams.members.noMatch', { query: query.trim() })}</p>}
-        <ul className="employee-list">
+        {members.isSuccess && list.length === 0 && <p className="field-hint">{t('teams.members.empty')}</p>}
+        {list.length > 0 && shown.length === 0 && (
+          <p className="field-hint">{t('teams.members.noMatch', { query: query.trim() })}</p>
+        )}
+        <ul className="group-members">
           {shown.map((m) => (
             <li key={m.userId}>
-              <button
-                type="button"
-                className="employee-item"
-                aria-current={picked?.userId === m.userId ? 'true' : undefined}
-                onClick={() => setPickedId(m.userId)}
-              >
+              <button type="button" className="group-member" aria-haspopup="dialog" onClick={() => setCardFor(m.userId)}>
                 <Avatar name={m.displayName} seed={m.userId} size={36} src={m.avatarUrl} />
-                <span className="employee-item-text">
-                  <span className="employee-item-name">
-                    <span className="admin-name-text name-clip" title={m.displayName}>
-                      {m.displayName}
-                    </span>
+                <span className="people-card-text">
+                  <span className="group-member-name name-clip" title={m.displayName}>
+                    {m.displayName}
                     {m.userId === me.id && <span className="muted">{t('common.you')}</span>}
                   </span>
-                  {m.email && <span className="employee-item-sub name-clip">{m.email}</span>}
+                  {m.email && (
+                    <span className="people-card-email name-clip" title={m.email}>
+                      {m.email}
+                    </span>
+                  )}
                 </span>
-                {m.role === 'admin' && <span className="employee-tag is-admin">{t('teams.role.admin')}</span>}
+                {m.role === 'admin' && <span className="group-member-badge group-owner-badge">{t('teams.role.admin')}</span>}
               </button>
             </li>
           ))}
         </ul>
       </section>
-      <div className="employee-detail-pane">{picked && <PersonDetails key={picked.userId} userId={picked.userId} />}</div>
-    </div>
+      <PersonCard userId={cardFor ?? ''} open={cardFor !== null} onClose={() => setCardFor(null)} />
+    </>
   )
 }
 

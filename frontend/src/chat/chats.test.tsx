@@ -581,17 +581,18 @@ describe('company chats', () => {
     })
   })
 
-  it('members page on desktop: list plus the person card, leaders tagged', async () => {
+  it('members page on desktop: a searchable list, a click opens the person card, leaders tagged', async () => {
     const { handler } = backend({ teams: [team()], members: [member('u1'), member('u2', 'admin'), member('u3')] })
     renderAt('/t/t1/members', handler)
     const list = await screen.findByRole('region', { name: 'IT 的成员' })
-    expect(await within(list).findByText('负责人', { selector: '.employee-tag' })).toBeInTheDocument()
-    // 没有大标题（只给读屏），也没有管理用的按钮
-    expect(screen.getByRole('heading', { name: '成员', level: 1 })).toHaveClass('visually-hidden')
+    expect(await within(list).findByText('负责人', { selector: '.group-member-badge' })).toBeInTheDocument()
+    // 上面横幅写团队名和人数，没有管理用的按钮
+    expect(screen.getByRole('heading', { name: '成员', level: 1 })).toBeInTheDocument()
+    expect(document.querySelector('.manage-meta')).toHaveTextContent('3 位成员 · 1 位负责人')
     expect(screen.queryByRole('button', { name: '添加成员' })).not.toBeInTheDocument()
-    // 点李娜：右边是她的资料卡
+    // 点李娜：弹出她的资料卡
     fireEvent.click(within(list).getByText('李娜'))
-    await waitFor(() => expect(document.querySelector('.person-details .person-card-name')).toHaveTextContent('李娜'))
+    await waitFor(() => expect(document.querySelector('.person-dialog .person-card-name')).toHaveTextContent('李娜'))
     // 搜不到就说没有
     fireEvent.change(within(list).getByRole('searchbox', { name: '搜索名字或邮箱' }), { target: { value: 'zzz' } })
     expect(within(list).queryByText('李娜')).toBeNull()
@@ -606,7 +607,7 @@ describe('company chats', () => {
   })
 
   it('membersPageAdminControls: a normal member only reads', async () => {
-    // 手机上还是原来的成员卡片（电脑上是上面的名单加资料卡）
+    // 手机上还是原来的成员卡片（电脑上是上面那种一行几个人的名单）
     stubViewport(true)
     const { handler } = backend({ teams: [team()], members: [member('u1'), member('u2', 'admin')] })
     renderAt('/t/t1/members', handler)
