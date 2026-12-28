@@ -11410,7 +11410,7 @@ label.workgroup-candidate:hover {
 }
 
 /*
- * 团队的频道栏（2026-12 照用户给的参考图）：频道都画成灰色小标题（右边「＋」，有话题的左边有箭头收起，点名字照样打开它），
+ * 团队的频道栏（2026-12 照用户给的参考图）：频道都画成灰色小标题（有话题的左边有箭头收起，点名字照样打开它；「＋」只在手机上有），
  * 频道下面的话题、工作组是带图标的一行，图标、名字、数字各对齐成一列。
  * 打开着的那一项只有一块圆角底色，鼠标移上去更淡，未读的名字加粗变亮，@ 我是一个红色胶囊
  */
@@ -11476,13 +11476,9 @@ label.workgroup-candidate:hover {
 .team-channels.convo-list li.is-heading > .convo-item {
   height: 32px;
   gap: 8px;
-  padding: 0 8px 0 27px;
+  padding: 0 8px 0 36px;
   font-size: calc(var(--text-md) - 1px);
   font-weight: 650;
-}
-
-.team-channels.convo-list li.is-heading:has(> .topic-add) > .convo-item {
-  padding-right: 38px;
 }
 
 /* 频道自己设的图标（表情、图片）照样显示；没设的不画 # */
@@ -11500,14 +11496,15 @@ label.workgroup-candidate:hover {
 }
 
 .team-channels li.is-heading > .topic-toggle {
-  left: 6px;
-  width: 20px;
-  height: 26px;
+  left: 4px;
+  width: 30px;
+  height: 30px;
+  color: var(--mist);
 }
 
 .team-channels .topic-toggle svg {
-  width: 11px;
-  height: 11px;
+  width: 18px;
+  height: 18px;
 }
 
 .topic-add {
@@ -11531,12 +11528,6 @@ label.workgroup-candidate:hover {
 .topic-add[aria-expanded='true'] {
   color: var(--mist);
   background: var(--line-strong);
-}
-
-/* 鼠标移上去出来的 ⋯ 在「＋」左边 */
-.team-channels li.is-heading:has(> .topic-add) > .convo-more {
-  right: 34px;
-  height: 26px;
 }
 
 .is-desktop .team-channels .convo-item,
