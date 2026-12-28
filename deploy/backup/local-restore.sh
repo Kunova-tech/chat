@@ -16,8 +16,10 @@ WANT="${1:-}"
 BATCH="" DUMP="" FILES=""
 for d in "$OUT"/batch-"$WANT"*/; do
   name="${d%/}"; name="${name##*/batch-}"
-  [[ "$name" != *.tmp ]] && [ -f "$d/db.dump" ] && [ -f "$d/files.tar.gz" ] || continue
-  BATCH="$name" DUMP="$OUT/batch-$name/db.dump" FILES="$OUT/batch-$name/files.tar.gz"
+  [[ "$name" != *.tmp ]] && [ -f "$d/db.dump" ] || continue
+  # files/ 是现在的放法，files.tar.gz 是 2026-12-28 以前的
+  if [ -d "$d/files" ]; then f="$OUT/batch-$name/files"; elif [ -f "$d/files.tar.gz" ]; then f="$OUT/batch-$name/files.tar.gz"; else continue; fi
+  BATCH="$name" DUMP="$OUT/batch-$name/db.dump" FILES="$f"
 done
 # 2026-12 以前的放法：chat-<日期>.dump 和 files-<日期>.tar.gz
 if [ -z "$BATCH" ]; then
@@ -33,10 +35,18 @@ read -r -p "会把 ${POSTGRES_DB} 数据库换成 ${BATCH} 的备份，data/file
 [ "$answer" = "yes" ] || { echo "已取消"; exit 1; }
 
 source backup/restore-lib.sh
-gzip -t "$FILES"
+[ -d "$FILES" ] || gzip -t "$FILES"
+# 只打包文件、不带文件夹：备份里的文件夹是部署用户的权限（700），不能盖到正在用的文件夹上
+pack_files() {
+  if [ -d "$FILES" ]; then
+    (cd "$FILES" && find . -type f -print0 | tar --null --verbatim-files-from -T - -cf -)
+  else
+    gzip -dc "$FILES"
+  fi
+}
 load_new_db < "$DUMP"
 check_new_db
 # 在后端镜像里（10001 用户）解开，属主和权限不变。只补回和覆盖，备份之后新传的文件还在，所以网站开着也能做
-docker compose run --rm --no-deps -T --entrypoint tar app -C /var/lib/chat/files -xzf - < "$FILES"
+pack_files | docker compose run --rm --no-deps -T --entrypoint tar app -C /var/lib/chat/files -xf -
 swap_db
 echo "恢复完成：${BATCH}"
