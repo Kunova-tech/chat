@@ -61,7 +61,7 @@ screencapture -iW -c       直接进入点窗口模式
 | 部件 | 文件 | Mac 上 |
 | --- | --- | --- |
 | 全局快捷键 Alt+A | `main.ts` `applySnipShortcut`，选项在 `snip.ts` | `globalShortcut` Mac 也有，但 Option+A 是打「å」的键，要换成 ⌃⌘A（微信 Mac 版默认就是 Control + Command + A） |
-| 一直开着的屏幕画面（按键约 30 毫秒出画面） | `screenFeed.ts` | 开头写死了只在 `win32` 开；Mac 上会退回 `desktopCapturer` 现截（慢，0.5–1 秒以上） |
+| 取屏窗口（按键时现开画面，约 0.12 秒；2026-12-28 以前是一直开着） | `screenFeed.ts` | 开头写死了只在 `win32` 开；Mac 上会退回 `desktopCapturer` 现截（慢，0.5–1 秒以上） |
 | 窗口位置（鼠标停在窗口上框整个窗口、浏览器只框网页） | `windows.exe`（`native/windows.cs`） | 没有，Mac 上只能手动框 |
 | 提取文字 | `ocr.exe`（Windows 自带识别） | 没有；Mac 可以用系统的 Vision 框架另写 |
 | 长截图自动滚 | `windows.exe wheel` | 没有；Mac 要用 CGEvent 发滚轮，还要「辅助功能」权限 |

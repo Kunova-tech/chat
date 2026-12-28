@@ -12,7 +12,7 @@
   要打「å」的人在设置里换：⌃⌘A（Mac 版微信用的）、⌃⌥A、⇧⌘A 或不用（`MAC_SNIP_SHORTCUTS`）。界面上写成 Mac 的符号。
 - **Windows 小程序做的事，Mac 上由一个 Swift 小程序 `chat-snap` 做**（`desktop/native/mac/snap.swift`）：
   - 截屏：苹果的 ScreenCaptureKit（`SCScreenshotManager`，macOS 14 起），按键时现截一张，预计 0.05–0.1 秒，按真实像素写成 BGRA 临时文件，外壳读完就删。
-    不照搬 Windows 那种一直开着的屏幕画面（`screenFeed.ts`）：Mac 上一直开着，菜单栏会一直亮着「正在录屏」。
+    不照搬 Windows 当时那种一直开着的屏幕画面（`screenFeed.ts`，2026-12-28 起 Windows 也改成按键时才开）：Mac 上一直开着，菜单栏会一直亮着「正在录屏」。
     不用 `screencapture` 命令（0.2–0.4 秒、要写 PNG）和 desktopCapturer（0.5–1 秒），太慢；它们只在小程序不在、macOS 14 以前时兜底。
   - 找窗口：`CGWindowListCopyWindowInfo`（第 0 层的普通窗口，从上到下），坐标和 Electron 一样用点，不用换算。
   - 浏览器网页那一块：辅助功能接口找窗口里宽 ≥ 60%、高 ≥ 50% 的网页区域（`AXWebArea`），和 Windows 的界面自动化一样只往大块里找。
