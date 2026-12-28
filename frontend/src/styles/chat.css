@@ -492,6 +492,8 @@
   flex-direction: column;
 }
 
+/* 标题栏、输入框、消息工具条、「回到最新」不做 backdrop-filter 模糊：后面没有东西滚过（或者本来就快不透明），看不出差别，
+   可是滚动时每一帧都要重算，高清屏上占了显卡大半的活（docs/perf/mac-glass-2026-12-28.md） */
 .convo-head {
   display: flex;
   align-items: center;
@@ -500,8 +502,8 @@
   padding: 8px clamp(16px, 3vw, 24px);
   border-bottom: 1px solid var(--line);
   background: var(--glass);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  position: relative;
+  isolation: isolate;
 }
 
 .convo-head .convo-back {
@@ -987,9 +989,7 @@
   margin: -44px max(16px, calc((100% - 880px) / 2 + 16px)) 0 auto;
   border: 1px solid var(--line-strong);
   border-radius: 50%;
-  background: var(--glass-strong);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  background: linear-gradient(var(--glass-strong), var(--glass-strong)), var(--card-solid);
   color: var(--mist);
   box-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.5);
   cursor: pointer;
@@ -1030,7 +1030,7 @@
   padding: 6px clamp(16px, 3vw, 28px) 14px;
 }
 
-/* 输入框：浮在消息下面的一块毛玻璃，圆角卡片带一点阴影 */
+/* 输入框：浮在消息下面的圆角卡片带一点阴影；底下垫背景的底色，不透出图案（和以前模糊以后的颜色一样） */
 .composer-box {
   display: flex;
   align-items: flex-end;
@@ -1038,9 +1038,9 @@
   padding: 8px 8px 8px 16px;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-card);
-  background: var(--glass);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  background: linear-gradient(var(--glass), var(--glass)), var(--wall-low, var(--wall, transparent));
+  position: relative;
+  isolation: isolate;
   box-shadow: var(--shadow-float);
   transition: border-color 0.15s, box-shadow 0.15s;
 }
@@ -1825,9 +1825,7 @@
   padding: 3px 5px;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
-  background: var(--glass-strong);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
+  background: linear-gradient(var(--glass-strong), var(--glass-strong)), var(--card-solid);
   box-shadow: var(--shadow-float);
   opacity: 0;
   pointer-events: none;
