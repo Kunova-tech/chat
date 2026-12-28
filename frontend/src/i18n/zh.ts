@@ -999,6 +999,8 @@ export const zh = {
     editHistoryLink: '查看编辑记录',
     editHistoryTitle: '编辑记录',
     editHistoryNow: '现在',
+    editHistoryNewer: '新一版',
+    editHistoryOlder: '更早一版',
     editHistoryOriginal: '原文 · 发送于 {{time}}',
     editHistoryEarlier: '更早的版本没有记录（这个功能上线前改的）。',
     editHistoryDeleted: '这条消息已经撤回，编辑记录也一起删了。',
