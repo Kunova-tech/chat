@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="zh" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>聊天里打开文件：设计稿</title>
+<style>
+/*
+ * 汉字直接用本机的苹方、雅黑（和原来排到最后用的是同一个字体，样子不变），不下载东西。
+ * 不这样写的话，每段汉字都要先试 DM Sans、Segoe UI、苹方，都没有才轮到雅黑：Windows 上第一次排版因此慢近一倍（docs/perf「第五步」）。
+ * 本机没有这些字体（安卓）时这几条不起作用，照 --font 后面的走。空格、英文、数字不在范围里，行高还是按 DM Sans 算。
+ */
+@font-face {
+  font-family: 'Chat CJK';
+  font-weight: 100 400;
+  src: local('PingFangSC-Regular'), local('Microsoft YaHei'), local('MicrosoftYaHei');
+  unicode-range: U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+@font-face {
+  font-family: 'Chat CJK';
+  font-weight: 500;
+  src: local('PingFangSC-Medium'), local('Microsoft YaHei'), local('MicrosoftYaHei');
+  unicode-range: U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+@font-face {
+  font-family: 'Chat CJK';
+  font-weight: 600 900;
+  src: local('PingFangSC-Semibold'), local('Microsoft YaHei Bold'), local('MicrosoftYaHei-Bold');
+  unicode-range: U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+/* 设计规范见 docs/design.md。组件里只用这些变量，不写死颜色。 */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --night: #0c1628;
+  --deep: #141e38;
+  --deep-2: #1b2646;
+  --violet: #8a69e8;
+  --iris: #6650cb;
+  --mist: #f5f7fa;
+  --slate: #8c94a8;
+  --line: rgb(255 255 255 / 0.08);
+  --line-strong: rgb(255 255 255 / 0.14);
+  --field: rgb(6 12 26 / 0.55);
+  --panel: rgb(20 30 56 / 0.62);
+  --danger: #f0718a;
+  --ok: #4fd1a5;
+  --warn: #f2b65a;
+  --away: #f5c451;
+  --violet-soft: rgb(138 105 232 / 0.16);
+  --scroll-thumb: rgb(255 255 255 / 0.14);
+  --scroll-thumb-hover: rgb(255 255 255 / 0.26);
+  --on-accent: #ffffff;
+  /* 「+」菜单圆形图标的颜色（相册、拍照、录像、文件、粘贴图片）：图标用这个色，底是它的淡色 */
+  --tile-photos: #a88ef6;
+  --tile-camera: #7fa7ff;
+  --tile-video: #f283a8;
+  --tile-files: #5fd6ad;
+  --tile-paste: #f2b45c;
+  --glow:
+    radial-gradient(38% 34% at 43% 18%, rgb(20 18 68), transparent 76%),
+    radial-gradient(52% 58% at 18% 78%, rgb(47 20 124), transparent 65%),
+    radial-gradient(48% 56% at 72% 30%, rgb(117 77 204 / 0.28), transparent 72%),
+    radial-gradient(34% 30% at 94% 88%, rgb(37 23 99), transparent 70%);
+
+  --font: 'Chat CJK', 'DM Sans Variable', 'DM Sans', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --text-xs: 12px;
+  --text-sm: 13.5px;
+  --text-md: 15px;
+  --text-lg: 18px;
+  --text-xl: 24px;
+  --text-2xl: 32px;
+  --text-3xl: 52px;
+
+  --r-panel: 22px;
+  --r-control: 14px;
+  --r-tile: 12px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /*
+   * 2026-12 改版（设计稿「新布局」）用的一套：整个应用铺在带一点紫光的深蓝底（--shell）上，
+   * 内容区是一张圆角卡片（--card），浮在内容上面的条（顶栏、输入框、手机底栏、菜单）是毛玻璃（--glass）。
+   * 新写的样式用这些；旧变量还在，慢慢换过来
+   */
+  --shell:
+    radial-gradient(820px 560px at 92% -14%, rgb(115 87 220 / 0.34), transparent 70%),
+    radial-gradient(700px 560px at 18% 114%, rgb(56 84 196 / 0.24), transparent 70%),
+    #0a1222;
+  --card: rgb(255 255 255 / 0.045);
+  /* 竖栏图标的悬浮提示 */
+  --tip-bg: #2a3247;
+  --tip-fg: #f5f7fa;
+  --card-solid: #111a31;
+  --glass: rgb(18 27 52 / 0.58);
+  --glass-strong: rgb(20 29 56 / 0.86);
+  --glass-blur: blur(24px) saturate(170%);
+  --sel: rgb(138 105 232 / 0.22);
+  --hover: rgb(255 255 255 / 0.045);
+  --accent: #7357dc;
+  --accent-text: #b9a6f7;
+  --bubble-in: rgb(255 255 255 / 0.07);
+  --bubble-mine: #5a45bd;
+  --on-bubble-mine: #ffffff;
+  --tag: rgb(255 255 255 / 0.09);
+
+  /* 按键（2026-12 按 Harbor 设计包改）：图标平时、移上去、按下、选中（开着）各是什么颜色 */
+  --key-icon: #b4bdd2;
+  --key-hover: rgb(170 150 250 / 0.12);
+  --key-press: rgb(150 122 240 / 0.34);
+  --key-on: #3d3470;
+  --key-on-icon: #c6b6ff;
+  /* 用不了的按键：实在的灰，不是把原来的颜色变淡 */
+  --key-off: #29324e;
+  --key-off-text: #8b95ae;
+  /* 描边按钮（次要的）的边和底；卡片里的小圆键的底 */
+  --key-line: rgb(255 255 255 / 0.2);
+  --key-panel: rgb(255 255 255 / 0.05);
+  --key-quiet: #263050;
+  --key-ring: #b9a6f7;
+  /* 实色按钮移上去、按下、正在做；红色和绿色的实色按钮上面是白字，不能用 --danger、--ok（夜间太浅，看不清） */
+  --accent-hover: #6347cd;
+  --accent-press: #4f37ad;
+  --accent-busy: #6a57b4;
+  --danger-solid: #d03a50;
+  --danger-solid-hover: #b52c41;
+  --danger-solid-press: #972236;
+  --ok-solid: #178a63;
+  --switch-off: #626d88;
+  /* 压在气泡下边上的表情回应：底色，和一圈与背景同色的边 */
+  --chip: #252f50;
+  --chip-edge: #161d2e;
+  --av-s: 36%;
+  --av-l: 30%;
+  --av-text-l: 84%;
+
+  --r-card: 16px;
+  --r-bubble: 14px;
+  --r-sm: 10px;
+
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+
+  /* 频道、话题右边红色的「@2」：上面是白字，比 --danger 深一点才看得清 */
+  --mention: #cf3f5c;
+
+  --shadow-float: 0 8px 24px rgb(4 8 26 / 0.22);
+  --shadow-pop: 0 18px 48px rgb(4 6 20 / 0.42);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --tile-photos: #6a4fd6;
+  --tile-camera: #2f6fe0;
+  --tile-video: #cc3f6e;
+  --tile-files: #15876a;
+  --tile-paste: #a8660f;
+  --night: #f4f5fa;
+  --deep: #ffffff;
+  --deep-2: #eef0f7;
+  --violet: #6e4fd8;
+  --iris: #5a3fc4;
+  --mist: #141a2e;
+  --slate: #5b6378;
+  --line: rgb(20 26 46 / 0.09);
+  --line-strong: rgb(20 26 46 / 0.16);
+  --field: #ffffff;
+  --panel: rgb(255 255 255 / 0.78);
+  --danger: #c2334f;
+  --ok: #13805c;
+  --warn: #965a00;
+  --away: #c98a00;
+  --violet-soft: rgb(110 79 216 / 0.1);
+  --scroll-thumb: rgb(20 26 46 / 0.18);
+  --scroll-thumb-hover: rgb(20 26 46 / 0.32);
+  --glow:
+    radial-gradient(40% 36% at 40% 16%, rgb(214 206 255), transparent 76%),
+    radial-gradient(52% 58% at 16% 80%, rgb(200 184 255 / 0.8), transparent 65%),
+    radial-gradient(48% 56% at 74% 30%, rgb(170 140 240 / 0.25), transparent 72%);
+
+  /* 浅色：从深色推出来，底色带一点紫调，不是灰白 */
+  --shell:
+    radial-gradient(820px 560px at 92% -14%, rgb(138 105 232 / 0.3), transparent 70%),
+    radial-gradient(700px 560px at 18% 114%, rgb(92 120 232 / 0.2), transparent 70%),
+    #e7e9f6;
+  --card: rgb(255 255 255 / 0.62);
+  --tip-bg: #1f2536;
+  --tip-fg: #ffffff;
+  --card-solid: #f7f7fd;
+  --glass: rgb(250 250 255 / 0.62);
+  --glass-strong: rgb(252 252 255 / 0.92);
+  --sel: rgb(102 80 203 / 0.15);
+  --hover: rgb(40 40 110 / 0.045);
+  --accent: #6650cb;
+  --accent-text: #5740c0;
+  --bubble-in: rgb(255 255 255 / 0.9);
+  --bubble-mine: #6650cb;
+  --tag: rgb(102 80 203 / 0.11);
+  --key-icon: #4b556b;
+  --key-hover: rgb(110 79 216 / 0.085);
+  --key-press: rgb(110 79 216 / 0.22);
+  --key-on: #dcd3fa;
+  --key-on-icon: #5438bd;
+  --key-off: #e2e5ef;
+  --key-off-text: #7a8398;
+  --key-line: rgb(20 26 46 / 0.18);
+  --key-panel: #ffffff;
+  --key-quiet: #e9ebf5;
+  --key-ring: #7357dc;
+  --accent-hover: #563fbb;
+  --accent-press: #45309f;
+  --accent-busy: #8474d3;
+  --danger-solid: #c2334f;
+  --danger-solid-hover: #a92741;
+  --danger-solid-press: #8c1c34;
+  --ok-solid: #13805c;
+  --switch-off: #a7afc0;
+  --chip: #ffffff;
+  --chip-edge: #f1f3fb;
+  --av-s: 70%;
+  --av-l: 90%;
+  --av-text-l: 38%;
+  --mention: #c2334f;
+  --shadow-float: 0 8px 24px rgb(40 40 110 / 0.1);
+  --shadow-pop: 0 18px 48px rgb(40 40 110 / 0.18);
+}
+
+</style>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: var(--shell) fixed; color: var(--mist); font: 15px/1.5 var(--font) }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0 }
+button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--key-ring); outline-offset: 2px }
+svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none }
+.wrap { max-width: 1400px; margin: 0 auto; padding: 28px 20px 60px }
+.top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between }
+h1 { font-size: 24px; margin: 0 }
+h2 { font-size: 18px; margin: 44px 0 4px }
+.lead { color: var(--slate); margin: 4px 0 16px; max-width: 46em }
+.seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 12px; background: var(--key-quiet) }
+.seg button { padding: 6px 14px; border-radius: 9px; font-size: 13.5px }
+.seg button[aria-pressed=true] { background: var(--key-on); color: var(--key-on-icon); font-weight: 600 }
+
+/* 电脑外框：按 1360×800 画，再缩到放得下 */
+.fit { overflow: hidden; border-radius: 16px; border: 1px solid var(--line-strong); box-shadow: var(--shadow-pop) }
+.desk { width: 1360px; height: 800px; display: grid; grid-template-columns: 60px 300px minmax(0, 1fr); background: var(--shell); transform-origin: 0 0 }
+.desk.has-file { grid-template-columns: 60px minmax(0, 1fr) }
+.desk.has-file .list { display: none }
+.rail { display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 14px; color: var(--slate) }
+.rail span { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px }
+.rail .on { background: var(--sel); color: var(--accent-text) }
+.list { padding: 16px 10px }
+.list h3 { margin: 0 8px 12px; font-size: 18px }
+.li { display: flex; gap: 10px; align-items: center; padding: 9px 8px; border-radius: 12px }
+.li.on { background: var(--sel) }
+.li b { display: block; font-size: 14px; font-weight: 600 }
+.li small { color: var(--slate); font-size: 12px }
+.av { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 600; color: #fff; flex: none }
+.main { display: flex; margin: 10px 10px 10px 0; border: 1px solid var(--line); border-radius: 16px; background: var(--card); overflow: hidden; min-width: 0 }
+.convo { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--card-solid) }
+.has-file .convo { flex: 0 0 390px }
+.has-file.wide .convo { display: none }
+.head { height: 60px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--line) }
+.head .t { flex: 1; min-width: 0 }
+.head .t b, .head .t small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.head .t b { font-size: 15px; font-weight: 600 } .head .t small { color: var(--slate); font-size: 12px }
+.ib { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: var(--key-icon); flex: none }
+.ib:hover { background: var(--key-hover) } .ib:active { background: var(--key-press) }
+.msgs { flex: 1; min-height: 0; overflow: auto; padding: 16px 14px; display: flex; flex-direction: column; gap: 10px }
+.m { display: flex; gap: 8px; align-items: flex-start }
+.m .av { width: 30px; height: 30px; font-size: 12px }
+.m .c { min-width: 0; max-width: 340px; display: grid; gap: 5px; justify-items: start }
+.m.mine { justify-content: flex-end }
+.who { font-size: 12px; color: var(--slate) }
+.bub { padding: 8px 12px; border-radius: 14px; background: var(--bubble-in); font-size: 14.5px }
+.mine .bub { background: var(--bubble-mine); color: var(--on-bubble-mine) }
+/* 文件卡片：样子不变，只是点卡片 = 打开，右边单独一个下载键 */
+.fc { display: flex; align-items: center; width: 300px; max-width: 100%; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--deep); overflow: hidden }
+.fc:hover, .fc.on { border-color: var(--violet) }
+.fc.on { box-shadow: inset 3px 0 0 var(--violet) }
+.fc > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 11px; padding: 10px 0 10px 12px; text-align: left }
+.fc .n { min-width: 0 } .fc .n b { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.fc .n small { color: var(--slate); font-size: 12px }
+.fc .ib { margin: 0 6px }
+.fi { display: grid; justify-items: center; color: var(--violet); flex: none; width: 32px } .fi svg.i { width: 26px; height: 26px } .fi i { font: 700 9px/1.2 var(--font) }
+.mine .bub:has(.q) { min-width: 235px }
+.bd { width: 32px; height: 36px; border-radius: 7px; display: grid; place-items: center; color: #fff; font-size: 10px; font-weight: 700; flex: none }
+.bd.pdf { background: #c93c4c } .bd.xls { background: #1c7f50 } .bd.doc { background: #2f64c8 } .bd.ppt { background: #bd5524 }
+/* 引用：气泡里和输入框上方同一个样子 */
+.q { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 9px; background: var(--tag); text-align: left; min-width: 0; max-width: 100% }
+.q .bd { width: 24px; height: 28px; font-size: 8px; border-radius: 5px }
+.q span { min-width: 0 }
+.q b, .q small { display: block; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.q small { opacity: .8; font-size: 12px }
+.mine .q { background: rgb(255 255 255 / .16); margin: 1px -4px 6px }
+button.q:hover { filter: brightness(1.12) }
+.comp { flex: none; margin: 0 12px 12px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--glass-strong); padding: 6px }
+.comp .row { display: flex; align-items: center; gap: 4px }
+.comp input { flex: 1; min-width: 0; height: 36px; border: 0; background: none; color: inherit; font: inherit; outline: 0 }
+.comp input::placeholder { color: var(--slate) }
+.send { width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center }
+.draft { display: flex; align-items: center; margin-bottom: 4px } .draft .q { flex: 1 }
+
+/* 右边的文件 */
+.file { flex: 1; min-width: 0; display: none; flex-direction: column; border-left: 1px solid var(--line); background: var(--card-solid) }
+.has-file .file { display: flex }
+.note { display: flex; gap: 8px; align-items: center; padding: 7px 16px; font-size: 12.5px; color: var(--slate); border-bottom: 1px solid var(--line) }
+.view { flex: 1; min-height: 0; overflow: auto; background: var(--night) }
+.foot { min-height: 54px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-top: 1px solid var(--line); font-size: 13.5px }
+.foot .sp { flex: 1 }
+.btn { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 11px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 600; white-space: nowrap }
+.btn:hover { background: var(--accent-hover) } .btn:active { background: var(--accent-press) }
+.btn.ghost { background: var(--key-panel); color: inherit; border: 1px solid var(--key-line) }
+.btn:disabled { background: var(--key-off); color: var(--key-off-text); cursor: default }
+.pages { display: grid; justify-items: center; gap: 18px; padding: 20px }
+.pg { position: relative; width: min(100%, 640px); background: #fff; color: #1c2233; border-radius: 4px; box-shadow: 0 3px 16px rgb(0 0 0 / .25); padding: 44px 52px; min-height: 620px; font-size: 14px }
+.pg.cur, .sl.cur { outline: 3px solid var(--violet); outline-offset: 3px }
+.pg h4 { font-size: 20px; margin: 0 0 14px } .pg p { margin: 0 0 12px }
+.pg table { width: 100%; border-collapse: collapse } .pg td, .pg th { border-bottom: 1px solid #d5d9e4; padding: 9px 6px; text-align: left } .pg td:last-child, .pg th:last-child { text-align: right }
+.sl { width: min(100%, 700px); aspect-ratio: 16/9; background: #fff6e8; color: #40210e; border-radius: 4px; box-shadow: 0 3px 16px rgb(0 0 0 / .25); padding: 6% 7%; display: flex; flex-direction: column; justify-content: center }
+.sl h4 { font-size: 34px; line-height: 1.2; margin: 0 0 12px; color: #a44318 } .sl p { margin: 3px 0; font-size: 17px }
+.grid { border-collapse: separate; border-spacing: 0; background: #fff; color: #1c2233; font-size: 13.5px; min-width: 100% }
+.grid th { position: sticky; top: 0; background: #eef0f6; color: #596178; font-weight: 500; font-size: 12px; height: 26px; z-index: 1 }
+.grid th:first-child { left: 0; width: 42px; min-width: 42px } .grid thead th:first-child { z-index: 2 }
+.grid tbody th { position: sticky; left: 0 }
+.grid th, .grid td { border-right: 1px solid #dde1ea; border-bottom: 1px solid #dde1ea; padding: 0 10px }
+.grid td { height: 32px; min-width: 104px; cursor: cell; white-space: nowrap } .grid td:nth-child(2) { min-width: 170px }
+.grid td.num { text-align: right; font-variant-numeric: tabular-nums } .grid .h td { background: #dff0e6; font-weight: 600 } .grid .tot td { font-weight: 700; background: #f0f7f3 }
+.grid th.hit { background: #cfe8d9; color: #125c39; font-weight: 700 }
+.grid td.sel { box-shadow: inset 0 0 0 2px #1c7f50 }
+.fx { display: flex; align-items: center; height: 38px; border-bottom: 1px solid var(--line); font-size: 13.5px; flex: none }
+.fx b { width: 72px; text-align: center; border-right: 1px solid var(--line) } .fx span { padding: 0 14px }
+.tabs { display: flex; gap: 4px } .tabs button { padding: 7px 12px; border-radius: 9px; color: var(--slate) } .tabs [aria-pressed=true] { background: var(--key-on); color: var(--key-on-icon); font-weight: 600 }
+.stat { height: 100%; min-height: 220px; display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; padding: 24px }
+.stat p { margin: 0; color: var(--slate); font-size: 14px; max-width: 24em } .stat b { font-size: 16px }
+.spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--line-strong); border-top-color: var(--violet); animation: s 1s linear infinite }
+@keyframes s { to { transform: rotate(1turn) } } @media (prefers-reduced-motion: reduce) { .spin { animation: none } }
+
+.phones { display: flex; flex-wrap: wrap; gap: 28px }
+.phc { width: 330px; max-width: 100% } .phc > p { margin: 10px 4px 0; font-size: 14px; color: var(--slate) } .phc > p b { color: var(--mist) }
+.ph { height: 660px; border-radius: 34px; border: 7px solid #05070e; overflow: hidden; display: flex; flex-direction: column; background: var(--card-solid); box-shadow: var(--shadow-pop) }
+.ph .head { height: 58px; padding: 0 8px } .ph .ib { width: 44px; height: 44px } .ph .pages { padding: 12px } .ph .pg { padding: 24px 22px; min-height: 420px; font-size: 12px } .ph .pg h4 { font-size: 16px }
+.ph .foot { padding: 6px 10px 12px } .ph .btn { height: 44px } .ph .fc { width: 248px }
+.states { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px }
+.st { border: 1px solid var(--line-strong); border-radius: 16px; background: var(--card-solid); overflow: hidden }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>聊天里打开文件</h1>
+    <div class="seg" id="theme"><button data-v="dark" aria-pressed="true">夜间</button><button data-v="light" aria-pressed="false">白天</button></div>
+  </div>
+  <p class="lead">点聊天里的文件，右边直接打开，左边接着聊。下面可以点：换文件、选格子、引用到聊天、发出去，再点那条引用跳回原处。</p>
+  <div class="fit" id="fit"><div class="desk" id="desk"></div></div>
+
+  <h2>手机</h2>
+  <p class="lead">手机上文件占满整屏，返回就回到刚才那条消息，打了一半的字还在。</p>
+  <div class="phones" id="phones"></div>
+
+  <h2>打不开的时候</h2>
+  <p class="lead">不管哪种情况，都能下载原文件。</p>
+  <div class="states" id="states"></div>
+</div>
+<script>
+const P = {
+  down: '<path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/>', x: '<path d="m6 6 12 12M18 6 6 18"/>', wide: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
+  slim: '<path d="M20 10h-6V4M4 14h6v6M14 10l6-6M10 14l-6 6"/>', quote: '<path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 6 6"/>', send: '<path d="M12 19V5m-6 6 6-6 6 6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', back: '<path d="m15 5-7 7 7 7"/>', chat: '<path d="M4 5h16v11H9l-5 4z"/>', team: '<circle cx="9" cy="9" r="3.5"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5M16 6a3 3 0 0 1 0 6m2 7c0-2-1-3.500-2-4.500"/>',
+  cal: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4m8-4v4"/>', file: '<path d="M4 7a2 2 0 0 1 2-2h4l2 3h6a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/>',
+  doc: '<path d="M6 3h8l4 4v14H6zM14 3v4h4"/>', more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>'
+}
+const I = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`
+const F = {
+  xls: { name: '门店补货清单.xlsx', size: '48 KB', who: '林嘉怡', time: '13:41', tag: 'XLS' },
+  pdf: { name: '中央厨房送货单.pdf', size: '326 KB', who: '林嘉怡', time: '13:41', tag: 'PDF' },
+  doc: { name: '门店收货指引.docx', size: '86 KB', who: '陈凯', time: '13:46', tag: 'DOC' },
+  ppt: { name: '运营晨会简报.pptx', size: '2.4 MB', who: '陈凯', time: '13:46', tag: 'PPT' }
+}
+const SH = {
+  补货明细: [['品项', 'J1', 'J2', 'J3', '合计'], ['鲜奶', 8, 6, 4, 18], ['燕麦奶', 4, 3, 3, 10], ['咖啡豆', 3, 2, 2, 7], ['红茶', 2, 2, 1, 5], ['纸杯', 5, 4, 3, 12], ['杯盖', 5, 4, 3, 12], ['总计', 27, 21, 16, 64]],
+  配送安排: [['门店', '到货时间', '收货人'], ['J1', '07:30', '陈凯'], ['J2', '08:10', '林嘉怡'], ['J3', '08:45', '待定']]
+}
+const DOCS = {
+  pdf: ['<h4>送货单</h4><p>中央厨房 → J1 门店</p><table><tr><th>品项</th><th>数量</th></tr><tr><td>鲜奶</td><td>8 箱</td></tr><tr><td>燕麦奶</td><td>4 箱</td></tr><tr><td>咖啡豆</td><td>3 箱</td></tr><tr><td>红茶</td><td>2 箱</td></tr></table>', '<h4>收货核对</h4><p>到货后先看外箱，再点数量。</p><p>鲜奶温度高于 5 °C 时，拍照发到群里，先不要签收。</p><table><tr><th>核对项</th><th>结果</th></tr><tr><td>外箱完好</td><td>＿＿＿</td></tr><tr><td>数量相符</td><td>＿＿＿</td></tr></table>'],
+  doc: ['<h4>门店收货指引</h4><p>1. 司机到店前十分钟，清出收货区。</p><p>2. 对着送货单点数，少了、坏了当场记下来。</p><p>3. 冷藏的先入库，不要在室温里放超过十五分钟。</p>', '<h4>有问题怎么办</h4><p>拍下外箱和标签，发到门店运营群，@ 当班的采购。</p>'],
+  ppt: ['<h4>门店运营晨会</h4><p>12 月 29 日</p>', '<h4>今天三件事</h4><p>1. J1 鲜奶加量</p><p>2. J3 定收货人</p><p>3. 新杯盖试用</p>']
+}
+const AV = { 林嘉怡: ['嘉', '#6a4bbd'], 陈凯: ['凯', '#a4552c'], 门店运营群: ['店', '#3e5fb8'], 采购: ['购', '#1f7a5c'], 总部通知: ['总', '#96406c'] }
+const av = n => `<span class="av" style="background:${AV[n][1]}">${AV[n][0]}</span>`
+const bd = k => `<span class="bd ${k}">${F[k].tag}</span>`
+const card = (k, on, act = 'open') => `<div class="fc ${on ? 'on' : ''}"><button data-${act}="${k}" title="打开"><span class="fi">${I("doc")}<i>${F[k].tag}</i></span><span class="n"><b>${F[k].name}</b><small>${F[k].size}</small></span></button><button class="ib" title="下载" aria-label="下载 ${F[k].name}">${I('down')}</button></div>`
+const place = q => q.k === 'xls' ? `${q.sheet} · ${q.cell}：${q.val}` : q.k === 'ppt' ? `第 ${q.page} 张` : `第 ${q.page} 页`
+const quote = (q, i) => `<${i == null ? 'div' : `button data-jump="${i}" title="打开到这里"`} class="q">${bd(q.k)}<span><b>${F[q.k].name}</b><small>${place(q)}</small></span></${i == null ? 'div' : 'button'}>`
+
+const s = { k: 'xls', wide: false, sheet: '补货明细', cell: 'B2', page: 1, draft: null, sent: [{ q: { k: 'pdf', page: 2 }, text: '收货时按这一页核对' }], text: '' }
+const val = () => { const c = s.cell.charCodeAt(0) - 65, r = +s.cell.slice(1) - 1; return SH[s.sheet][r]?.[c] ?? '空' }
+
+function view() {
+  if (s.k !== 'xls') {
+    const cls = s.k === 'ppt' ? 'sl' : 'pg'
+    return `<div class="pages">${DOCS[s.k].map((h, i) => `<div class="${cls} ${i + 1 === s.page ? 'cur' : ''}" data-page="${i + 1}">${h}</div>`).join('')}</div>`
+  }
+  const rows = SH[s.sheet], C = 'ABCDEFGH', sc = s.cell[0], sr = +s.cell.slice(1)
+  let h = `<table class="grid"><thead><tr><th></th>${[...C].map(c => `<th class="${c === sc ? 'hit' : ''}">${c}</th>`).join('')}</tr></thead><tbody>`
+  for (let r = 1; r <= 18; r++) {
+    h += `<tr class="${r === 1 ? 'h' : rows[r - 1]?.[0] === '总计' ? 'tot' : ''}"><th class="${r === sr ? 'hit' : ''}">${r}</th>`
+    for (let c = 0; c < 8; c++) { const v = rows[r - 1]?.[c]; h += `<td data-cell="${C[c] + r}" class="${typeof v === 'number' ? 'num' : ''} ${C[c] + r === s.cell ? 'sel' : ''}">${v ?? ''}</td>` }
+    h += '</tr>'
+  }
+  return h + '</tbody></table>'
+}
+function file() {
+  const f = F[s.k], x = s.k === 'xls', n = x ? 0 : DOCS[s.k].length
+  const now = x ? { k: 'xls', sheet: s.sheet, cell: s.cell, val: val() } : { k: s.k, page: s.page }
+  const u = s.k === 'ppt' ? '张' : '页'
+  return `<div class="head">${bd(s.k)}<div class="t"><b>${f.name}</b><small>${f.who} · ${f.time} · ${f.size}</small></div>
+    <button class="ib" title="下载" aria-label="下载">${I('down')}</button><button class="ib" title="更多：转发、存到网盘" aria-label="更多">${I('more')}</button>
+    <button class="ib" data-wide title="${s.wide ? '回到边看边聊' : '放大'}" aria-label="${s.wide ? '回到边看边聊' : '放大'}">${I(s.wide ? 'slim' : 'wide')}</button><button class="ib" data-close title="关闭" aria-label="关闭">${I('x')}</button></div>
+    ${x ? `<div class="fx"><b>${s.cell}</b><span>${val() === '空' ? '' : val()}</span></div>` : ''}
+    <div class="view">${view()}</div>
+    <div class="foot">${x ? `<div class="tabs">${Object.keys(SH).map(n => `<button data-sheet="${n}" aria-pressed="${n === s.sheet}">${n}</button>`).join('')}</div>` : `<span>第 ${s.page} / ${n} ${u}</span>`}
+    <span class="sp"></span><button class="btn" data-quote='${JSON.stringify(now)}'>${I('quote')}引用${x ? ' ' + s.cell : `这一${u}`}</button></div>`
+}
+function convo() {
+  const c = k => card(k, s.k === k)
+  return `<div class="head">${av('门店运营群')}<div class="t"><b>门店运营群</b><small>12 位成员</small></div><button class="ib" aria-label="更多">${I('more')}</button></div>
+  <div class="msgs"><div class="m">${av('林嘉怡')}<div class="c"><span class="who">林嘉怡 13:41</span><div class="bub">明天的补货量请大家确认一下，J1 的鲜奶够吗？</div>${c('xls')}${c('pdf')}</div></div>
+  <div class="m">${av('陈凯')}<div class="c"><span class="who">陈凯 13:46</span><div class="bub">收货指引和晨会简报也发上来了</div>${c('doc')}${c('ppt')}</div></div>
+  ${s.sent.map((m, i) => `<div class="m mine"><div class="c"><div class="bub">${m.q ? quote(m.q, i) : ''}${m.text}</div></div></div>`).join('')}</div>
+  <div class="comp">${s.draft ? `<div class="draft">${quote(s.draft)}<button class="ib" data-undraft aria-label="去掉引用">${I('x')}</button></div>` : ''}
+  <div class="row"><button class="ib" aria-label="添加">${I('plus')}</button><input id="msg" placeholder="发消息到 门店运营群" aria-label="发消息"><button class="send" data-send aria-label="发送">${I('send')}</button></div></div>`
+}
+function draw(keep) {
+  const d = document.getElementById('desk'), top = keep ? d.querySelector('.view')?.scrollTop : null, mt = d.querySelector('.msgs')?.scrollTop
+  d.className = `desk ${s.k ? 'has-file' : ''} ${s.wide ? 'wide' : ''}`
+  d.innerHTML = `<div class="rail"><span class="on">${I('chat')}</span><span>${I('team')}</span><span>${I('cal')}</span><span>${I('file')}</span></div>
+  <div class="list"><h3>聊天</h3>${[['门店运营群', '你：收货时按这一页核对'], ['采购', '好的，我今天下单'], ['总部通知', '元旦排班表已更新']].map((r, i) => `<div class="li ${i ? '' : 'on'}">${av(r[0])}<div><b>${r[0]}</b><small>${r[1]}</small></div></div>`).join('')}</div>
+  <div class="main"><section class="convo">${convo()}</section><section class="file">${s.k ? file() : ''}</section></div>`
+  if (top != null) d.querySelector('.view').scrollTop = top
+  if (mt != null) d.querySelector('.msgs').scrollTop = mt
+  const box = d.querySelector('#msg'); box.value = s.text; box.oninput = () => { s.text = box.value }
+  box.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) send() }
+  const v = d.querySelector('.view')
+  if (v && s.k !== 'xls') v.onscroll = () => {
+    const mid = v.getBoundingClientRect().top + v.getBoundingClientRect().height / 2
+    const p = [...v.querySelectorAll('[data-page]')].find(e => e.getBoundingClientRect().bottom > mid)
+    if (p && +p.dataset.page !== s.page) { s.page = +p.dataset.page; draw(true) }
+  }
+}
+function toPage() { const v = document.querySelector('#desk .view'), p = v?.querySelector(`[data-page="${s.page}"]`); if (p) { const n = s.page; v.scrollTop = p.offsetTop - v.offsetTop - 20; s.page = n } }
+function send() {
+  if (!s.text.trim() && !s.draft) return
+  s.sent.push({ q: s.draft, text: s.text }); s.draft = null; s.text = ''; draw(true)
+  const m = document.querySelector('#desk .msgs'); m.scrollTop = m.scrollHeight
+}
+document.getElementById('desk').addEventListener('click', e => {
+  const b = e.target.closest('button,[data-cell],[data-page]'); if (!b) return
+  const d = b.dataset
+  if (d.open) { s.k = d.open; s.page = 1; draw() }
+  else if (d.cell) { s.cell = d.cell; draw(true) }
+  else if (d.page) { s.page = +d.page; draw(true) }
+  else if (d.sheet) { s.sheet = d.sheet; s.cell = 'A1'; draw() }
+  else if ('wide' in d) { s.wide = !s.wide; draw(true) }
+  else if ('close' in d) { s.k = null; s.wide = false; draw() }
+  else if (d.quote) { s.draft = JSON.parse(d.quote); s.wide = false; draw(true); document.getElementById('msg').focus({ preventScroll: true }) }
+  else if ('undraft' in d) { s.draft = null; draw(true) }
+  else if ('send' in d) send()
+  else if (d.jump) { const q = s.sent[d.jump].q; s.k = q.k; if (q.page) s.page = q.page; else { s.sheet = q.sheet; s.cell = q.cell } draw(); toPage() }
+})
+function fit() { const f = document.getElementById('fit'), k = f.clientWidth / 1360; document.getElementById('desk').style.transform = `scale(${k})`; f.style.height = 800 * k + 'px' }
+addEventListener('resize', fit)
+
+const mhead = `<div class="head"><span class="ib">${I('back')}</span>${av('门店运营群')}<div class="t"><b>门店运营群</b><small>12 位成员</small></div></div>`
+const mcomp = q => `<div class="comp">${q ? `<div class="draft">${quote(q)}<span class="ib">${I('x')}</span></div>` : ''}<div class="row"><span class="ib">${I('plus')}</span><input placeholder="发消息" aria-label="发消息"><span class="send">${I('send')}</span></div></div>`
+const mmsgs = `<div class="msgs"><div class="m">${av('林嘉怡')}<div class="c"><span class="who">林嘉怡 13:41</span><div class="bub">明天的补货量请大家确认一下</div>${card('xls', 0, 'x')}${card('pdf', 0, 'x')}</div></div></div>`
+document.getElementById('phones').innerHTML = [
+  [mhead + mmsgs + mcomp(), '<b>1. 点文件</b>：点卡片打开，点右边的箭头才是下载。'],
+  [`<div class="head"><span class="ib">${I('back')}</span><div class="t"><b>${F.pdf.name}</b><small>林嘉怡 · 13:41 · 326 KB</small></div><span class="ib">${I('down')}</span><span class="ib">${I('more')}</span></div><div class="view"><div class="pages"><div class="pg cur">${DOCS.pdf[1]}</div></div></div><div class="foot"><span>第 2 / 2 页</span><span class="sp"></span><span class="btn">${I('quote')}引用这一页</span></div>`, '<b>2. 看文件</b>：两指放大，上下滑动翻页。'],
+  [mhead + mmsgs + mcomp({ k: 'pdf', page: 2 }), '<b>3. 引用</b>：回到聊天，写句话再发，不会自动发出去。']
+].map(([h, t]) => `<div class="phc"><div class="ph">${h}</div><p>${t}</p></div>`).join('')
+const st = (k, body, size = F[k].size) => `<div class="st"><div class="head">${bd(k)}<div class="t"><b>${F[k].name}</b><small>${size}</small></div></div><div class="stat">${body}</div></div>`
+const dl = `<span class="btn ghost">${I('down')}下载原文件</span>`
+document.getElementById('states').innerHTML =
+  st('doc', `<span class="spin"></span><b>正在准备预览</b><p>第一次打开 Word、PPT 要等几秒，之后马上就开。</p>${dl}`) +
+  st('ppt', `<b>这个文件打不开</b><p>可能加了密码，或者文件坏了。可以下载后用电脑上的软件打开。</p>${dl}`) +
+  st('xls', `<b>文件超过 50 MB</b><p>太大的文件不在这里打开，请下载后查看。</p>${dl}`, '68 MB')
+document.getElementById('theme').onclick = e => { const v = e.target.dataset.v; if (!v) return; document.documentElement.dataset.theme = v; for (const b of e.currentTarget.children) b.setAttribute('aria-pressed', b.dataset.v === v) }
+draw(); fit()
+</script>
+</body>
+</html>

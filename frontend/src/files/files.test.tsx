@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CenterFile, FileOverview } from '../api/fileCenter'
 import type { Conversation, Me } from '../api/types'
@@ -7,7 +7,7 @@ import { stubViewport } from '../test/media'
 import { renderAt } from '../test/render'
 import { fileBadge, fileTime } from './fileKind'
 
-// 「文件」页：竖栏入口、左栏的数字、最近收到、文件表（发在哪、谁发的）、类型和名字筛选、收藏、跳到消息、手机上从「更多」进来
+// 「文件」页：只有存进来的文件，聊天附件不列；旧地址去「我的文件」；以前收藏过的聊天附件还在「收藏」里；手机上从「更多」进来
 
 const me: Me = {
   id: 'u1',
@@ -70,9 +70,10 @@ const budget = file({
   teamId: 't1',
   seq: 12,
 })
-const photo = file({ id: 'p1', fileName: '现场照片.jpg', mimeType: 'image/jpeg', image: true, thumbnail: true })
-const clip = file({ id: 'v1', fileName: '发布会.mp4', mimeType: 'video/mp4' })
-const mine = file({ id: 'f3', fileName: '年度计划汇报.pptx', mimeType: 'application/vnd.ms-powerpoint', senderId: 'u1', senderName: 'Ana' })
+const saved = {
+  id: 'x1', name: '合同.pdf', folder: false, parentId: null, mimeType: 'application/pdf', size: 2048, image: false, thumbnail: false,
+  childCount: 0, ownerId: 'u1', preview: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), shares: [],
+}
 
 const overview: FileOverview = {
   received: 2,
@@ -82,7 +83,8 @@ const overview: FileOverview = {
   conversations: [{ conversationId: 'd1', type: 'dm', teamId: null, count: 2, latest: new Date().toISOString() }],
 }
 
-function backend() {
+/** starred：以前收藏过几个聊天附件 */
+function backend(starred = 0) {
   const state = { lists: [] as URL[], stars: [] as string[] }
   const handler = (url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
@@ -102,18 +104,14 @@ function backend() {
       return { status: 200, body: { messages: [], hasMore: false, syncSeq: 0 } }
     }
     if (u.pathname === '/api/activity/unread-count') return { status: 200, body: { count: 0 } }
-    if (u.pathname === '/api/files/overview') return { status: 200, body: overview }
+    if (u.pathname === '/api/files/overview') return { status: 200, body: { ...overview, starred } }
     if (u.pathname === '/api/files') {
       state.lists.push(u)
-      const p = u.searchParams
-      if (p.get('type') === 'images') return { status: 200, body: { files: [photo], nextCursor: null } }
-      if (p.get('type') === 'videos') return { status: 200, body: { files: [clip], nextCursor: null } }
-      let shown = [budget, plan, mine]
-      if (p.get('scope') === 'received') shown = shown.filter((f) => f.senderId !== 'u1')
-      if (p.get('type') === 'pdf') shown = shown.filter((f) => f.mimeType === 'application/pdf')
-      if (p.get('q')) shown = shown.filter((f) => f.fileName.includes(p.get('q')!))
-      return { status: 200, body: { files: shown.slice(0, Number(p.get('limit') ?? 30)), nextCursor: null } }
+      return { status: 200, body: { files: [budget, plan].map((f) => ({ ...f, starred: true })), nextCursor: null } }
     }
+    if (u.pathname === '/api/drive/items') return { status: 200, body: { id: null, role: 'owner', path: [], shares: [], sharedAbove: false, items: [saved] } }
+    if (u.pathname === '/api/drive/usage') return { status: 200, body: { used: 2048, trash: 0, quota: 5_368_709_120 } }
+    if (['/api/drive/starred', '/api/drive/recent', '/api/drive/teams', '/api/drive/shared'].includes(u.pathname)) return { status: 200, body: [] }
     const star = /^\/api\/files\/([^/]+)\/star$/.exec(url)
     if (star) {
       state.stars.push(`${method} ${star[1]}`)
@@ -135,103 +133,51 @@ afterEach(() => {
 })
 
 describe('files page', () => {
-  it('showsRecentlyReceivedAndEveryFileWithWhereAndWho', async () => {
-    const { handler } = backend()
-    renderAt('/files', handler)
+  it('showsOnlySavedFilesNotWhatWasSentInChats', async () => {
+    const { state, handler } = backend()
+    const { router } = renderAt('/files', handler)
 
     const rail = await screen.findByRole('navigation', { name: '聊天和团队' })
     expect(within(rail).getByRole('link', { name: '文件' })).toHaveAttribute('aria-current', 'page')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/files/drive'))
 
-    // 左栏：收到的 2、我发的 1、收藏 0，常去的聊天是和周航的私聊
     const nav = await screen.findByRole('navigation', { name: '文件分类' })
-    await waitFor(() => expect(within(nav).getByRole('link', { name: /收到的/ })).toHaveTextContent('2'))
-    expect(within(nav).getByRole('link', { name: /我发的/ })).toHaveTextContent('1')
-    await waitFor(() => expect(within(nav).getByRole('link', { name: /周航/ })).toHaveAttribute('href', '/files/chats/d1'))
-
-    // 最近收到：只有别人发的
-    const recent = await screen.findByRole('region', { name: '最近收到' })
-    await waitFor(() => expect(within(recent).getAllByRole('listitem')).toHaveLength(2))
-    expect(recent).toHaveTextContent('12月报销汇总.xlsx')
-    expect(recent).not.toHaveTextContent('年度计划汇报.pptx')
-
-    // 全部文件：四列，发在哪（频道写「报销 · 研发部」，私聊写对方）和谁发的
-    const table = await screen.findByRole('table')
-    const rows = await within(table).findAllByRole('row')
-    expect(rows).toHaveLength(4)
-    await waitFor(() => expect(rows[1]).toHaveTextContent('报销 · 研发部'))
-    expect(rows[1]).toHaveTextContent('周航')
-    expect(rows[1]).toHaveTextContent('12月报销汇总.xlsx')
-    await waitFor(() => expect(rows[2]).toHaveTextContent('首页改版-第二稿.pdf'))
-    expect(rows[3]).toHaveTextContent('Ana')
-    // 不是图片的文件点名字就是下载
-    expect(within(rows[2]).getByRole('link', { name: '打开 首页改版-第二稿.pdf' })).toHaveAttribute('href', '/api/files/f1?download=true')
+    expect(within(nav).getAllByRole('link').map((l) => l.textContent)).toEqual(['我的文件', '共享给我', '收藏', '回收站'])
+    expect(await screen.findByText('合同.pdf')).toBeInTheDocument()
+    // 聊天里发过的一个都不列，也不去查
+    expect(screen.queryByText('首页改版-第二稿.pdf')).not.toBeInTheDocument()
+    expect(state.lists).toHaveLength(0)
   })
 
-  it('filtersByTypeAndName', async () => {
-    const { state, handler } = backend()
-    renderAt('/files', handler)
-    const all = await screen.findByRole('region', { name: '全部文件' })
-    fireEvent.click(within(all).getByRole('button', { name: 'PDF' }))
-    await waitFor(() => expect(within(all).getAllByRole('row')).toHaveLength(2))
-    expect(state.lists.some((u) => u.searchParams.get('type') === 'pdf')).toBe(true)
-
-    fireEvent.click(within(all).getByRole('button', { name: '全部' }))
-    fireEvent.change(within(all).getByRole('searchbox', { name: '按名称或人筛选' }), { target: { value: '年度' } })
-    await waitFor(() => expect(state.lists.some((u) => u.searchParams.get('q') === '年度')).toBe(true))
-    await waitFor(() => expect(within(all).getAllByRole('row')).toHaveLength(2))
-    expect(within(all).getByRole('table')).toHaveTextContent('年度计划汇报.pptx')
-  })
-
-  it('showsPhotosAndVideosOnTheirOwnPagesAsAnAlbum', async () => {
-    const { state, handler } = backend()
-    const { router } = renderAt('/files/images', handler)
-    const nav = await screen.findByRole('navigation', { name: '文件分类' })
-    expect(within(nav).getByRole('link', { name: '图片' })).toHaveAttribute('href', '/files/images')
-    expect(within(nav).getByRole('link', { name: '视频' })).toHaveAttribute('href', '/files/videos')
-
-    // 图片页：相册，不是表；格子里是缩略图
-    await screen.findByRole('button', { name: '打开 现场照片.jpg' })
-    expect(screen.queryByRole('table')).toBeNull()
-    expect(document.querySelector('.files-album img')).toHaveAttribute('src', '/api/files/p1/thumbnail')
-    expect(state.lists.at(-1)?.searchParams.get('type')).toBe('images')
-
-    fireEvent.click(within(nav).getByRole('link', { name: '视频' }))
-    await screen.findByRole('button', { name: '打开 发布会.mp4' })
-    expect(state.lists.at(-1)?.searchParams.get('type')).toBe('videos')
-    expect(document.querySelector('.files-album .file-art-video')).not.toBeNull()
-
-    // 以前的「图片和视频」地址跳到图片
-    await act(() => router.navigate('/files/media'))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/files/images'))
-  })
-
-  it('showsPhotoThumbnailsInTheTable', async () => {
+  it.each(['received', 'mine', 'images', 'media', 'people/u2', 'chats/d1'])('sendsTheOldAddress/files/%sToMyFiles', async (old) => {
     const { handler } = backend()
-    renderAt('/files', handler)
-    const all = await screen.findByRole('region', { name: '全部文件' })
-    // 类型按钮：图片和视频分开
-    fireEvent.click(within(all).getByRole('button', { name: '图片' }))
-    await waitFor(() => expect(within(all).getAllByRole('row')).toHaveLength(2))
-    expect(within(all).getByRole('button', { name: '视频' })).toBeInTheDocument()
-    const small = document.querySelector('.files-table .file-art img')!
-    expect(small).toHaveAttribute('src', '/api/files/p1/thumbnail')
-    // 小图上鼠标右键：复制、下载这张图，不用先点开
-    fireEvent.pointerDown(small, { pointerType: 'mouse', button: 2 })
-    expect(fireEvent.contextMenu(small, { clientX: 20, clientY: 20 })).toBe(false)
-    expect(screen.getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['复制图片', '下载'])
+    const { router } = renderAt(`/files/${old}`, handler)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/files/drive'))
   })
 
-  it('starsAFileAndJumpsToItsMessage', async () => {
-    const { state, handler } = backend()
-    const { router } = renderAt('/files/received', handler)
-    expect(await screen.findByRole('heading', { level: 1, name: '收到的' })).toBeInTheDocument()
-    const table = await screen.findByRole('table')
-    const rows = await within(table).findAllByRole('row')
-    expect(rows).toHaveLength(3)
+  it('keepsTheFileToOpenWhenGoingToMyFiles', async () => {
+    const { handler } = backend()
+    const { router } = renderAt('/files?open=x1&panel=comments', handler)
+    await waitFor(() => expect(router.state.location.pathname).toBe('/files/drive'))
+    expect(router.state.location.search).toBe('?open=x1&panel=comments')
+  })
 
-    fireEvent.click(within(rows[2]).getByRole('button', { name: '收藏' }))
-    await waitFor(() => expect(state.stars).toEqual(['PUT f1']))
-    expect(await within(rows[2]).findByRole('button', { name: '取消收藏' })).toHaveAttribute('aria-pressed', 'true')
+  it('saysSoWhenNothingIsStarred', async () => {
+    const { handler } = backend()
+    renderAt('/files/starred', handler)
+    expect(await screen.findByText(/还没有收藏的文件/)).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '以前在聊天文件里收藏的' })).not.toBeInTheDocument()
+  })
+
+  it('stillListsChatFilesStarredBefore', async () => {
+    const { state, handler } = backend(2)
+    const { router } = renderAt('/files/starred', handler)
+    const old = await screen.findByRole('region', { name: '以前在聊天文件里收藏的' })
+    const rows = await within(old).findAllByRole('row')
+    expect(rows).toHaveLength(3)
+    expect(state.lists.every((u) => u.searchParams.get('scope') === 'starred')).toBe(true)
+    fireEvent.click(within(rows[2]).getByRole('button', { name: '取消收藏' }))
+    await waitFor(() => expect(state.stars).toEqual(['DELETE f1']))
 
     // 点「发在」跳到那条消息（会话页读了 ?m= 就把它从地址里去掉，所以记下跳过去时的地址）
     const visited: string[] = []
@@ -246,12 +192,11 @@ describe('files page', () => {
     const { handler } = backend()
     const { router } = renderAt('/more', handler)
     fireEvent.click(await screen.findByRole('link', { name: '文件' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/files'))
-    // 顶部是返回和标题，下面一排按钮代替左栏，文件一行一个
-    expect(await screen.findByRole('navigation', { name: '文件分类' })).toHaveTextContent('收到的')
-    const all = await screen.findByRole('region', { name: '全部文件' })
-    await waitFor(() => expect(within(all).getAllByRole('listitem')).toHaveLength(3))
-    expect(within(all).getAllByRole('listitem')[0]).toHaveTextContent('周航 · 报销 · 研发部')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/files/drive'))
+    // 顶部是返回和标题，下面一排按钮代替左栏
+    const nav = await screen.findByRole('navigation', { name: '文件分类' })
+    expect(within(nav).getAllByRole('link').map((l) => l.textContent)).toEqual(['我的文件', '共享给我', '收藏', '回收站'])
+    expect(await screen.findByText('合同.pdf')).toBeInTheDocument()
   })
 })
 

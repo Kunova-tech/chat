@@ -85,8 +85,9 @@ class TeamStats {
                 """).param("team", teamId).query(Integer.class).single();
         // 话题、工作组里有人说话也算它所在的频道
         int active = jdbc.sql("""
-                SELECT count(DISTINCT coalesce(c.parent_id, c.id))
+                SELECT count(DISTINCT coalesce(p.parent_id, c.parent_id, c.id))
                 FROM messages m JOIN conversations c ON c.id = m.conversation_id
+                LEFT JOIN conversations p ON p.id = c.parent_id
                 WHERE c.team_id = :team AND c.type = 'channel' AND m.deleted_at IS NULL AND m.system_event IS NULL
                   AND m.created_at >= :since
                 """).param("team", teamId).param("since", OffsetDateTime.ofInstant(weekAgo, ZoneOffset.UTC))
@@ -98,9 +99,11 @@ class TeamStats {
                     SELECT c.id, c.name, p.name AS parent_name, c.workgroup, c.is_default, c.is_private, c.created_by,
                            c.created_at,
                            (SELECT count(*) FROM conversation_members x WHERE x.conversation_id = c.id) AS members,
-                           -- 频道自己的加上它下面话题里的（工作组单独一行，不算进来）
+                           -- 频道自己的加上它下面话题、子话题里的（工作组和它的子话题单独一行，不算进来）
                            (SELECT count(*) FROM messages m JOIN conversations mc ON mc.id = m.conversation_id
-                            WHERE (mc.id = c.id OR (mc.parent_id = c.id AND NOT mc.workgroup))
+                            LEFT JOIN conversations mp ON mp.id = mc.parent_id
+                            WHERE (mc.id = c.id OR (mc.parent_id = c.id AND NOT mc.workgroup)
+                                   OR (mp.parent_id = c.id AND NOT mp.workgroup))
                               AND m.deleted_at IS NULL AND m.system_event IS NULL AND m.created_at >= :since) AS week
                     FROM conversations c
                     JOIN conversation_members me ON me.conversation_id = c.id AND me.user_id = :viewer

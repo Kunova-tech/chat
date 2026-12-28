@@ -21,8 +21,8 @@ import { NewChatDialog } from './NewChatDialog'
 import { lastSeenLabel, presenceDotClass, presenceLabel, useStatusOf } from './presence'
 
 /**
- * 资料卡（2026-12 改版草图）：顶上一条紫色渐变，头像压在上面，右边状态小标签；名字和部门小标签，「部门 · 当地时间」；
- * 中间一块今天的空闲忙碌（工作时间里一小时一格，现在是绿色，开会是紫色）；然后「发消息」和语音、视频、建群聊三个小按钮；
+ * 资料卡：顶上一条紫色渐变（或他的封面照片），头像压在上面；名字和部门小标签，下面一行「在线 · 当地时间」；
+ * 然后一排一样宽、带文字的按钮（发消息、语音、视频、建群聊）；再一块今天的空闲忙碌（工作时间里一小时一格）；
  * 最下面邮箱、电话（都能复制，电话在手机上点了直接拨号）。别人的头像、名字和群成员都点得开
  */
 export function PersonCard({ userId, open, onClose }: { userId: string; open: boolean; onClose: () => void }) {
@@ -55,19 +55,6 @@ export function PersonCard({ userId, open, onClose }: { userId: string; open: bo
       </Dialog>
       {groupWith && <NewChatDialog open withPerson={groupWith} onClose={() => setGroupWith(null)} />}
     </>
-  )
-}
-
-/**
- * 资料卡的内容直接放在页面里（电脑上团队「成员」页右边）：和弹出来的资料卡一模一样，「建群聊」照样打开选人弹窗
- */
-export function PersonDetails({ userId }: { userId: string }) {
-  const [groupWith, setGroupWith] = useState<Person | null>(null)
-  return (
-    <div className="person-details">
-      <CardBody userId={userId} onClose={() => {}} onNewGroup={setGroupWith} />
-      {groupWith && <NewChatDialog open withPerson={groupWith} onClose={() => setGroupWith(null)} />}
-    </div>
   )
 }
 
@@ -125,8 +112,11 @@ function CardBody({ userId, onClose, onNewGroup }: { userId: string; onClose: ()
   if (!person) return <p className="dialog-text">{t('common.loading')}</p>
   const role = departmentLabel(person.department, i18n.language)
   const phone = inactive ? null : person.phone
-  // 名字下面「当地时间 10:35」：他设了时区才写
-  const localNow = availability?.timeZone ? t('chat.cardLocalTime', { time: timeIn(now, i18n.language, availability.timeZone) }) : ''
+  // 名字下面「当地时间 10:35」：他设了时区才写；和我不在一个时区时连差几个小时一起写
+  const localNow = availability?.timeZone
+    ? (localTimeLabel(availability.timeZone, i18n.language, t, now) ??
+      t('chat.cardLocalTime', { time: timeIn(now, i18n.language, availability.timeZone) }))
+    : ''
   return (
     <>
       <div className="person-card">
@@ -138,9 +128,15 @@ function CardBody({ userId, onClose, onNewGroup }: { userId: string; onClose: ()
         />
         <div className="person-card-top">
           <div className="person-card-avatar">
-            <Avatar name={person.displayName} seed={person.id} size={72} src={person.avatarUrl} />
+            <Avatar name={person.displayName} seed={person.id} size={80} src={person.avatarUrl} />
             {!inactive && <span className={presenceDotClass(status)} aria-hidden="true" />}
           </div>
+        </div>
+        <p className="person-card-name name-wrap">
+          {person.displayName}
+          {role && <span className="member-dept-tag person-card-role">{role}</span>}
+        </p>
+        <div className="person-card-meta">
           <p className={`person-card-status is-${inactive ? 'inactive' : status}`}>
             {inactive
               ? t('chat.cardDeactivated')
@@ -148,32 +144,31 @@ function CardBody({ userId, onClose, onNewGroup }: { userId: string; onClose: ()
                 ? lastSeenLabel(lastSeen, t, now)
                 : presenceLabel(status, t)}
           </p>
+          {localNow && <p className="person-card-localnow">{localNow}</p>}
         </div>
-        <p className="person-card-name name-wrap">
-          {person.displayName}
-          {role && <span className="member-dept-tag person-card-role">{role}</span>}
-        </p>
-        {localNow && <p className="person-card-localnow">{localNow}</p>}
-        {!inactive && availability && <AvailabilityBox availability={availability} now={now} />}
         {usable && (
           <div className="person-card-actions">
             {canMessage && (
               <Button type="button" className="person-card-message" busy={openChat.isPending && !call.busy} onClick={message}>
                 <ChatIcon />
-                {t('chat.cardMessage')}
+                <span>{t('chat.cardMessage')}</span>
               </Button>
             )}
-            <button type="button" className="person-card-action" aria-label={t('calls.voiceCall')} title={t('calls.voiceCall')} disabled={call.busy} onClick={() => void startCall('voice')}>
+            <button type="button" className="person-card-action" disabled={call.busy} onClick={() => void startCall('voice')}>
               <PhoneIcon />
+              <span>{t('calls.voiceCall')}</span>
             </button>
-            <button type="button" className="person-card-action" aria-label={t('calls.videoCall')} title={t('calls.videoCall')} disabled={call.busy} onClick={() => void startCall('video')}>
+            <button type="button" className="person-card-action" disabled={call.busy} onClick={() => void startCall('video')}>
               <VideoIcon />
+              <span>{t('calls.videoCall')}</span>
             </button>
-            <button type="button" className="person-card-action" aria-label={t('chat.cardNewGroup')} title={t('chat.cardNewGroup')} onClick={() => onNewGroup(person)}>
+            <button type="button" className="person-card-action" onClick={() => onNewGroup(person)}>
               <UsersIcon />
+              <span>{t('chat.cardNewGroup')}</span>
             </button>
           </div>
         )}
+        {!inactive && availability && <AvailabilityBox availability={availability} now={now} />}
         <dl className="person-card-facts">
           <div className="person-card-fact">
             <dt>
@@ -212,13 +207,12 @@ function CardBody({ userId, onClose, onNewGroup }: { userId: string; onClose: ()
 }
 
 /**
- * 资料卡中间那一块：「空闲到 15:00」/「忙碌 · 16:00 结束」/「今天都空闲」，下面一行工作时间；
- * 他的时区和我不一样时再加一行「当地时间 00:44 · 比你快 16 小时」。只有时间，不显示是什么会
+ * 资料卡中间那一块：「空闲到 15:00」/「忙碌 · 16:00 结束」/「今天都空闲」，下面一行工作时间。
+ * 只有时间，不显示是什么会
  */
 function AvailabilityBox({ availability, now }: { availability: Availability; now: Date }) {
   const { t, i18n } = useTranslation()
   const hours = workHoursLabel(availability, i18n.language, t)
-  const local = localTimeLabel(availability.timeZone, i18n.language, t, now)
   const place = workingLocationLabel(availability, t)
   const away = Boolean(availability.outOfOfficeUntil)
   const next = availability.nextBusyAt ? new Date(availability.nextBusyAt) : null
@@ -242,18 +236,13 @@ function AvailabilityBox({ availability, now }: { availability: Availability; no
           <p>{place}</p>
         </div>
       )}
-      {local && (
-        <div className="person-card-availability-row person-card-localtime">
-          <ClockIcon width={16} height={16} aria-hidden="true" />
-          <p>{local}</p>
-        </div>
-      )}
     </div>
   )
 }
 
 /**
- * 今天工作时间的小条：一小时一格，现在这一格是绿色（空闲）或紫色（在开会），在开会到几点、下一个会那一格也是紫色。
+ * 今天工作时间的小条：一小时一格，现在这一格是绿色（空闲）或紫色（在开会），在开会到几点、下一个会那一格也是紫色，
+ * 接下来到下一个会之前空着的是浅绿，过去了的和下一个会之后（不知道有没有别的会）是灰的。今天不上班就不画绿的。
  * 服务器只给「现在忙到几点」「下一个会几点开始」，所以只画这两段，不是一整天的日程。他和我不在一个时区时不画
  */
 function DayBar({ availability, now }: { availability: Availability; now: Date }) {
@@ -270,11 +259,13 @@ function DayBar({ availability, now }: { availability: Availability; now: Date }
   const busyEnd = hourOf(availability.busyUntil)
   const next = hourOf(availability.nextBusyAt)
   const nowHour = now.getHours() + now.getMinutes() / 60
+  const workday = availability.workDays.includes(now.getDay() || 7)
   const cells = Array.from({ length: end - start }, (_, i) => {
     const h = start + i
     const isNow = nowHour >= h && nowHour < h + 1
     const busy = (busyEnd !== null && h + 1 > nowHour && h < busyEnd) || (next !== null && !busyEnd && next >= h && next < h + 1)
-    return { h, kind: busy ? 'busy' : isNow ? 'now' : '' }
+    const free = workday && h > nowHour && (next === null || h < next)
+    return { h, kind: busy ? 'busy' : isNow ? 'now' : free ? 'free' : '' }
   })
   const mid = start + Math.round((end - start) / 2)
   return (
@@ -286,7 +277,10 @@ function DayBar({ availability, now }: { availability: Availability; now: Date }
       </div>
       <div className="person-card-hours">
         <span>{`${String(start).padStart(2, '0')}:00`}</span>
-        <span>{`${String(mid).padStart(2, '0')}:00`}</span>
+        {/* 对准它那一格的左边：上班时间是单数个小时的时候，中间那个钟点不在正中间 */}
+        <span className="person-card-hours-mid" style={{ left: `${((mid - start) / (end - start)) * 100}%` }}>
+          {`${String(mid).padStart(2, '0')}:00`}
+        </span>
         <span>{`${String(end).padStart(2, '0')}:00`}</span>
       </div>
     </div>

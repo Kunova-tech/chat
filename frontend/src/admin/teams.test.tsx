@@ -203,7 +203,10 @@ describe('manage team page', () => {
     stubViewport(false)
     const { router } = renderAt('/t/t1/manage', backend())
     expect(await screen.findByRole('heading', { name: 'IT', level: 1 })).toBeInTheDocument()
-    expect(document.querySelector('.manage-meta')).toHaveTextContent('管理团队 · 2 位成员 · 1 位负责人')
+    expect(document.querySelector('.manage-meta')).toHaveTextContent('2 位成员 · 1 位负责人')
+    // 「管理团队」写在顶上那一条里，横幅里不再写一遍
+    expect(document.querySelector('.convo-head')).toHaveTextContent('管理团队')
+    expect(document.querySelector('.manage-meta')).not.toHaveTextContent('管理团队')
     expect(router.state.location.pathname).toBe('/t/t1/manage')
   })
 

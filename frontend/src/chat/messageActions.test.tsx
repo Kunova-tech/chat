@@ -421,7 +421,7 @@ describe('message actions: desktop toolbar and menu', () => {
       }),
     )
     openMenu()
-    expect(menuNames()).toEqual(['回复', '转发', '多选', '置顶到聊天顶部', '删除'])
+    expect(menuNames()).toEqual(['回复', '存到我的文件', '转发', '多选', '置顶到聊天顶部', '删除'])
   })
 
   it('menu items: no reply when replying is not possible', () => {
@@ -460,7 +460,53 @@ describe('message actions: desktop toolbar and menu', () => {
   it('picture message: has 复制图片 instead of 复制', () => {
     show(picture())
     openMenu()
-    expect(menuNames()).toEqual(['回复', '复制图片', '下载', '全部下载（2 个）', '添加到贴纸', '转发', '多选', '置顶到聊天顶部', '标为未读', '删除'])
+    expect(menuNames()).toEqual(['回复', '复制图片', '下载', '全部下载（2 个）', '全部存到我的文件（2 个）', '添加到贴纸', '转发', '多选', '置顶到聊天顶部', '标为未读', '删除'])
+  })
+
+  it('save to My files: the picture I right-clicked, or all of them; says how many fitted when space runs out', async () => {
+    const saved: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (path: string, init?: RequestInit) => {
+      if (path !== '/api/drive/saved') return new Response(null, { status: 204 })
+      const id = JSON.parse(String(init?.body)).attachmentId as string
+      if (saved.length >= 2) return Response.json({ code: 'drive_full' }, { status: 409 })
+      saved.push(id)
+      return Response.json({ id: 'd1' }, { status: 201 })
+    }))
+    show(picture())
+    const second = screen.getByRole('button', { name: '查看大图：b.png' })
+    fireEvent.contextMenu(second.querySelector('img')!, { clientX: 50, clientY: 50 })
+    fireEvent.click(screen.getByRole('menuitem', { name: '存到我的文件' }))
+    expect(await screen.findByText('已存到「我的文件」')).toBeInTheDocument()
+    expect(saved).toEqual(['p2'])
+    openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: '全部存到我的文件（2 个）' }))
+    expect(await screen.findByText(/存了 1 个，还有 1 个没存上：空间不够了/)).toBeInTheDocument()
+    expect(saved).toEqual(['p2', 'p1'])
+  })
+
+  it('right-click on a file card: our menu, for that file and not the picture next to it', () => {
+    const hrefs: string[] = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      hrefs.push(this.getAttribute('href') ?? '')
+    })
+    const doc = { id: 'f1', fileName: '合同.pdf', mimeType: 'application/pdf', size: 3, width: null, height: null, image: false, thumbnail: false }
+    show(picture({ attachments: [...picture().attachments, doc] }))
+    expect(fireEvent.contextMenu(screen.getByText('合同.pdf'), { clientX: 50, clientY: 50 })).toBe(false)
+    expect(menuNames()).toContain('存到我的文件')
+    fireEvent.click(screen.getByRole('menuitem', { name: '下载' }))
+    expect(hrefs).toEqual(['/api/files/f1?download=true'])
+    click.mockRestore()
+  })
+
+  it('save to My files: a single document too, but not a voice message', () => {
+    const doc = { id: 'f1', fileName: '合同.pdf', mimeType: 'application/pdf', size: 3, width: null, height: null, image: false, thumbnail: false }
+    const { unmount } = show(picture({ attachments: [doc] }))
+    openMenu()
+    expect(menuNames()).toContain('存到我的文件')
+    unmount()
+    show(picture({ attachments: [{ ...doc, fileName: 'v.webm', mimeType: 'audio/webm', durationMs: 900 }] }))
+    openMenu()
+    expect(menuNames()).not.toContain('存到我的文件')
   })
 
   it('download: the picture I right-clicked, or all of them as one zip', () => {
@@ -669,8 +715,25 @@ describe('message actions: desktop toolbar and menu', () => {
       expect(label.querySelector('time')).toHaveAttribute('dateTime', editedAt)
       fireEvent.click(label)
       const dialog = screen.getByRole('dialog', { name: '编辑记录' })
-      const rows = within(dialog).getAllByRole('listitem').map((li) => li.textContent)
-      expect(rows).toEqual(['现在 · 编辑于 昨天 20:25第二版', '原文 · 发送于 昨天 20:20第一版'])
+      // 一页一版：先看现在的，往后翻是原文，到头就不动了；键盘左右键也能翻
+      const page = () => within(dialog).getAllByRole('article').map((el) => el.textContent)
+      const now = ['现在 · 编辑于 昨天 20:25第二版']
+      const original = ['原文 · 发送于 昨天 20:20第一版']
+      expect(page()).toEqual(now)
+      expect(within(dialog).getByText('1 / 2')).toBeInTheDocument()
+      const older = within(dialog).getByRole('button', { name: '更早一版' })
+      fireEvent.click(older)
+      expect(page()).toEqual(original)
+      expect(older).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(older)
+      expect(page()).toEqual(original)
+      fireEvent.keyDown(dialog, { key: 'ArrowLeft' })
+      expect(page()).toEqual(now)
+      // 关掉再打开：从现在这一版看起
+      fireEvent.click(older)
+      fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }))
+      fireEvent.click(label)
+      expect(page()).toEqual(now)
       expect(useEditHistory).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'm1' }), true)
     } finally {
       vi.useRealTimers()
@@ -682,6 +745,8 @@ describe('message actions: desktop toolbar and menu', () => {
     show(message({ editedAt: '2026-12-07T09:50:00Z' }))
     fireEvent.click(screen.getByRole('button', { name: /查看编辑记录/ }))
     expect(screen.getByText('更早的版本没有记录（这个功能上线前改的）。')).toBeInTheDocument()
+    // 只有一版：没有翻页
+    expect(screen.queryByRole('button', { name: '更早一版' })).not.toBeInTheDocument()
   })
 
   it('edit: moves editing to the composer and marks this message as being edited', () => {

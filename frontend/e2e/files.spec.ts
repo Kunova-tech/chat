@@ -165,3 +165,40 @@ test('a big video goes up in parts and the other person gets all of it', async (
   expect(body.length).toBe(video.length)
   expect(body[body.length - 1]).toBe(7)
 })
+
+test('a file sent in a chat only shows up under Files after saving it', async ({ browser, request }) => {
+  const stamp = Date.now()
+  const nameA = `林静 ${stamp}`
+  const nameB = `何伟 ${stamp}`
+  const userA = await newEmployee(request, nameA)
+  const userB = await newEmployee(request, nameB)
+  const { context, page } = await newDevice(browser)
+  await signInThroughUi(page, userA.email, userA.password)
+  await startChatThroughUi(page, [userB.email])
+  await expect(page.getByRole('heading', { name: nameB, level: 1 })).toBeVisible()
+
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: '添加文件' }).click()
+  await (await chooser).setFiles({ name: '合同.txt', mimeType: 'text/plain', buffer: Buffer.from('contract') })
+  await expect(page.locator('.composer-file.is-done')).toHaveCount(1)
+  await page.getByPlaceholder(`发消息给 ${nameB}`).click()
+  await page.keyboard.press('Enter')
+  const row = page.locator('.msg-scroll .msg:not(.is-pending)', { hasText: '合同.txt' })
+  await expect(row).toBeVisible()
+  const chat = page.url()
+
+  // 只是发过：「文件」里没有
+  await page.goto('/files')
+  await expect(page).toHaveURL(/\/files\/drive$/)
+  await expect(page.getByText('这里还没有东西', { exact: false })).toBeVisible()
+
+  // 从消息菜单存一份：「我的文件」里有了，也开始算空间
+  await page.goto(chat)
+  await row.locator('.attachment-file').click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '存到我的文件' }).click()
+  await expect(page.getByText('已存到「我的文件」')).toBeVisible()
+  await page.goto('/files')
+  await expect(page.getByRole('row', { name: /合同\.txt/ })).toBeVisible()
+  await expect(page.getByText('8 B / 5 GB')).toBeVisible()
+  await context.close()
+})

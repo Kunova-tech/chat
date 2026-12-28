@@ -103,7 +103,7 @@ export function ChannelLibraryRoute() {
   return <ChannelLibraryView key={channelId} channelId={channelId} />
 }
 
-/** 「文件」首页上面一排「最近打开」：网盘和频道文件库里我最近打开看过的文件。没有时整段不出现 */
+/** 「我的文件」最上层上面一排「最近打开」：网盘和频道文件库里我最近打开看过的文件。没有时整段不出现 */
 export function RecentOpened({ count }: { count: number }) {
   const { t } = useTranslation()
   const recent = useDriveRecent()
@@ -111,7 +111,7 @@ export function RecentOpened({ count }: { count: number }) {
   return <DriveCards id="drive-recent-title" title={t('drive.recentOpened')} lead={t('drive.recentOpenedLead')} list={list} />
 }
 
-/** 「收藏」页上面：网盘和频道文件库里收藏的（ADR-0029；下面是聊天里收藏的附件）。没有时整段不出现 */
+/** 「收藏」页上面：网盘和频道文件库里收藏的（ADR-0029）。没有时整段不出现 */
 export function StarredDrive() {
   const { t } = useTranslation()
   const starred = useDriveStarred()

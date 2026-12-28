@@ -9,6 +9,7 @@ import { clearLocalCache, keepLocalCacheFor } from '../chat/localCache'
 import { applyWallpaper } from '../lib/wallpaper'
 import { forgetAttachmentDrafts, restoreAttachmentDrafts } from '../chat/attachmentDrafts'
 import { forgetReplyDrafts, keepReplyDraftsFor } from '../chat/replyDraft'
+import { forgetFileQuotes, keepFileQuotesFor } from '../chat/fileQuoteDraft'
 import { forgetEditDrafts, keepEditDraftsFor } from '../chat/editDraft'
 
 export const meKey = ['me'] as const
@@ -35,6 +36,7 @@ const transient = (e: unknown) =>
 export function adoptUser(userId: string) {
   keepTextDraftsFor(userId)
   keepReplyDraftsFor(userId)
+  keepFileQuotesFor(userId)
   keepEditDraftsFor(userId)
   void restoreAttachmentDrafts(userId)
   keepOutboxFor(userId)
@@ -138,6 +140,7 @@ export function useLogout() {
       resetCalls()
       forgetTextDrafts()
       forgetReplyDrafts()
+      forgetFileQuotes()
       forgetEditDrafts()
       void forgetAttachmentDrafts()
       forgetOutbox()

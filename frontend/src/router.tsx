@@ -18,7 +18,7 @@ import { LoginPage } from './auth/LoginPage'
 import { PrivacyPage } from './auth/PrivacyPage'
 import { ResetPasswordPage } from './auth/ResetPasswordPage'
 import { SetPasswordPage } from './auth/SetPasswordPage'
-import { FilesPage } from './files/FilesPage'
+import { FilesHome, FilesPage } from './files/FilesPage'
 import { ManageTeamPage } from './teams/ManageTeamPage'
 import { MembersPage } from './teams/MembersPage'
 import { TeamGate } from './teams/TeamGate'
@@ -61,15 +61,10 @@ export const routes: RouteObject[] = [
           // 「团队」应用：手机是底部「团队」标签的页面；电脑上左边栏是团队列表，这里是还没打开频道时的空白
           { path: '/teams', element: <TeamsPage /> },
           { path: '/calendar', element: <CalendarPage /> },
-          // 「文件」：所有聊天和频道里发过的文件（电脑上左栏是 FilesSidebar）
-          { path: '/files', element: <FilesPage view="home" /> },
-          { path: '/files/received', element: <FilesPage view="received" /> },
-          { path: '/files/mine', element: <FilesPage view="mine" /> },
+          // 「文件」：只有存进来的文件（我的文件、共享给我、团队文件），聊天里发的在各个聊天自己的「文件」里。
+          // /files 和以前汇总聊天文件的那些地址（收到的、我发的、按同事看……）都去「我的文件」
+          { path: '/files/*', element: <FilesHome /> },
           { path: '/files/starred', element: <FilesPage view="starred" /> },
-          { path: '/files/images', element: <FilesPage view="images" /> },
-          { path: '/files/videos', element: <FilesPage view="videos" /> },
-          // 以前的「图片和视频」
-          { path: '/files/media', element: <Navigate to="/files/images" replace /> },
           // 个人网盘（第二期，ADR-0027）：我的文件、某个文件夹、共享给我、回收站
           { path: '/files/drive', element: <FilesPage view="drive" /> },
           { path: '/files/drive/:folderId', element: <FilesPage view="drive" /> },
@@ -77,10 +72,6 @@ export const routes: RouteObject[] = [
           { path: '/files/team/:teamId', element: <FilesPage view="team" /> },
           { path: '/files/channel/:channelId', element: <FilesPage view="channel" /> },
           { path: '/files/trash', element: <FilesPage view="trash" /> },
-          { path: '/files/people', element: <FilesPage view="people" /> },
-          { path: '/files/people/:userId', element: <FilesPage view="person" /> },
-          { path: '/files/chats', element: <FilesPage view="chats" /> },
-          { path: '/files/chats/:conversationId', element: <FilesPage view="chat" /> },
           { path: '/more', element: <MorePage /> },
           // 设置：点头像进来。电脑上四块在同一页（/settings/<哪一块> 滚到那一块）；手机上一块一页，从「更多」进
           { path: '/settings', element: <SettingsPage /> },

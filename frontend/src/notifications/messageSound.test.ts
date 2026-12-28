@@ -5,7 +5,7 @@ vi.mock('./push', () => ({ pushState: () => Promise.resolve(push.state) }))
 
 import type { NotificationNotice } from '../api/types'
 import type { ChatDesktopBridge } from '../desktop/bridge'
-import { claimSound, pageShouldSound, SOUND_GAP_MS, viewing } from './messageSound'
+import { claimSound, pageShouldSound, SOUND_GAP_MS, soundKey, viewing } from './messageSound'
 
 const notice = (patch: Partial<NotificationNotice> = {}): NotificationNotice => ({
   title: 'Admin',
@@ -49,6 +49,14 @@ describe('claimSound', () => {
     expect(claimSound('m1', 20_000)).toBe(false)
     expect(claimSound('m2', 10_000 + SOUND_GAP_MS - 1)).toBe(false)
     expect(claimSound('m3', 10_000 + SOUND_GAP_MS)).toBe(true)
+  })
+
+  it('sounds again for every edit of the same message, once across tabs', () => {
+    const edit = (noticeId: number) => soundKey(notice({ edited: true, noticeId }))
+    expect(claimSound(soundKey(notice({ noticeId: 1 })), 10_000)).toBe(true)
+    expect(claimSound(edit(2), 20_000)).toBe(true)
+    expect(claimSound(edit(2), 30_000)).toBe(false)
+    expect(claimSound(edit(3), 40_000)).toBe(true)
   })
 })
 

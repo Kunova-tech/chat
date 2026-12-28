@@ -110,7 +110,7 @@ export interface Conversation {
   /** 列表里名字下面那一句：我看得到的最后一条消息；还没有消息是 null。老服务器没有这个字段 */
   lastMessage?: LastMessage | null
   memberIds: string[]
-  /** 未读里 @我 或 @频道 的条数 */
+  /** 未读里 @我 或 @all 的条数 */
   mentionCount: number
   /** 自己置顶了这个会话 */
   pinned: boolean
@@ -147,6 +147,14 @@ export interface Conversation {
   topicPolicy?: TopicPolicy
   /** 频道里的工作组（ADR-0035，也有 parentId）：成员由频道主单独选，只有选进来的人看得到。老服务器没有这个字段 */
   workgroup?: boolean
+  /**
+   * 话题、工作组、子话题最上面的频道和它的名字（ADR-0037）。子话题的 parentId 是上一级的话题或工作组，和 channelId 不一样。
+   * 频道和聊天是 null，老服务器没有
+   */
+  channelId?: string | null
+  channelName?: string | null
+  /** 是工作组里的子话题：只有这个工作组的人看得到 */
+  parentWorkgroup?: boolean
 }
 
 export type ManagePolicy = 'everyone' | 'admins'
@@ -263,6 +271,21 @@ export interface StickerInfo {
   emoji: string | null
 }
 
+/**
+ * 消息里引用的文件位置（ADR-0038）：page 是第几页（PPT 是第几张）；表格是 sheet 加 cell（「B2」），text 是引用时格子里的字。
+ * 文件撤回了 attachment 是 null，别的都没有
+ */
+export interface FileQuote {
+  attachment: Attachment | null
+  messageId?: string
+  senderId?: string
+  sentAt?: string
+  page?: number
+  sheet?: string
+  cell?: string
+  text?: string
+}
+
 export interface Message {
   id: string
   conversationId: string
@@ -304,6 +327,8 @@ export interface Message {
    * 刚发出时可能还没有，服务器抓到了再推 message.updated 补上
    */
   linkPreview?: LinkPreview | null
+  /** 引用了文件里的一个位置才有 */
+  fileQuote?: FileQuote | null
 }
 
 /** 链接卡片。title、description 至少有一个；image 是服务器缩小过的图（最长边 720） */
@@ -503,6 +528,8 @@ export interface NotificationNotice {
   messageId: string
   mention: boolean
   senderId: string
+  /** 编辑了消息的提醒（messageId 和原来那条一样）；新消息不带 */
+  edited?: boolean
   /** 发消息的人的头像照片地址，桌面版拿来当通知图标；没有照片是 null */
   senderAvatarUrl: string | null
   /** 这个人选的提示音（off 是不响）。旧的服务器不带 */

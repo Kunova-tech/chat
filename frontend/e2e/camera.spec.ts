@@ -88,8 +88,8 @@ test('take a photo and record a video in the chat, the other person sees and pla
   })
   await expect.poll(() => big.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 10_000 }).toBeGreaterThan(0.3)
   await expect.poll(() => big.evaluate((v: HTMLVideoElement) => v.videoWidth), { timeout: 10_000 }).toBeGreaterThan(0)
-  // 往前翻到照片
-  await b.page.keyboard.press('ArrowLeft')
+  // 往前翻到照片（看视频时左右键是倒退、快进）
+  await b.page.keyboard.press('Shift+P')
   await expect(viewer.getByRole('img', { name: /\.(jpg|png|webp)$/ })).toBeVisible()
   if (process.env.E2E_SHOTS) await b.page.screenshot({ path: 'test-results/camera-viewer.png' })
 

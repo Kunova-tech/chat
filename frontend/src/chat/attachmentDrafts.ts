@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { ApiError } from '../api/client'
 import { MAX_FILE_BYTES, MAX_FILES, editVideo, fileUrl, uploadFile, type VideoEdit } from '../api/files'
-import type { Attachment, Message } from '../api/types'
+import type { Attachment, FileQuote, Message } from '../api/types'
 import { uuid } from '../lib/uuid'
 import { isShellFile, type ShellFile, uploadShellFile } from '../native/shellUpload'
 import {
@@ -49,10 +49,12 @@ export interface OutgoingDraft {
   replyTo: Message | null
   /** 从候选里选过、正文里还留着名字的人：[userId, '@名字'] */
   picked: [string, string][]
-  /** @频道 用的那个写法，没 @ 是 null */
+  /** @all 用的那个写法，没 @ 是 null */
   pickedAll: string | null
   /** 点了链接卡片的 ×：这条不带卡片 */
   noLinkPreview?: boolean
+  /** 引用的文件位置 */
+  fileQuote?: FileQuote
 }
 
 /**
@@ -162,8 +164,8 @@ function persist(conversationId: string) {
 function persistQueue() {
   if (!owner) return
   const items = Object.values(useAttachmentDrafts.getState().queued).flat()
-    .map(({ id, conversationId, text, replyTo, picked, pickedAll }): StoredQueuedSend => ({
-      id, conversationId, text, replyTo, picked, pickedAll,
+    .map(({ id, conversationId, text, replyTo, picked, pickedAll, fileQuote }): StoredQueuedSend => ({
+      id, conversationId, text, replyTo, picked, pickedAll, fileQuote,
     }))
   saveQueuedSends(owner, [...unrestored, ...items])
 }
@@ -501,6 +503,7 @@ function post(conversationId: string, message: OutgoingDraft, list: AttachmentDr
     mentionsAll: message.pickedAll !== null,
     attachments,
     ...(message.noLinkPreview ? { linkPreview: false } : {}),
+    ...(message.fileQuote ? { fileQuote: message.fileQuote } : {}),
   }
   const clientMsgId = queued
     ? (send(conversationId, outgoing, { clientMsgId: queued.id, createdAt: queued.createdAt }), queued.id)

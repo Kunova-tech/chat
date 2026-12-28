@@ -107,35 +107,35 @@ class AttachmentRepository {
         return result;
     }
 
-    /** 删掉记录，返回要从硬盘上删的 key（原文件和缩略图） */
+    /** 删掉记录，返回要从硬盘上删的 key（原文件、缩略图、播放版、预览） */
     List<String> deleteForMessage(UUID messageId) {
-        return keys(jdbc.sql("DELETE FROM attachments WHERE message_id = :m RETURNING object_key, thumb_key, play_key")
+        return keys(jdbc.sql("DELETE FROM attachments WHERE message_id = :m RETURNING object_key, thumb_key, play_key, preview_key")
             .param("m", messageId));
     }
 
     List<String> deleteUnclaimedBefore(Instant cutoff) {
         return keys(jdbc.sql("""
                 DELETE FROM attachments WHERE message_id IS NULL AND created_at < :cutoff
-                RETURNING object_key, thumb_key, play_key
+                RETURNING object_key, thumb_key, play_key, preview_key
                 """)
             .param("cutoff", OffsetDateTime.ofInstant(cutoff, java.time.ZoneOffset.UTC)));
     }
 
     /** 团队删除前：这个团队所有附件的 key（记录会跟着团队级联删掉） */
     List<String> keysForTeam(UUID teamId) {
-        return keys(jdbc.sql("SELECT object_key, thumb_key, play_key FROM attachments WHERE team_id = :team")
+        return keys(jdbc.sql("SELECT object_key, thumb_key, play_key, preview_key FROM attachments WHERE team_id = :team")
             .param("team", teamId));
     }
 
     /** 删公司前：这些人上传的所有附件的 key（记录会跟着账号级联删掉） */
     List<String> keysForUploaders(java.util.Collection<UUID> uploaderIds) {
-        return keys(jdbc.sql("SELECT object_key, thumb_key, play_key FROM attachments WHERE uploader_id = ANY(:users)")
+        return keys(jdbc.sql("SELECT object_key, thumb_key, play_key, preview_key FROM attachments WHERE uploader_id = ANY(:users)")
             .param("users", uploaderIds.toArray(UUID[]::new)));
     }
 
     /** 频道删除前：这个频道所有附件的 key（记录会跟着频道级联删掉） */
     List<String> keysForConversation(UUID conversationId) {
-        return keys(jdbc.sql("SELECT object_key, thumb_key, play_key FROM attachments WHERE conversation_id = :c")
+        return keys(jdbc.sql("SELECT object_key, thumb_key, play_key, preview_key FROM attachments WHERE conversation_id = :c")
             .param("c", conversationId));
     }
 
@@ -143,13 +143,31 @@ class AttachmentRepository {
         var keys = new ArrayList<String>();
         statement.query(rs -> {
             keys.add(rs.getString(1));
-            for (int column = 2; column <= 3; column++) {
+            for (int column = 2; column <= 4; column++) {
                 if (rs.getString(column) != null) {
                     keys.add(rs.getString(column));
                 }
             }
         });
         return keys;
+    }
+
+    // ---- 在聊天里打开（AttachmentPreviews）：转好的 PDF 或读好的表格 ----
+
+    Optional<String> previewKey(UUID id) {
+        return jdbc.sql("SELECT preview_key FROM attachments WHERE id = :id AND preview_key IS NOT NULL")
+            .param("id", id).query(String.class).optional();
+    }
+
+    /** 记下做好的预览；已经有了、或者附件没了返回 false，调用方删掉自己那份 */
+    boolean setPreview(UUID id, String key) {
+        return jdbc.sql("UPDATE attachments SET preview_key = :key WHERE id = :id AND preview_key IS NULL")
+            .param("id", id).param("key", key).update() == 1;
+    }
+
+    List<AttachmentRow> sentByIds(Collection<UUID> ids) {
+        return ids.isEmpty() ? List.of() : jdbc.sql(SELECT + " WHERE id IN (:ids) AND message_id IS NOT NULL")
+            .param("ids", ids).query(AttachmentRepository::map).list();
     }
 
     // ---- 视频的播放版（VideoPlays）、图片的屏幕版（ImageViews，V66）：都记在 play_* 里 ----
@@ -180,11 +198,11 @@ class AttachmentRepository {
         jdbc.sql("UPDATE attachments SET play_state = 'pending' WHERE id = :id").param("id", id).update();
     }
 
-    /** 下一个要转的（先上传的先转） */
+    /** 下一个要转的（刚发的先转：大家正等着看，补转老视频时也不挡新的） */
     Optional<PendingPlay> nextPendingPlay() {
         return jdbc.sql("""
                 SELECT id, object_key, size_bytes FROM attachments
-                WHERE play_state = 'pending' AND mime_type NOT LIKE 'image/%' ORDER BY created_at LIMIT 1
+                WHERE play_state = 'pending' AND mime_type NOT LIKE 'image/%' ORDER BY created_at DESC LIMIT 1
                 """)
             .query((rs, i) -> new PendingPlay(rs.getObject(1, UUID.class), rs.getString(2), rs.getLong(3)))
             .optional();

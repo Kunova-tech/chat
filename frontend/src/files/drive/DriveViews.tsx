@@ -459,7 +459,7 @@ export function DriveBrowser({ folderId, channelId = null }: {
       {folder.isPending ? (
         <p className="files-status">{t('common.loading')}</p>
       ) : items.length === 0 ? (
-        <ListEmpty icon={<FolderIcon />}>{t(channel ? (narrow ? 'drive.emptyChannelPhone' : 'drive.emptyChannel') : writable ? 'drive.emptyFolder' : 'drive.emptyShared')}</ListEmpty>
+        <ListEmpty icon={<FolderIcon />}>{t(channel ? (narrow ? 'drive.emptyChannelPhone' : 'drive.emptyChannel') : writable ? (data?.id ? 'drive.emptyFolder' : 'drive.emptyMine') : 'drive.emptyShared')}</ListEmpty>
       ) : narrow ? (
         <ul className="files-rows">
           {items.map((item) => (

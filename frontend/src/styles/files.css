@@ -30,13 +30,6 @@ h1.files-heading {
   min-width: 0;
 }
 
-.files-nav-count {
-  margin-left: auto;
-  color: var(--slate);
-  font-size: var(--text-xs);
-  font-weight: 400;
-}
-
 .files-nav-cap {
   margin: 14px 0 4px;
   padding: 0 20px;
@@ -46,11 +39,7 @@ h1.files-heading {
   letter-spacing: 0.04em;
 }
 
-.files-nav-chat .files-where {
-  flex: 1;
-}
-
-/* ---- 「最近收到」的卡片 ---- */
+/* ---- 「最近打开」「收藏」的卡片 ---- */
 .files-recent-head {
   display: flex;
   align-items: baseline;
@@ -137,8 +126,10 @@ h1.files-heading {
 }
 
 .files-card-open {
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
   height: 30px;
   padding: 0 12px;
   border: 0;
@@ -254,82 +245,6 @@ h1.files-heading {
 .file-art-badge {
   display: grid;
   place-items: center;
-}
-
-/* ---- 「图片」「视频」页：一格一格的相册 ---- */
-.files-album {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 18px 14px;
-  margin: 8px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.files-album-item {
-  position: relative;
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-}
-
-.files-album-open {
-  display: block;
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-tile);
-  background: none;
-  cursor: zoom-in;
-}
-
-.files-album-open:hover .file-art,
-.files-album-open:focus-visible .file-art {
-  box-shadow: inset 0 0 0 2px var(--violet);
-}
-
-.files-album-text {
-  display: grid;
-  gap: 1px;
-  min-width: 0;
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.files-album-text .files-meta {
-  font-weight: 400;
-}
-
-/* 鼠标移上来，右上角出「到聊天里看 / 下载 / 存到网盘 / 收藏」 */
-.files-album-item > .files-actions {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  padding: 2px;
-  border-radius: 11px;
-  background: var(--glass-strong);
-  opacity: 0;
-  transition: opacity 0.12s;
-}
-
-.files-album-item:hover > .files-actions,
-.files-album-item:focus-within > .files-actions {
-  opacity: 1;
-}
-
-@media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
-  .files-album {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 4px;
-  }
-
-  .files-album-text,
-  .files-album-item > .files-actions {
-    display: none;
-  }
-
-  .files-album .file-art-cover {
-    border-radius: 4px;
-  }
 }
 
 /* ---- 工具条：标题、类型按钮、筛选框 ---- */
@@ -598,7 +513,7 @@ h1.files-heading {
   margin-top: 12px;
 }
 
-/* ---- 按同事、按聊天的列表 ---- */
+/* ---- 团队里各个频道的列表 ---- */
 .files-browser > h1.files-heading {
   margin-bottom: 12px;
 }
@@ -1453,6 +1368,19 @@ h1.files-heading {
   object-fit: contain;
 }
 
+/* 视频（DriveVideo）：铺满能放的地方，两边给换文件的箭头留位；控制条的样子在 chat.css 的 .viewer-scrub */
+.drive-preview-video {
+  position: relative;
+  align-self: stretch;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  padding: 0 70px 20px;
+  /* 双击是快进，不要浏览器放大页面 */
+  touch-action: manipulation;
+}
+
 /* 原图下载完之前垫着的缩略图（DrivePreview 的 PreviewImage）：撑满能放的地方，但不超过原图的像素，内容和换上的原图一样大 */
 .drive-preview-media.is-placeholder {
   flex: 1;
@@ -1624,6 +1552,10 @@ h1.files-heading {
   .drive-preview-media {
     max-width: 100%;
     max-height: 100%;
+  }
+
+  .drive-preview-video {
+    padding: 0;
   }
 
   .drive-preview-media.is-placeholder {
@@ -2215,7 +2147,7 @@ h1.files-heading {
 }
 
 /*
- * 手机上的「文件」（2026-12 统一）：顶上一排是分区（我的文件、全部、收到的……），做成带下划线的标签，
+ * 手机上的「文件」（2026-12 统一）：顶上一排是分区（我的文件、共享给我……），做成带下划线的标签，
  * 和下面的类型按钮（文档、表格……）分得开；分区已经说了在哪，文件列表上面的标题只留给读屏
  */
 @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
@@ -2247,7 +2179,7 @@ h1.files-heading {
   }
 
   /*
-   * 只藏和顶上分区一样的标题（is-section）。网盘的路径、某个团队 / 同事 / 聊天的文件，标题是唯一说明在看谁的，要留着
+   * 只藏和顶上分区一样的标题（is-section）。网盘的路径、某个团队的文件，标题是唯一说明在看谁的，要留着
    */
   .files-page .files-heading.is-section {
     position: absolute;

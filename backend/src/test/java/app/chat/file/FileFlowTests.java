@@ -360,6 +360,46 @@ class FileFlowTests extends IntegrationTest {
         assertThat(t.member().download("/api/drive/items/" + savedId + "/content").body()).isEqualTo(original);
     }
 
+    /** 不用转的小视频，目录（moov）在文件最后：播放版只把目录挪到最前面（iPhone 点开才快），画面、拍的方向不变，下载还是原片 */
+    @Test
+    void aSmallVideoWithItsIndexAtTheEndGetsACopyThatStartsRightAway(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir)
+        throws Exception {
+        assumeTrue(ffmpegInstalled(), "ffmpeg is not installed here");
+        var plain = dir.resolve("plain.mp4");
+        runFfmpeg("-f", "lavfi", "-i", "testsrc=size=640x360:rate=30", "-f", "lavfi", "-i", "sine", "-t", "2",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", plain.toString());
+        // 竖着拍的：画面本身是横的，带一个「转 90 度」的标记
+        var turned = dir.resolve("turned.mp4");
+        runFfmpeg("-display_rotation", "90", "-i", plain.toString(), "-c", "copy", turned.toString());
+        var original = java.nio.file.Files.readAllBytes(turned);
+        assertThat(indexFirst(original)).isFalse();
+
+        var t = team();
+        var id = upload(t.admin(), t.general(), "small.mp4", "video/mp4", original).path("id").asString();
+        sendWith(t.admin(), t.general(), "", id);
+
+        var play = waitForPlayVersion(t.member(), "/api/files/" + id + "/play", original);
+        assertThat(play.headers().firstValue("Content-Type")).hasValue("video/mp4");
+        assertThat(indexFirst(play.body())).isTrue();
+        assertThat(codecAndSize(dir, play.body())).contains("Video: h264").contains("640x360").contains("Audio: aac")
+            .contains("rotation of 90");
+        assertThat(t.member().download("/api/files/" + id).body()).isEqualTo(original);
+    }
+
+    private static void runFfmpeg(String... args) throws Exception {
+        var command = new java.util.ArrayList<>(List.of("ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error"));
+        command.addAll(List.of(args));
+        var process = new ProcessBuilder(command).redirectErrorStream(true).start();
+        var printed = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertThat(process.waitFor()).as(printed).isZero();
+    }
+
+    /** 目录（moov）在画面数据（mdat）前面 */
+    private static boolean indexFirst(byte[] mp4) {
+        var text = new String(mp4, StandardCharsets.ISO_8859_1);
+        return text.indexOf("moov") < text.indexOf("mdat");
+    }
+
     /** 大照片：服务器在后台做一份最长边 2560 的屏幕版，聊天里点开看它；下载、转发后下载还是原图。小图一直看原图 */
     @Test
     void aBigPhotoGetsASmallerScreenVersionAndDownloadsStayOriginal() throws Exception {

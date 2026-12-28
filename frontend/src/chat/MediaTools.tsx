@@ -1,10 +1,11 @@
 import { Suspense, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import { errorMessage } from '../lib/errors'
 import { lazyPanel } from '../lib/lazyPanel'
 import { useDriveActions } from '../api/drive'
 import { fileUrl, formatSize, thumbnailUrl } from '../api/files'
-import type { Attachment, Message } from '../api/types'
+import type { Attachment } from '../api/types'
 import { formatDateTime } from '../lib/format'
 import { canCopyImage, copyImageFrom } from '../snip/imageClipboard'
 import { isEditableImage } from '../snip/shapes'
@@ -15,7 +16,7 @@ import {
 } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 import { useCopiedImage } from './copiedImage'
-import { DeleteMessageDialog } from './DeleteMessageDialog'
+import { DeleteSharedDialog } from './DeleteMessageDialog'
 import { Emoji } from './EmojiImg'
 import { EmojiPanel } from './EmojiPanel'
 import { ForwardDialog } from './ForwardDialog'
@@ -114,12 +115,11 @@ function useEditImage(a: Attachment, info: ViewerInfo, source: MediaSource | und
   return { canEdit, start: () => void start(), loading, editor }
 }
 
-/** 转发这一张、删掉这条（自己发的）的弹窗 */
-function MediaDialogs({ a, info, source, message, meId, forwarding, deleting, onForwarded, onClose }: {
+/** 转发这一张、删掉这条（自己的能为所有人撤回，别人的只从自己这里删）的弹窗 */
+function MediaDialogs({ a, info, source, meId, forwarding, deleting, onForwarded, onClose }: {
   a: Attachment
   info: ViewerInfo
   source?: MediaSource
-  message?: Message
   meId?: string
   forwarding: boolean
   deleting: boolean
@@ -139,8 +139,8 @@ function MediaDialogs({ a, info, source, message, meId, forwarding, deleting, on
         />,
         dialogRoot(),
       )}
-      {deleting && message && meId && createPortal(
-        <DeleteMessageDialog messages={[message]} meId={meId} open onClose={onClose} onDone={info.close} />,
+      {deleting && source && meId && createPortal(
+        <DeleteSharedDialog source={source} meId={meId} onClose={onClose} onDone={info.close} />,
         dialogRoot(),
       )}
     </>
@@ -212,7 +212,7 @@ export function MessageMediaBar({ attachment: a, info, source }: { attachment: A
 
 /**
  * 手机下面一块：回复框（直接回复这条，带引用）和点一下就回应的表情，
- * 一排缩略图，最下面 下载 / 转发、存到网盘 / 删除（自己发的）。视频不用这个，用 MessageVideoBar 和 VideoRail
+ * 一排缩略图，最下面 下载 / 转发、存到网盘 / 删除。视频不用这个，用 MessageVideoBar 和 VideoRail
  */
 export function MessageMediaFooter({ attachment: a, info, source }: { attachment: Attachment; info: ViewerInfo; source?: MediaSource }) {
   const { t, i18n } = useTranslation()
@@ -258,7 +258,7 @@ export function MessageMediaFooter({ attachment: a, info, source }: { attachment
     setReply('')
     setNote(t('chat.viewerReplied'))
   }
-  const canDelete = !!message && !!meId && message.senderId === meId && message.deletedAt === null
+  const canDelete = !!source && !!meId && !message?.deletedAt
 
   return (
     <div className="viewer-foot">
@@ -324,7 +324,7 @@ export function MessageMediaFooter({ attachment: a, info, source }: { attachment
           </button>
         ) : <span className="viewer-round-spacer is-big" aria-hidden="true" />}
       </div>
-      <MediaDialogs a={a} info={info} source={source} message={message} meId={meId} forwarding={forwarding} deleting={deleting}
+      <MediaDialogs a={a} info={info} source={source} meId={meId} forwarding={forwarding} deleting={deleting}
         onForwarded={(count) => setNote(t('chat.forwarded', { count }))}
         onClose={() => {
           setForwarding(false)
@@ -351,7 +351,7 @@ export function MessageMediaFooter({ attachment: a, info, source }: { attachment
 
 /**
  * 手机看视频的顶栏：左边返回，中间谁、什么时候发的、第几个，右边 ⋯。
- * ⋯ 从底下升起一个列表：播放速度、静音、画中画、全屏、下载原视频、存到网盘、删除（自己发的）
+ * ⋯ 从底下升起一个列表：播放速度、静音、画中画、全屏、下载原视频、存到网盘、删除
  */
 export function MessageVideoBar({ attachment: a, info, source }: { attachment: Attachment; info: ViewerInfo; source?: MediaSource }) {
   const { t, i18n } = useTranslation()
@@ -363,7 +363,7 @@ export function MessageVideoBar({ attachment: a, info, source }: { attachment: A
   const [menu, setMenu] = useState(0)
   const [deleting, setDeleting] = useState(false)
   const [note, setNote] = useNote()
-  const canDelete = !!message && !!meId && message.senderId === meId && message.deletedAt === null
+  const canDelete = !!source && !!meId && !message?.deletedAt
   const close = () => setMenu(0)
   /** 点了就关菜单再做 */
   const then = (act: () => void) => () => {
@@ -429,7 +429,7 @@ export function MessageVideoBar({ attachment: a, info, source }: { attachment: A
         </Sheet>,
         dialogRoot(),
       )}
-      <MediaDialogs a={a} info={info} source={source} message={message} meId={meId} forwarding={false} deleting={deleting}
+      <MediaDialogs a={a} info={info} source={source} meId={meId} forwarding={false} deleting={deleting}
         onForwarded={() => undefined} onClose={() => setDeleting(false)} />
     </>
   )
@@ -538,7 +538,7 @@ export function VideoRail({ attachment: a, info, source }: { attachment: Attachm
           )}
         </div>
       )}
-      <MediaDialogs a={a} info={info} source={source} message={message} meId={meId} forwarding={forwarding} deleting={false}
+      <MediaDialogs a={a} info={info} source={source} meId={meId} forwarding={forwarding} deleting={false}
         onForwarded={(count) => setNote(t('chat.forwarded', { count }))} onClose={() => setForwarding(false)} />
     </div>
   )
@@ -586,7 +586,7 @@ export function DesktopMediaBar({ attachment: a, info, source, zoom, onCopy }: {
   const [deleting, setDeleting] = useState(false)
   const video = isVideoAttachment(a)
   const label = downloadLabel(a, t, i18n.language)
-  const canDelete = !!message && !!meId && message.senderId === meId && message.deletedAt === null
+  const canDelete = !!source && !!meId && !message?.deletedAt
   const canReact = !!message && !!meId && message.deletedAt === null
 
   const reactAnchor = useRef<HTMLSpanElement>(null)
@@ -694,7 +694,7 @@ export function DesktopMediaBar({ attachment: a, info, source, zoom, onCopy }: {
       </span>
       {note && <span className="viewer-note" role="status">{note}</span>}
       {edit.editor}
-      <MediaDialogs a={a} info={info} source={source} message={message} meId={meId} forwarding={forwarding} deleting={deleting}
+      <MediaDialogs a={a} info={info} source={source} meId={meId} forwarding={forwarding} deleting={deleting}
         onForwarded={(count) => setNote(t('chat.forwarded', { count }))}
         onClose={() => {
           setForwarding(false)
@@ -732,7 +732,7 @@ function SaveToDriveButton({ attachmentId, onNote, className, children, onDone }
         onDone?.()
         saveAttachment.mutate({ attachmentId }, {
           onSuccess: () => onNote(t('drive.savedToDrive')),
-          onError: () => onNote(t('chat.viewerSaveFailed')),
+          onError: (e) => onNote(errorMessage(e, t)),
         })
       }}>
       <FolderIcon />
