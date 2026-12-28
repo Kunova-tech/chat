@@ -8,7 +8,7 @@ import { MaximizeIcon, PlayIcon, SpeakerIcon } from '../ui/icons'
 import { fixInfiniteDuration } from './videoDuration'
 import { shouldFill } from './videoFill'
 import { formatClock } from './voice'
-import type { VideoControls } from './viewerVideoControls'
+import { BIG_SEEK, saveVolume, savedVolume, type VideoControls } from './viewerVideoControls'
 
 const known = (d: number) => (Number.isFinite(d) && d > 0 ? d : 0)
 
@@ -85,6 +85,11 @@ export function VideoPlayer({ attachment: a, src, onOpen, uploading, tile = fals
 /** 整屏看图里的视频能被外面控制：点了画面（进度条以外的地方） */
 export type ViewerVideoHandle = { tapScreen: () => void; toggleFill: () => void }
 
+/** 快进、倒退、调音量时画面上闪一下的提示；n 每次加一，动画重新来 */
+type Flash = { kind: 'back' | 'forward' | 'volume'; value: number; n: number }
+/** 提示停多久；这段时间里接着按同一个方向，秒数累加（10 → 20 → 30，像 YouTube） */
+const FLASH_MS = 800
+
 /** 倍速：点一下换下一档，像 WhatsApp 的 1× → 1.5× → 2× */
 const RATES = [1, 1.5, 2]
 
@@ -111,11 +116,12 @@ function togglePip(video: HTMLVideoElement) {
 
 /**
  * 整屏看图里的一段视频：自己画的进度条（浏览器自带的那条在手机上又小又挡画面，也会抢走左右滑动）。
- * 电脑、待发的视频：下面一条玻璃条，播放键、已播时间、进度、剩余时间（-1:57）、倍速、画中画、静音、全屏；
+ * 电脑、待发的视频：下面一条玻璃条，播放键、倒退 / 快进 10 秒、已播时间、进度、剩余时间（-1:57）、倍速、画中画、静音和音量条、全屏；
  * 播着 3 秒没碰就藏起来，点画面藏 / 出来，暂停时中间一个大播放键。
  * immersive（手机上看消息里的视频，像 FB Reels / YouTube Shorts）：画面和屏幕比例接近就铺满（见 videoFill），
  * 最下面贴边一条细进度条（上面一行小字 0:25 / 0:34），一直显示；横拍的竖着看时画面正下方一个「全屏」；点画面播放 / 暂停，
- * 暂停时中间一个大播放键；倍速、静音、画中画在顶栏 ⋯ 和右边一列里（经 onState 交给看图）。双击铺满 / 完整换一下。
+ * 暂停时中间一个大播放键；倍速、静音、画中画在顶栏 ⋯ 和右边一列里（经 onState 交给看图）。
+ * 双击左边倒退、右边快进 10 秒，双击中间铺满 / 完整换一下。电脑上的快捷键照 YouTube（见 videoShortcut）。
  * 不是当前这一个（翻走了）就停下；autoPlay 只在点视频打开看图的那一下用（那是用户自己点的，可以带声音）
  */
 export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoPlay, handle, immersive = false, onState }: {
@@ -140,6 +146,8 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
   const [duration, setDuration] = useState(0)
   const [rate, setRate] = useState(1)
   const [muted, setMuted] = useState(false)
+  const [volume, setVolume] = useState(savedVolume)
+  const [flash, setFlash] = useState<Flash | null>(null)
   // 手机上铺满整屏（immersive 才有）：画面和屏幕比例接近时自动铺满（见 videoFill），双击自己换（fillPick）；
   // 手机一转（屏幕横竖变了）就不再按自己选的，重新按比例定
   const [ratio, setRatio] = useState(0)
@@ -187,11 +195,73 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
       return next
     })
   }, [])
+  const rateBy = useCallback((step: 1 | -1) => {
+    keep()
+    setRate((r) => {
+      const next = RATES[Math.min(RATES.length - 1, Math.max(0, RATES.indexOf(r) + step))]
+      if (ref.current) ref.current.playbackRate = next
+      return next
+    })
+  }, [keep])
+  // 开始拖音量条时有多大声：一路拖到没声音，取消静音、下一段视频都回到这个音量，不是拖到最后剩的那一点点
+  const loud = useRef(volume)
+  const changeVolume = useCallback((to: number) => {
+    const v = ref.current
+    if (!v) return
+    keep()
+    const next = Math.round(Math.min(1, Math.max(0, to)) * 100) / 100
+    v.volume = next
+    if (next > 0) v.muted = false
+    setVolume(next)
+    setMuted(next === 0 || v.muted)
+    saveVolume(next > 0 ? next : loud.current)
+  }, [keep])
   const toggleMute = useCallback(() => {
-    if (ref.current) ref.current.muted = !ref.current.muted
+    const v = ref.current
+    if (!v) return
+    if (v.volume === 0) {
+      v.volume = savedVolume()
+      v.muted = false
+    } else v.muted = !v.muted
   }, [])
+  const volumeBy = useCallback((delta: number) => {
+    const v = ref.current
+    if (!v) return
+    // 静音时按「大声」：从原来的音量恢复，不再往上加；按「小声」照旧静着
+    if (v.muted && delta < 0) return keep()
+    if (v.volume > 0) loud.current = v.volume
+    changeVolume(v.muted ? v.volume || savedVolume() : v.volume + delta)
+    setFlash((f) => ({ kind: 'volume', value: Math.round(v.volume * 100), n: (f?.n ?? 0) + 1 }))
+  }, [changeVolume, keep])
+  const seekTo = useCallback((part: number) => {
+    const v = ref.current
+    const total = v ? known(v.duration) : 0
+    if (!v || !total) return
+    keep()
+    v.currentTime = total * part
+    setTime(v.currentTime)
+  }, [keep])
+  const seekBy = useCallback((seconds: number) => {
+    const v = ref.current
+    const total = v ? known(v.duration) : 0
+    if (!v || !total) return
+    keep()
+    v.currentTime = Math.min(total, Math.max(0, v.currentTime + seconds))
+    setTime(v.currentTime)
+    const kind = seconds < 0 ? 'back' : 'forward'
+    setFlash((f) => ({ kind, value: Math.abs(seconds) + (f?.kind === kind ? f.value : 0), n: (f?.n ?? 0) + 1 }))
+  }, [keep])
+  useEffect(() => {
+    if (!flash) return
+    const timer = window.setTimeout(() => setFlash(null), FLASH_MS)
+    return () => window.clearTimeout(timer)
+  }, [flash])
   const fullscreen = useCallback(() => {
-    if (ref.current) enterFullscreen(ref.current)
+    const v = ref.current
+    if (!v) return
+    // 已经全屏（按 F）：退出来
+    if (document.fullscreenElement === v) void document.exitFullscreen?.().catch(() => undefined)
+    else enterFullscreen(v)
   }, [])
   // 手机转横、看的是横拍的视频：自动全屏（像 YouTube），转回竖着自动退出。浏览器允许在「用户转了手机」那一下请求全屏
   // （screen.orientation 的 change 事件里）。不锁方向，好让转回来时退得出去。iPhone 的网页不让全屏（Safari 只认用户点的那一下）：
@@ -236,11 +306,12 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
   useEffect(() => {
     if (!current) return
     onState?.({
-      playing, shown, toggle, keep, rate, nextRate, muted, toggleMute,
+      playing, shown, toggle, keep, rate, nextRate, muted, toggleMute, seekBy, seekTo, volumeBy, rateBy,
       fullscreen: canFullscreen ? fullscreen : undefined,
       pip: pip ? pipNow : undefined,
     })
-  }, [current, onState, playing, shown, toggle, keep, rate, nextRate, muted, toggleMute, canFullscreen, fullscreen, pip, pipNow])
+  }, [current, onState, playing, shown, toggle, keep, rate, nextRate, muted, toggleMute, seekBy, seekTo, volumeBy, rateBy,
+    canFullscreen, fullscreen, pip, pipNow])
   useEffect(() => () => onState?.(null), [onState])
   useEffect(() => {
     const v = ref.current
@@ -248,7 +319,11 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
     if (!current) {
       v.pause()
       if (document.fullscreenElement === v) void document.exitFullscreen?.().catch(() => undefined)
-    } else if (autoPlay) {
+      return
+    }
+    // 音量照上次调的（翻到这一个时再读：可能在别的视频上刚调过）
+    v.volume = savedVolume()
+    if (autoPlay) {
       void Promise.resolve(v.play()).catch(() => undefined)
     }
   }, [current, autoPlay])
@@ -267,6 +342,26 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
         const v = ref.current
         if (v) v.currentTime = Number(e.target.value)
       }}
+    />
+  )
+  const volumeBar = (
+    <input
+      type="range"
+      className="viewer-volume"
+      min={0}
+      max={1}
+      step={0.01}
+      value={muted ? 0 : volume}
+      aria-label={t('chat.videoVolume')}
+      aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
+      title={t('chat.videoVolume')}
+      style={{ '--played': `${(muted ? 0 : volume) * 100}%` } as CSSProperties}
+      onPointerDown={() => {
+        if (volume > 0) loud.current = volume
+      }}
+      // 松手后焦点还给看图：不然左右键一直是调音量，不是快进、倒退
+      onPointerUp={(e) => e.currentTarget.closest('dialog')?.focus()}
+      onChange={(e) => changeVolume(Number(e.target.value))}
     />
   )
   return (
@@ -292,7 +387,13 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
         }}
         onDurationChange={(e) => setDuration(known(e.currentTarget.duration))}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
-        onVolumeChange={(e) => setMuted(e.currentTarget.muted)}
+        // 全屏时用浏览器自带的音量条调的也记下来
+        onVolumeChange={(e) => {
+          const v = e.currentTarget
+          setMuted(v.muted || v.volume === 0)
+          setVolume(v.volume)
+          if (current && v.volume > 0) saveVolume(v.volume)
+        }}
         onPlay={() => {
           setPlaying(true)
           // 手机上一开始播就只剩画面（像 YouTube）：顶栏、右边一列、进度条都收起来，点一下画面再叫出来
@@ -305,6 +406,12 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
         }}
         onEnded={() => setPlaying(false)}
       />
+      {current && flash && (
+        <div key={flash.n} className={`viewer-flash is-${flash.kind}`} aria-hidden="true">
+          {flash.kind === 'volume' ? (flash.value === 0 ? <MutedGlyph /> : <SpeakerIcon />) : <SeekGlyph plain back={flash.kind === 'back'} />}
+          {flash.kind === 'volume' ? `${flash.value}%` : t('chat.videoSeconds', { n: flash.value })}
+        </div>
+      )}
       {current && !playing && shown && (
         <button type="button" className="viewer-play camera-glass" aria-label={t('chat.cameraPlay')} onClick={toggle}>
           <PlayIcon />
@@ -321,6 +428,8 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
         <div className={`viewer-reel-progress${shown ? '' : ' is-hidden'}`} onPointerDown={keep}>
           <div className="viewer-reel-row">
             <span className="viewer-reel-time">{formatClock(time * 1000)} / {formatClock(duration * 1000)}</span>
+            {/* 电脑上窗口拉窄也是这个样子：有鼠标的照样给音量条（手机用机身的音量键，样式里藏起来） */}
+            {volumeBar}
           </div>
           {position}
         </div>
@@ -328,8 +437,16 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
       {current && !immersive && (
         <div className={`viewer-scrub${shown ? '' : ' is-hidden'}`} onPointerDown={keep}>
           <button type="button" className="viewer-scrub-toggle" aria-label={playing ? t('chat.videoPause') : t('chat.cameraPlay')}
-            onClick={toggle}>
+            title={`${playing ? t('chat.videoPause') : t('chat.cameraPlay')} (K)`} onClick={toggle}>
             {playing ? <PauseGlyph /> : <PlayIcon />}
+          </button>
+          <button type="button" className="viewer-scrub-toggle is-seek" aria-label={t('chat.videoBack', { n: BIG_SEEK })}
+            title={`${t('chat.videoBack', { n: BIG_SEEK })} (J)`} onClick={() => seekBy(-BIG_SEEK)}>
+            <SeekGlyph back />
+          </button>
+          <button type="button" className="viewer-scrub-toggle is-seek" aria-label={t('chat.videoForward', { n: BIG_SEEK })}
+            title={`${t('chat.videoForward', { n: BIG_SEEK })} (L)`} onClick={() => seekBy(BIG_SEEK)}>
+            <SeekGlyph />
           </button>
           <span className="viewer-scrub-time">{formatClock(time * 1000)}</span>
           {position}
@@ -339,17 +456,19 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), current, autoP
             {rate}×
           </button>
           {pip && (
-            <button type="button" className="viewer-scrub-toggle" aria-label={t('chat.videoPip')} title={t('chat.videoPip')} onClick={pipNow}>
+            <button type="button" className="viewer-scrub-toggle is-pip" aria-label={t('chat.videoPip')} title={t('chat.videoPip')} onClick={pipNow}>
               <PipGlyph />
             </button>
           )}
           <button type="button" className="viewer-scrub-toggle" aria-pressed={muted}
-            aria-label={muted ? t('chat.videoUnmute') : t('chat.videoMute')} title={muted ? t('chat.videoUnmute') : t('chat.videoMute')}
+            aria-label={muted ? t('chat.videoUnmute') : t('chat.videoMute')} title={`${muted ? t('chat.videoUnmute') : t('chat.videoMute')} (M)`}
             onClick={toggleMute}>
             {muted ? <MutedGlyph /> : <SpeakerIcon />}
           </button>
+          {volumeBar}
           {canFullscreen && (
-            <button type="button" className="viewer-scrub-toggle" aria-label={t('chat.videoFullscreen')} title={t('chat.videoFullscreen')}
+            <button type="button" className="viewer-scrub-toggle" aria-label={t('chat.videoFullscreen')}
+              title={`${t('chat.videoFullscreen')} (F)`}
               onClick={fullscreen}>
               <MaximizeIcon />
             </button>
@@ -418,6 +537,18 @@ export const PauseGlyph = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
     <rect x="6" y="5" width="4" height="14" rx="1" />
     <rect x="14" y="5" width="4" height="14" rx="1" />
+  </svg>
+)
+
+/** 倒退（逆时针）、快进（顺时针）：带箭头的圈，中间写 10；plain 不写（旁边已经写了几秒）*/
+const SeekGlyph = ({ back = false, plain = false }: { back?: boolean; plain?: boolean }) => (
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+    strokeLinejoin="round" aria-hidden="true">
+    <g transform={back ? undefined : 'matrix(-1 0 0 1 24 0)'}>
+      <path d="M3.5 13a8.5 8.5 0 1 0 2.9-6.4L3.5 9.2" />
+      <path d="M3.5 4.2v5h5" />
+    </g>
+    {!plain && <text x="12.2" y="16.2" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="currentColor" stroke="none">10</text>}
   </svg>
 )
 

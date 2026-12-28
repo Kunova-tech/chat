@@ -106,6 +106,8 @@ describe('team channels: each person orders their own', () => {
     const { fetchMock } = open()
     await screen.findByRole('link', { name: /a-dev/ })
     await waitFor(() => expect(names()).toEqual(['综合', 'a-dev', 'b-design']))
+    // 电脑上开话题走 ⋯ 菜单，频道右边没有「＋」
+    expect(screen.queryByRole('button', { name: '在「a-dev」里新建' })).not.toBeInTheDocument()
     // 还没排过：团队名右边 ⋯ 里没有「频道按名字排」
     await expectNoSortItem()
 
@@ -186,6 +188,8 @@ describe('team channels on the phone Teams page', () => {
     const pinnedItem = screen.getByRole('link', { name: /b-design/ }).closest('li')!
     expect(pinnedItem).toHaveClass('is-sortable')
 
+    // 手机上没有 ⋯，频道右边留着「＋」
+    expect(screen.getByRole('button', { name: '在「综合」里新建' })).toBeInTheDocument()
     // 长按菜单里只有置顶和新话题，排顺序靠拖
     fireEvent.contextMenu(screen.getByRole('link', { name: /综合/ }), { clientX: 20, clientY: 20 })
     const menu = await screen.findByRole('menu')

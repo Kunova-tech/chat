@@ -14,7 +14,7 @@ import { CheckIcon, PencilIcon, ReplyIcon } from '../ui/icons'
 import { EditHistoryDialog } from './EditHistoryDialog'
 import { startEdit, useEditDraft } from './editDraft'
 import { startReply } from './replyDraft'
-import { editedTime, fullTime, mentionTokens, time, type Token } from './messageFormat'
+import { editedTime, fullTime, mentionTokens, time, tokenAt, type Token } from './messageFormat'
 import { useMessageStore } from './messageStore'
 import { avatarOf, displayName, type MemberMap } from './names'
 import { MessageActions } from './MessageActions'
@@ -278,13 +278,13 @@ export function MessageText({ body, tokens }: { body: string; tokens: Token[] })
   let i = 0
   let plain = ''
   while (i < body.length) {
-    const hit = body[i] === '@' ? sorted.find((tk) => body.startsWith(tk.text, i)) : undefined
+    const hit = body[i] === '@' ? sorted.find((tk) => tokenAt(body, i, tk)) : undefined
     if (hit) {
       if (plain) parts.push(<LinkedText key={`t${i}`} text={plain} />)
       plain = ''
       parts.push(
         <span key={i} className={`mention${hit.me ? ' is-me' : ''}`}>
-          {hit.text}
+          {body.slice(i, i + hit.text.length)}
         </span>,
       )
       i += hit.text.length

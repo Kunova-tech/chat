@@ -21,7 +21,7 @@ import { isNativeApp, native } from '../native/bridge'
 import { nativeInfo, useNativeInfo } from '../native/nativeInfo'
 import { useBackClose } from '../native/backStack'
 import { stopEdit, useEditDraft } from './editDraft'
-import { MENTION_ALL_LABELS } from './messageFormat'
+import { mentionAllIn, OLD_MENTION_ALL_LABELS } from './messageFormat'
 import { CameraDialog } from './CameraDialog'
 import type { Clip } from './clipRecorder'
 import { roundSupport } from './roundSupport'
@@ -171,6 +171,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   // 从候选里选过的人：发送时正文里还有「@名字」的才算 @ 了他
   const picked = useRef(new Map<string, string>())
   const pickedAll = useRef<string | null>(null)
+  /** 这段话 @ 了所有人吗（只有频道里有）：选的、手打的 @全部、@all 都算 */
+  const allIn = (body: string) => (c.type === 'channel' ? mentionAllIn(body, picked.current.values(), pickedAll.current) : null)
   // 图片夹在字中间（像 Teams）：输入框按图片分成几段，每段一个 textarea，图片的预览排在段和段之间。
   // text 是整段话，图片的位置是 IMAGE_MARK；caret 也按整段话算
   const segments = text.split(IMAGE_MARK)
@@ -563,9 +565,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     const q = query.query.toLowerCase()
     const list: Suggestion[] = []
     if (c.type === 'channel') {
-      const label = `@${t('chat.mentionAllName')}`
       if (MENTION_ALL_MATCH.some((word) => word.startsWith(q))) {
-        list.push({ key: 'all', label, name: label.slice(1), hint: t('chat.mentionAllHint') })
+        list.push({ key: 'all', label: `@${t('chat.mentionAllName')}`, name: t('chat.mentionAllName'), hint: t('chat.mentionAllHint') })
       }
     }
     for (const userId of c.memberIds) {
@@ -664,7 +665,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       const { members: names, t: tr } = namesRef.current
       draftPicked.current ??= { picked: new Map(picked.current), all: pickedAll.current }
       picked.current = new Map(m.mentionIds.map((userId) => [userId, `@${displayName(names, userId, tr)}`]))
-      pickedAll.current = m.mentionsAll ? (MENTION_ALL_LABELS.find((label) => m.body.includes(label)) ?? null) : null
+      pickedAll.current = m.mentionsAll ? (OLD_MENTION_ALL_LABELS.find((label) => m.body.includes(label)) ?? null) : null
       if (!fill) return
       setText(m.body)
       setCaret(m.body.length)
@@ -714,7 +715,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     if (!editingMsg || saving || !body || tooLong) return
     if (body === editingMsg.body) return leaveEdit()
     const mentionIds = [...picked.current].filter(([, label]) => body.includes(label)).map(([userId]) => userId)
-    const mentionsAll = pickedAll.current !== null && body.includes(pickedAll.current)
+    const mentionsAll = allIn(body) !== null
     setSaving(true)
     setEditError(null)
     try {
@@ -907,8 +908,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     if (!canSend) return
     // 只记正文里还留着名字的 @。附件传好了马上发；还在传就整条收起来，传完自动发（正文里记了图片位置时，这些图排在附件最前面）
     const keep = [...picked.current].filter(([, label]) => body.includes(label))
-    const all = pickedAll.current !== null && body.includes(pickedAll.current) ? pickedAll.current : null
-    sendDrafts(c.id, { text, replyTo: replyTo ?? null, picked: keep, pickedAll: all, ...(link.skip ? { noLinkPreview: true } : {}) })
+    sendDrafts(c.id, { text, replyTo: replyTo ?? null, picked: keep, pickedAll: allIn(body), ...(link.skip ? { noLinkPreview: true } : {}) })
     link.reset()
     if (!auto) setFileNotice(null)
     setQueueNotice(null)
@@ -2203,5 +2203,5 @@ function RoundNotice({ problem, onRetry, onDismiss }: {
   )
 }
 
-/** 输入 @ 后面跟这些字的开头，也提示 @频道 */
-const MENTION_ALL_MATCH = ['频道', 'channel', 'pindao', 'all', '所有人']
+/** 输入 @ 后面跟这些字的开头，也提示 @全部（英文界面是 @all） */
+const MENTION_ALL_MATCH = ['all', '全部', 'quanbu', '所有人', 'suoyouren', 'everyone', '频道', 'channel', 'pindao']

@@ -82,9 +82,11 @@ describe('子话题', () => {
     expect(channelRow?.querySelector('.convo-badge')?.textContent).toMatch(/^5/)
   })
 
-  it('工作组里的普通成员点「＋」新建子话题，只填名字', async () => {
+  it('工作组里的普通成员点 ⋯ 新建子话题，只填名字', async () => {
     const { fetchMock } = open('/t/t1/c/c1')
-    fireEvent.click(await screen.findByRole('button', { name: '在「Marketing」里新建子话题' }))
+    const row = (await screen.findByRole('link', { name: /^Marketing/ })).closest('li')!
+    fireEvent.click(row.querySelector(':scope > .convo-more')!)
+    fireEvent.click(await screen.findByRole('menuitem', { name: '新子话题' }))
     const dialog = await screen.findByRole('dialog', { name: '在「Marketing」里新建子话题' })
     expect(dialog).toHaveTextContent('频道里的其他人看不到')
     fireEvent.change(within(dialog).getByLabelText('子话题名'), { target: { value: '预算' } })
@@ -95,19 +97,15 @@ describe('子话题', () => {
     })
   })
 
-  it('打开子话题：顶部写着频道和工作组，各自点得回去；上一级关闭了不能发言', async () => {
+  it('打开子话题：顶部只写自己的名字；上一级关闭了不能发言', async () => {
     open('/t/t1/c/s1', (server) => {
       server[1].closed = true
       // 自己开的子话题，上一级关了也一样不能发
       server[2].createdBy = 'u1'
     })
-    const head = await waitFor(() => {
-      const el = document.querySelector<HTMLElement>('.convo-head .topic-crumb')
-      expect(el).not.toBeNull()
-      return el!
-    })
-    expect(within(head).getByRole('link', { name: '# Report' })).toHaveAttribute('href', '/t/t1/c/c1')
-    expect(within(head).getByRole('link', { name: 'Marketing' })).toHaveAttribute('href', '/t/t1/c/w1')
+    const head = (await screen.findByRole('heading', { level: 1, name: '周报' })).closest('header')!
+    expect(head).not.toHaveTextContent('Report')
+    expect(head).not.toHaveTextContent('Marketing')
     expect(await screen.findByText('「Marketing」已关闭，里面的子话题也不能发言。')).toBeInTheDocument()
   })
 

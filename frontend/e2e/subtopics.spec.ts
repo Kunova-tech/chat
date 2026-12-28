@@ -31,7 +31,7 @@ test('subtopics stay in their workgroup, roll up unread, and open from a long pr
   await signInThroughUi(other.page, ben.email, ben.password)
   await other.page.goto(`/t/${teamId}/c/${report.id}`)
 
-  // Amy 是工作组里的普通成员：鼠标移到工作组上，点「＋」开子话题，直接进去
+  // Amy 是工作组里的普通成员：鼠标移到工作组上，点 ⋯ 开子话题，直接进去
   const member = await newDevice(browser)
   const page = member.page
   await signInThroughUi(page, amy.email, amy.password)
@@ -40,13 +40,13 @@ test('subtopics stay in their workgroup, roll up unread, and open from a long pr
   const group = list.getByRole('link', { name: /^Marketing/ })
   await group.hover()
   await shot(page, '1-hover')
-  await list.getByRole('button', { name: '在「Marketing」里新建子话题' }).click()
+  await group.locator('xpath=..').locator('> .convo-more').click()
+  await page.getByRole('menuitem', { name: '新子话题' }).click()
   const dialog = page.getByRole('dialog', { name: '在「Marketing」里新建子话题' })
   await dialog.getByLabel('子话题名').fill('周报')
   await shot(page, '2-dialog')
   await dialog.getByRole('button', { name: '新建子话题' }).click()
   await expect(page.getByRole('heading', { name: '周报', level: 1 })).toBeVisible()
-  await expect(page.locator('.convo-head').getByRole('link', { name: 'Marketing' })).toHaveAttribute('href', `/t/${teamId}/c/${marketing.id}`)
   await page.locator('.composer [contenteditable=true], .composer textarea').first().fill('这周的周报')
   await page.keyboard.press('Enter')
   await expect(page.locator('.convo').getByText('这周的周报')).toBeVisible()

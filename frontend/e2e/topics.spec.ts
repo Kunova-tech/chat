@@ -99,6 +99,9 @@ test('topics are branches of a channel: open, chat, see unread, close', async ({
   await leader.page.getByRole('menuitem', { name: '新话题' }).click()
   const topicDialog = leader.page.getByRole('dialog', { name: '在 # AIOS 里新建话题' })
   await topicDialog.getByLabel('话题名').fill('需求讨论')
+  // 填了一半误点到弹窗外面：不关，填的还在
+  await leader.page.mouse.click(5, 5)
+  await expect(topicDialog.getByLabel('话题名')).toHaveValue('需求讨论')
   await topicDialog.getByRole('button', { name: '选话题图标' }).click()
   const search = topicDialog.getByRole('searchbox')
   await search.fill('bulb')
@@ -118,9 +121,9 @@ test('topics are branches of a channel: open, chat, see unread, close', async ({
   await shot(leader.page, 'topic-new')
   await topicDialog.getByRole('button', { name: '新建话题' }).click()
 
-  // 进了话题：上面写着是哪个频道的话题，输入框也写着「# AIOS › 需求讨论」
+  // 进了话题：顶上只有话题名（没有所属频道那一行），输入框写着「# AIOS › 需求讨论」
   await expect(leader.page.getByRole('heading', { name: '需求讨论', level: 1 })).toBeVisible()
-  await expect(leader.page.getByRole('link', { name: '# AIOS 的话题' })).toBeVisible()
+  await expect(leader.page.locator('.convo-head').getByText('AIOS')).toHaveCount(0)
   await expect(leader.page.getByText('这是 # AIOS 频道里的一个话题')).toBeVisible()
   const composer = leader.page.getByRole('combobox', { name: '发消息到 #AIOS › 需求讨论' })
   await composer.fill('登录页再改一下')
@@ -179,6 +182,8 @@ test('topics are branches of a channel: open, chat, see unread, close', async ({
   const arrow = (await leader.page.getByRole('button', { name: '展开 # AIOS 的话题' }).boundingBox())!
   const row = (await aios.boundingBox())!
   expect(arrow.x + arrow.width).toBeLessThan(row.x + 40)
+  // 箭头要好点：不小于 28×28
+  expect(Math.min(arrow.width, arrow.height)).toBeGreaterThanOrEqual(28)
   await shot(leader.page, 'topic-collapsed')
   await leader.page.getByRole('button', { name: '展开 # AIOS 的话题' }).click()
   await aios.hover()

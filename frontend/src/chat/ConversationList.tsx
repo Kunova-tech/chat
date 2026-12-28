@@ -369,7 +369,7 @@ function TopicRow({ topic, channel, root, menuRequest: request }: {
       ref={setNodeRef}
       style={{ transform: `${CSS.Transform.toString(shift) ?? ''}${isDragging ? ' scale(1.02)' : ''}` || undefined, transition }}
       className={
-        `${showMore ? 'has-more' : ''}${isDragging ? ' is-dragging' : ''}${subs.length > 0 ? ' has-subs' : ''}${canOpen && !mobile ? ' can-add' : ''}` ||
+        `${showMore ? 'has-more' : ''}${isDragging ? ' is-dragging' : ''}${subs.length > 0 ? ' has-subs' : ''}` ||
         undefined
       }
     >
@@ -423,19 +423,7 @@ function TopicRow({ topic, channel, root, menuRequest: request }: {
           title={t(collapsed ? 'subtopics.expand' : 'subtopics.collapse', { channel: topic.name ?? '' })}
           onClick={() => state?.toggle(topic.id)}
         >
-          <ChevronDownIcon width={14} height={14} />
-        </button>
-      )}
-      {canOpen && !mobile && (
-        <button
-          type="button"
-          className="topic-add"
-          title={t('subtopics.new')}
-          aria-label={t('subtopics.addIn', { channel: topic.name ?? '' })}
-          aria-haspopup="dialog"
-          onClick={() => setNewTopic(true)}
-        >
-          <PlusIcon width={15} height={15} />
+          <ChevronDownIcon />
         </button>
       )}
       {showMore && (
@@ -1324,8 +1312,8 @@ const RowBody = memo(function RowBody({
     setMenu(null)
     if (restoreFocus) (fromMore ? more : link).current?.focus()
   }
-  // 频道是小标题，右边「＋」：和菜单里的「新话题」「新工作组」一样；两样都能开就先选
-  const canAddTopic = canOpen || canOpenGroup
+  // 手机上频道右边的「＋」：和长按菜单里的「新话题」「新工作组」一样；两样都能开就先选。电脑上不放，⋯ 菜单里已经有
+  const canAddTopic = mobile && (canOpen || canOpenGroup)
   const openAdd = () => {
     if (addMenu) return setAddMenu(null)
     if (!canOpenGroup) return setNewTopic(true)
@@ -1367,7 +1355,7 @@ const RowBody = memo(function RowBody({
           title={t(collapsed ? 'topics.expand' : 'topics.collapse', { channel: c.name ?? '' })}
           onClick={() => topicState.toggle(c.id)}
         >
-          <ChevronDownIcon width={14} height={14} />
+          <ChevronDownIcon />
         </button>
       )}
       {sortable && (

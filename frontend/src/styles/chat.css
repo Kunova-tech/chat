@@ -7969,8 +7969,8 @@ button.camera-glass:disabled {
 .viewer-scrub {
   transition: opacity 0.25s ease;
   position: absolute;
-  left: max(56px, 50% - 320px);
-  right: max(56px, 50% - 320px);
+  left: max(56px, 50% - 380px);
+  right: max(56px, 50% - 380px);
   bottom: 28px;
   display: flex;
   align-items: center;
@@ -8057,6 +8057,110 @@ button.camera-glass:disabled {
   padding: 0 4px;
   font-size: var(--text-sm);
   font-weight: 600;
+}
+
+.viewer-scrub-toggle.is-seek svg {
+  width: 21px;
+  height: 21px;
+}
+
+/* 音量条：静音键右边短短一条 */
+.viewer-scrub input.viewer-volume {
+  flex: none;
+  width: 68px;
+  margin-left: -6px;
+}
+
+.viewer-reel-row .viewer-volume {
+  width: 96px;
+}
+
+/* 手机、平板用机身的音量键（iPhone 的网页也调不了音量），不放音量条 */
+@media (hover: none) and (pointer: coarse) {
+  .viewer-scrub input.viewer-volume,
+  .viewer-reel-row .viewer-volume {
+    display: none;
+  }
+}
+
+/* 看视频的地方窄（发图预览只盖聊天栏、手机）：先让出倒退 / 快进键（键盘、双击照样能用），进度条才有地方 */
+.viewer-slide.is-video {
+  container-type: inline-size;
+}
+
+@container (max-width: 680px) {
+  .viewer-scrub {
+    left: 12px;
+    right: 12px;
+    gap: 8px;
+  }
+
+  .viewer-scrub-toggle.is-seek {
+    display: none;
+  }
+}
+
+/* 快进、倒退、调音量时闪一下：倒退在左、快进在右、音量在上面正中（像 YouTube） */
+.viewer-flash {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  width: 104px;
+  height: 104px;
+  margin-top: -52px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.5);
+  color: #fff;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  animation: viewer-flash 0.8s ease forwards;
+}
+
+.viewer-flash svg {
+  width: 30px;
+  height: 30px;
+}
+
+.viewer-flash.is-back {
+  left: 12%;
+}
+
+.viewer-flash.is-forward {
+  right: 12%;
+}
+
+.viewer-flash.is-volume {
+  top: 96px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 96px;
+  height: 40px;
+  margin: 0 0 0 -48px;
+  border-radius: 999px;
+}
+
+.viewer-flash.is-volume svg {
+  width: 18px;
+  height: 18px;
+}
+
+@keyframes viewer-flash {
+  0%,
+  65% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
 }
 
 /* 手机上看消息里的图（is-immersive，像 WhatsApp）：舞台铺满整屏，图片、视频都铺满，顶栏和下面一块浮在上面；
@@ -9057,26 +9161,6 @@ button.camera-glass:disabled {
   display: grid;
   place-items: center;
   color: var(--slate);
-}
-
-/* 话题顶部：上面一行「# AIOS 的话题」，点了回到频道 */
-.topic-crumb {
-  display: inline-flex;
-  gap: 4px;
-  max-width: 100%;
-  overflow: hidden;
-  font-size: var(--text-xs);
-  color: var(--slate);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.topic-crumb:hover {
-  color: var(--mist);
-}
-
-.topic-crumb-channel {
-  font-weight: 650;
 }
 
 .topic-closed-tag {
@@ -11473,7 +11557,7 @@ label.workgroup-candidate:hover {
 }
 
 /*
- * 团队的频道栏（2026-12 照用户给的参考图）：频道都画成灰色小标题（右边「＋」，有话题的左边有箭头收起，点名字照样打开它），
+ * 团队的频道栏（2026-12 照用户给的参考图）：频道都画成灰色小标题（有话题的左边有箭头收起，点名字照样打开它；「＋」只在手机上有），
  * 频道下面的话题、工作组是带图标的一行，图标、名字、数字各对齐成一列。
  * 打开着的那一项只有一块圆角底色，鼠标移上去更淡，未读的名字加粗变亮，@ 我是一个红色胶囊
  */
@@ -11539,13 +11623,9 @@ label.workgroup-candidate:hover {
 .team-channels.convo-list li.is-heading > .convo-item {
   height: 32px;
   gap: 8px;
-  padding: 0 8px 0 27px;
+  padding: 0 8px 0 36px;
   font-size: calc(var(--text-md) - 1px);
   font-weight: 650;
-}
-
-.team-channels.convo-list li.is-heading:has(> .topic-add) > .convo-item {
-  padding-right: 38px;
 }
 
 /* 频道自己设的图标（表情、图片）照样显示；没设的不画 # */
@@ -11563,14 +11643,15 @@ label.workgroup-candidate:hover {
 }
 
 .team-channels li.is-heading > .topic-toggle {
-  left: 6px;
-  width: 20px;
-  height: 26px;
+  left: 4px;
+  width: 30px;
+  height: 30px;
+  color: var(--mist);
 }
 
 .team-channels .topic-toggle svg {
-  width: 11px;
-  height: 11px;
+  width: 18px;
+  height: 18px;
 }
 
 .topic-add {
@@ -11596,12 +11677,6 @@ label.workgroup-candidate:hover {
   background: var(--line-strong);
 }
 
-/* 鼠标移上去出来的 ⋯ 在「＋」左边 */
-.team-channels li.is-heading:has(> .topic-add) > .convo-more {
-  right: 34px;
-  height: 26px;
-}
-
 .is-desktop .team-channels .convo-item,
 .is-desktop .team-channels .topic-item {
   height: 32px;
@@ -11623,7 +11698,7 @@ label.workgroup-candidate:hover {
 
 /*
  * 话题、工作组下面的子话题（ADR-0037）：缩进一格，左边一条细线对着上一级图标的中间；没选图标的不画 #。
- * 上一级那一行右边有箭头收起、展开；鼠标移上去再出来 ⋯ 和「＋」。一行里从右到左：箭头、＋、⋯
+ * 上一级那一行右边有箭头收起、展开；鼠标移上去再出来 ⋯，在箭头左边
  */
 .convo-list ul.topic-branch.is-sub,
 .team-channels.convo-list ul.topic-branch.is-sub {
@@ -11640,51 +11715,19 @@ label.workgroup-candidate:hover {
   padding-right: 34px;
 }
 
-.topic-branch > li > :is(.topic-toggle, .topic-add, .convo-more) {
+.topic-branch > li > :is(.topic-toggle, .convo-more) {
   top: 16px;
   height: 26px;
 }
 
-.topic-branch > li.has-subs > .topic-add,
-.topic-branch > li.has-subs:not(.can-add) > .convo-more,
-.topic-branch > li.can-add:not(.has-subs) > .convo-more {
-  right: 34px;
-}
-
-.topic-branch > li.has-subs.can-add > .convo-more {
-  right: 64px;
-}
-
-.topic-branch > li > .topic-add {
-  opacity: 0;
-  transition: opacity 0.12s ease;
-}
-
-.topic-branch > li:hover:not(:has(.topic-branch:hover)) > .topic-add,
-.topic-branch > li:has(> .topic-item:focus-visible) > .topic-add,
-.topic-branch > li:has(> .convo-more:is(:focus-visible, [aria-expanded='true'])) > .topic-add,
-.topic-branch > li > .topic-add:focus-visible {
-  opacity: 1;
-}
-
-/* 子话题的顶部：「# Report › Marketing」两段各自是链接 */
-.topic-crumb-link {
-  min-width: 0;
-  overflow: hidden;
-  color: inherit;
-  text-overflow: ellipsis;
-}
-
-/* 放不下时先缩人数，频道名和上一级的名字留着 */
-.topic-crumb-link ~ .topic-crumb-count {
-  flex-shrink: 100;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.topic-crumb-link:hover {
+.topic-branch > li > .topic-toggle {
+  width: 30px;
+  height: 30px;
   color: var(--mist);
+}
+
+.topic-branch > li.has-subs > .convo-more {
+  right: 34px;
 }
 
 /* 话题、工作组顶部的「子话题 2」 */

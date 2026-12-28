@@ -1112,7 +1112,7 @@ export const zh = {
     groupDissolveConfirm: '解散',
     reactedBy: '{{names}} 回应了 {{emoji}}',
     mentionSomeone: '@ 某人',
-    mentionAllName: '频道',
+    mentionAllName: '全部',
     mentionAllHint: '通知频道里的所有人',
     composerHintChannel: '回车发送，Shift + 回车换行，输入 @ 提到某人',
     attach: '添加文件',
@@ -1241,6 +1241,10 @@ export const zh = {
     videoPip: '画中画',
     videoMute: '静音',
     videoUnmute: '取消静音',
+    videoVolume: '音量',
+    videoBack: '后退 {{n}} 秒',
+    videoForward: '快进 {{n}} 秒',
+    videoSeconds: '{{n}} 秒',
     videoMore: '更多',
     videoSpeedRow: '播放速度 {{rate}}×',
     videoReact: '回应',
@@ -2299,7 +2303,6 @@ export const zh = {
   // 话题、工作组里的子话题（ADR-0037）：channel 填上一级的话题或工作组的名字
   subtopics: {
     new: '新子话题',
-    addIn: '在「{{channel}}」里新建子话题',
     newTitle: '在「{{channel}}」里新建子话题',
     newLead: '看得到「{{channel}}」的人都能看到、参与。',
     newLeadWorkgroup: '「{{channel}}」工作组里的人都能看到、参与，频道里的其他人看不到。',
