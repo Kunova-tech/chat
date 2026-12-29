@@ -15,6 +15,8 @@ import {
   mergeRead,
   patchConversation,
   myPresenceKey,
+  refreshReadsIfHiddenChanged,
+  type PresenceChoice,
   presenceKey,
   upsertConversation,
   type PresenceMap,
@@ -440,7 +442,10 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
         void queryClient.invalidateQueries({ queryKey: listKeyOf(c.teamId) })
         return
       }
-      patchConversation(queryClient, event.conversationId, (x) => readUpTo(x, event.data.lastReadSeq, meId))
+      patchConversation(queryClient, event.conversationId, (x) => ({
+        ...readUpTo(x, event.data.lastReadSeq, meId),
+        readHidden: event.data.readHidden ?? x.readHidden,
+      }))
       // 我看过了这个会话（这台或别的设备上）：把它在通知栏里的通知收掉，像 Teams（Windows 版、安卓 App、网页推送）
       pendingNotices.delete(event.conversationId)
       closeNotices(event.conversationId)
@@ -563,9 +568,12 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
         void queryClient.invalidateQueries({ queryKey: lastSeenKey(event.data.userId) })
       }
       return
-    case 'presence.chosen':
+    case 'presence.chosen': {
+      const before = queryClient.getQueryData<PresenceChoice>(myPresenceKey)
       queryClient.setQueryData(myPresenceKey, event.data.status)
+      refreshReadsIfHiddenChanged(queryClient, before, event.data.status)
       return
+    }
     case 'user.updated': {
       // 改名、换头像、改资料卡：成员缓存里这个人的名字和照片地址换掉，查人的缓存里连部门、电话一起换
       const { userId, displayName, avatarUrl } = event.data

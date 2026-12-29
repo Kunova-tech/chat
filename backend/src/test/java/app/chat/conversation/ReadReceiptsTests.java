@@ -370,6 +370,99 @@ class ReadReceiptsTests extends IntegrationTest {
         }
     }
 
+    private static void status(ApiClient client, String status) {
+        assertThat(client.put("/api/me/presence", Map.of("status", status)).status()).isEqualTo(200);
+    }
+
+    private static boolean readHidden(ApiClient client, String conversation) {
+        return client.get("/api/conversations/" + conversation).json().path("readHidden").asBoolean();
+    }
+
+    /** 显示为离线时读的：自己的未读清掉，对方看不到；换回来也不会自己变成已读，再打开那个会话才算 */
+    @Test
+    void readingWhileShownOfflineStaysHiddenUntilReadAgain() throws Exception {
+        var a = employee("Alice");
+        var b = employee("Bob");
+        var dm = dm(a, b);
+        var m1 = send(a, dm, "一");
+        read(b, dm, m1.path("seq").asLong());
+        var m2 = send(a, dm, "二");
+        status(b, "offline");
+        try (var socket = StompTestClient.connect(port, a)) {
+            read(b, dm, m2.path("seq").asLong());
+            b.post("/api/conversations/" + dm + "/typing", Map.of("typing", true));
+            assertThat(socket.withinOneSecond("read.receipt")).isNull();
+            assertThat(socket.withinOneSecond("typing")).isNull();
+        }
+        assertThat(unread(b, dm)).isZero();
+        assertThat(readHidden(b, dm)).isTrue();
+        assertThat(lastRead(a, dm, idOf(b))).isEqualTo(m1.path("seq").asLong());
+        assertThat(messageReads(a, m2)).isEmpty();
+        assertThat(messageReads(a, m1)).hasSize(1);
+
+        status(b, "auto");
+        assertThat(lastRead(a, dm, idOf(b))).isEqualTo(m1.path("seq").asLong());
+        try (var socket = StompTestClient.connect(port, a)) {
+            read(b, dm, m2.path("seq").asLong());
+            var event = socket.await("read.receipt");
+            assertThat(event).isNotNull();
+            assertThat(event.path("data").path("lastReadSeq").asLong()).isEqualTo(m2.path("seq").asLong());
+        }
+        assertThat(readHidden(b, dm)).isFalse();
+        assertThat(readAt(a, m2)).isNotBlank();
+    }
+
+    /** 藏着读完又标为未读，换回来只读了前面一条：后面那条还是没读 */
+    @Test
+    void markingUnreadWhileHiddenDoesNotLeakHowFarWasRead() {
+        var a = employee("Alice");
+        var b = employee("Bob");
+        var dm = dm(a, b);
+        var m1 = send(a, dm, "一");
+        var m2 = send(a, dm, "二");
+        status(b, "offline");
+        read(b, dm, m2.path("seq").asLong());
+        assertThat(b.post("/api/conversations/" + dm + "/unread", Map.of("messageId", m1.path("id").asString())).status())
+            .isEqualTo(204);
+        assertThat(lastRead(a, dm, idOf(b))).isZero();
+        status(b, "auto");
+        read(b, dm, m1.path("seq").asLong());
+        assertThat(lastRead(a, dm, idOf(b))).isEqualTo(m1.path("seq").asLong());
+        assertThat(messageReads(a, m2)).isEmpty();
+    }
+
+    /** 藏着读的当时没报上，换回来以后才补报：页面带着 hidden，照样不让对方知道 */
+    @Test
+    void aLateHiddenReportStaysHidden() {
+        var a = employee("Alice");
+        var b = employee("Bob");
+        var dm = dm(a, b);
+        var m = send(a, dm, "一");
+        assertThat(b.post("/api/conversations/" + dm + "/read",
+            Map.of("seq", m.path("seq").asLong(), "late", true, "hidden", true)).status()).isEqualTo(204);
+        assertThat(unread(b, dm)).isZero();
+        assertThat(lastRead(a, dm, idOf(b))).isZero();
+    }
+
+    /** 互相的：自己显示为离线时也看不到别人读没读；换回来就又有了 */
+    @Test
+    void whileShownOfflineOthersReadsAreNotVisibleEither() throws Exception {
+        var a = employee("Alice");
+        var b = employee("Bob");
+        var dm = dm(a, b);
+        var m = send(a, dm, "一");
+        status(a, "offline");
+        try (var socket = StompTestClient.connect(port, a)) {
+            read(b, dm, m.path("seq").asLong());
+            assertThat(socket.withinOneSecond("read.receipt")).isNull();
+        }
+        assertThat(readers(a, dm)).isEmpty();
+        assertThat(messageReads(a, m)).isEmpty();
+        status(a, "auto");
+        assertThat(lastRead(a, dm, idOf(b))).isEqualTo(m.path("seq").asLong());
+        assertThat(messageReads(a, m)).hasSize(1);
+    }
+
     @Test
     void nonMemberGets404() {
         var a = employee("Alice");

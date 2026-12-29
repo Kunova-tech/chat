@@ -191,8 +191,8 @@ describe('rail status', () => {
       '显示为离线',
     ])
     expect(within(menu).getByRole('menuitemradio', { name: '在线' })).toHaveAttribute('aria-checked', 'true')
-    // 鼠标停上去说清楚：隐身不影响「已读」和「正在输入」
-    expect(within(menu).getByRole('menuitemradio', { name: '显示为离线' })).toHaveAccessibleDescription(/读了消息.*照样看得到/)
+    // 鼠标停上去说清楚：「已读」和「正在输入」也一起藏
+    expect(within(menu).getByRole('menuitemradio', { name: '显示为离线' })).toHaveAccessibleDescription(/看不到你读了消息.*你也看不到别人读没读/)
     fireEvent.click(within(menu).getByRole('menuitemradio', { name: '请勿打扰' }))
     await waitFor(() =>
       expect(

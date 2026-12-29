@@ -28,4 +28,7 @@ public interface Presence {
 
     /** 这些人里自己设了「请勿打扰」的（不管连没连着）：消息通知、来电响铃都静音 */
     Set<UUID> doNotDisturbAmong(Collection<UUID> userIds);
+
+    /** 这些人里自己设了「显示为离线」的（不管连没连着）：读了消息、正在打字都不告诉别人，他们也看不到别人读没读 */
+    Set<UUID> hiddenAmong(Collection<UUID> userIds);
 }

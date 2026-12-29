@@ -135,7 +135,7 @@ final class ConversationDtos {
     }
 
     /** 读到第几条。late：当时没报上、后来补报的（断网、服务器在更新） */
-    record ReadRequest(@NotNull @PositiveOrZero Long seq, Boolean late) {
+    record ReadRequest(@NotNull @PositiveOrZero Long seq, Boolean late, Boolean hidden) {
     }
 
     /** 标为未读：从这条消息开始算未读 */
@@ -167,7 +167,7 @@ final class ConversationDtos {
     }
 
     record Conversation(UUID id, UUID teamId, String type, String name, String topic, boolean isPrivate,
-                        boolean isDefault, long lastSeq, long lastReadSeq, long unreadCount, long mentionCount,
+                        boolean isDefault, long lastSeq, long lastReadSeq, boolean readHidden, long unreadCount, long mentionCount,
                         boolean pinned, Double pinPosition, String notifyLevel, Instant lastMessageAt,
                         List<UUID> memberIds, String postPolicy, Double recentPosition,
                         @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -177,6 +177,7 @@ final class ConversationDtos {
                         UUID channelId, String channelName, boolean parentWorkgroup, LastMessage lastMessage) {
 
         /**
+         * readHidden：有显示为离线时读的，别人还不知道读了；不隐藏着再打开这个会话、报一次读到哪才放开。
          * pinnedMessages 只有单个会话的接口才带，会话列表里没有（为 null，不输出）。
          * ownerId（群主）、adminIds（群管理员）只对小群有意义，私聊和频道是 null 和空列表；managePolicy 私聊和频道总是 everyone。
          * parentId、parentName：频道下面的话题指向所属频道和它现在的名字，别的都是 null；topicIcon、closed 只对话题有意义，topicPolicy 只对频道有意义。
@@ -186,7 +187,7 @@ final class ConversationDtos {
          */
         static Conversation of(ConversationRow row, List<UUID> memberIds) {
             return new Conversation(row.id(), row.teamId(), row.type(), row.name(), row.topic(), row.isPrivate(),
-                row.isDefault(), row.lastSeq(), row.lastReadSeq(), row.unreadCount(), row.mentionCount(),
+                row.isDefault(), row.lastSeq(), row.lastReadSeq(), row.readHidden(), row.unreadCount(), row.mentionCount(),
                 row.pinned(), row.pinPosition(), row.notifyLevel(), row.lastMessageAt(),
                 memberIds == null ? List.of() : memberIds, row.postPolicy(), row.recentPosition(), null,
                 GroupIconStorage.url(row.id(), row.iconKey()), row.createdBy(), row.clearedSeq(),
@@ -196,7 +197,7 @@ final class ConversationDtos {
         }
 
         Conversation withPins(List<PinnedMessage> pins) {
-            return new Conversation(id, teamId, type, name, topic, isPrivate, isDefault, lastSeq, lastReadSeq,
+            return new Conversation(id, teamId, type, name, topic, isPrivate, isDefault, lastSeq, lastReadSeq, readHidden,
                 unreadCount, mentionCount, pinned, pinPosition, notifyLevel, lastMessageAt, memberIds, postPolicy,
                 recentPosition, pins, iconUrl, createdBy, clearedSeq, ownerId, adminIds, managePolicy, parentId,
                 parentName, topicIcon, closed, topicPolicy, workgroup, channelId, channelName, parentWorkgroup,
@@ -553,7 +554,7 @@ final class ConversationDtos {
     record Cleared(long clearedSeq) {
     }
 
-    record ReadUpdated(long lastReadSeq) {
+    record ReadUpdated(long lastReadSeq, @JsonInclude(JsonInclude.Include.NON_NULL) Boolean readHidden) {
     }
 
     /** 推给其他成员的「某人读到了哪」（read.receipt）。 */

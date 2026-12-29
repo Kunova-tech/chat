@@ -24,7 +24,7 @@ describe('reportRead', () => {
     await wait(300_000)
     retryReads()
     await wait(0)
-    expect(post.mock.calls).toEqual([['c1', 5, false]])
+    expect(post.mock.calls).toEqual([['c1', 5, false, false]])
   })
 
   it('tries again later when the network fails, and stops once it goes through', async () => {
@@ -56,6 +56,13 @@ describe('reportRead', () => {
     expect(post).toHaveBeenCalledTimes(8)
   })
 
+  it('stays hidden when it only gets through later', async () => {
+    post.mockImplementationOnce(offline)
+    reportRead('c1', 5, true)
+    await wait(3_000)
+    expect(post.mock.calls).toEqual([['c1', 5, false, true], ['c1', 5, true, true]])
+  })
+
   it('does not insist when the server refuses', async () => {
     post.mockImplementation(() => Promise.reject(new ApiError(404, 'not_found')))
     reportRead('c1', 5)
@@ -74,10 +81,10 @@ describe('reportRead', () => {
     await wait(300_000)
     // 补报的说明是补报的（这期间在别的设备上标了未读，服务器不会又变成已读）；刚看到的不是
     expect(post.mock.calls).toEqual([
-      ['c1', 5, false],
-      ['c2', 9, false],
-      ['c1', 7, false],
-      ['c2', 9, true],
+      ['c1', 5, false, false],
+      ['c2', 9, false, false],
+      ['c1', 7, false, false],
+      ['c2', 9, true, false],
     ])
   })
 
@@ -88,8 +95,8 @@ describe('reportRead', () => {
     reportRead('c1', 5)
     await wait(0)
     expect(post.mock.calls).toEqual([
-      ['c1', 7, false],
-      ['c1', 7, false],
+      ['c1', 7, false, false],
+      ['c1', 7, false, false],
     ])
   })
 
@@ -107,9 +114,9 @@ describe('reportRead', () => {
     retryReads()
     await wait(0)
     expect(post.mock.calls).toEqual([
-      ['c1', 5, false],
-      ['c2', 5, false],
-      ['c2', 5, true],
+      ['c1', 5, false, false],
+      ['c2', 5, false, false],
+      ['c2', 5, true, false],
     ])
   })
 

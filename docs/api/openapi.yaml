@@ -3991,7 +3991,7 @@ paths:
       summary: 这条消息谁读了、几点读的
       description: |
         列出除我以外、在职的现任成员里读到了这条的人，会话成员都能看。readAt 是第一次读到这条（或更后面）时服务器记的时间，
-        标为未读再读一遍不变；断网时读的按补报上来的时间算。这个功能上线前读的不知道几点，readAt 是 null。
+        自己显示为离线时是空的；别人显示为离线时读的不列。标为未读再读一遍不变；断网时读的按补报上来的时间算。这个功能上线前读的不知道几点，readAt 是 null。
       responses:
         "200":
           description: OK
@@ -4065,11 +4065,16 @@ paths:
                   description: |
                     当时没报上（断网、服务器在更新）、后来补报的。这期间在别的设备上读过、又「标为未读」的，
                     标之前就读到过的位置不算（204，什么都不变），不然刚标的未读又没了；更新的消息照常算
+                hidden:
+                  type: boolean
+                  default: false
+                  description: 读的那一刻我显示为离线（补报时可能已经换回来了）。服务器上正设着 offline 时不带也一样
       responses:
         "204": { description: 已记录 }
       description: |
         私聊、小群、频道、话题里，读的位置变大了就给会话里其他在职成员推 read.receipt
-        （见 docs/events.md）。位置没变大不推。客户端打开会话就把读到的位置报到最新一条（不用滚到底）。
+        （见 docs/events.md）。位置没变大不推。显示为离线时读的只清自己的未读，不推、别人也查不到（会话的 readHidden 变 true）；
+        不隐藏着再报一次才推，所以 readHidden 时打开会话要再报一次，位置没变也报。客户端打开会话就把读到的位置报到最新一条（不用滚到底）。
 
   /api/conversations/{conversationId}/typing:
     parameters: [{ $ref: "#/components/parameters/ConversationId" }]
@@ -4078,7 +4083,7 @@ paths:
       summary: 「正在输入」：我在这个会话里开始 / 停止打字
       description: |
         不存库、不带内容，只给会话里其他在职的成员推 typing（见 docs/events.md）。打字时每 3 秒左右报一次，
-        同一个人同一个会话 2 秒内重复的「开始」服务器不再推；清空输入框、发出去以后报一次 typing=false。
+        同一个人同一个会话 2 秒内重复的「开始」服务器不再推；显示为离线的人都不推；清空输入框、发出去以后报一次 typing=false。
         不是成员 404。
       requestBody:
         required: false
@@ -4100,7 +4105,8 @@ paths:
       summary: 已读回执：私聊、小群、频道、话题里其他人读到第几条
       description: |
         列出除我以外、现在的成员里账号在职的每个人（「已读 n/m」的 m 就是条数）。
-        已读回执人人都有，没有开关（2026-12-18 去掉了「发送已读回执」），显示为离线的人也有。
+        没有单独的开关（2026-12-18 去掉了「发送已读回执」）。自己显示为离线时看不到别人的，reads 是空的；
+        别人显示为离线时读的不算进 lastReadSeq，他换回来、再打开这个会话才算。
         lastReadSeq 只会往前：别人标为未读，他读到过哪不变。不是成员 404。
       responses:
         "200":
@@ -4347,6 +4353,7 @@ paths:
         auto 是「在线」：按有没有在用自动显示在线或离开；busy 忙碌、dnd 请勿打扰、brb 马上回来、away 显示为离开、offline 显示为离线。
         连着的时候同事看到设的那个（推 presence.changed），一个连接都没有照样是离线；自己所有的连接收到 presence.chosen。
         dnd 时消息通知（浏览器、桌面、手机）不弹，来电不响铃（窗口照样弹）。
+        offline 时读了消息、正在打字别人也看不到，自己也看不到别人读没读（见 /read、/reads）。
         本来看得到在线、改成 offline 的那一刻记进「最后在线」（和真的下线一样）；之后隐身着断开、服务器重启都不记。
       requestBody:
         required: true
@@ -5763,6 +5770,7 @@ components:
         managePolicy: { type: string, enum: [everyone, admins], description: 小群里谁能改群名、群图标、拉人：everyone 所有人，admins 只有群主和管理员。私聊、频道总是 everyone }
         lastSeq: { type: integer, format: int64 }
         lastReadSeq: { type: integer, format: int64, description: 我读到的位置；不是成员时为 0 }
+        readHidden: { type: boolean, description: 有显示为离线时读的，别人还不知道我读了 }
         unreadCount: { type: integer, format: int64 }
         mentionCount: { type: integer, format: int64, description: 读到的位置之后、提到我（或 @all）的消息数，侧栏标「需要你处理」 }
         pinned: { type: boolean, description: 我有没有置顶它 }

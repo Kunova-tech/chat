@@ -195,6 +195,17 @@ describe('presence.changed', () => {
     expect(qc.getQueryData(presenceKey)).toEqual({ u2: 'dnd', u3: 'busy', u4: 'brb' })
   })
 
+  it('going in or out of appear offline drops the reads fetched before', () => {
+    const qc = new QueryClient()
+    const chosen = (status: 'dnd' | 'offline' | 'auto') =>
+      handle(qc, 'u1', { type: 'presence.chosen', conversationId: null, seq: null, occurredAt: '2026-12-29T08:00:00Z', data: { status } })
+    qc.setQueryData(['reads', 'c1'], [{ userId: 'u2', lastReadSeq: 3 }])
+    chosen('dnd')
+    expect(qc.getQueryData(['reads', 'c1'])).toHaveLength(1)
+    chosen('offline')
+    expect(qc.getQueryData(['reads', 'c1'])).toBeUndefined()
+  })
+
   it('presence.chosen updates my own chosen status (set on another device)', () => {
     const qc = new QueryClient()
     qc.setQueryData(myPresenceKey, 'auto')

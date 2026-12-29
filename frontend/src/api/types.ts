@@ -105,6 +105,8 @@ export interface Conversation {
   isDefault: boolean
   lastSeq: number
   lastReadSeq: number
+  /** 有显示为离线时读的，别人还不知道我读了：换回来以后再打开这个会话才告诉他们。老服务器没有这个字段 */
+  readHidden?: boolean
   unreadCount: number
   lastMessageAt: string | null
   /** 列表里名字下面那一句：我看得到的最后一条消息；还没有消息是 null。老服务器没有这个字段 */
@@ -454,7 +456,7 @@ export interface MessagePage {
 export type RealtimeEvent =
   | { type: 'message.created'; conversationId: string; seq: number; occurredAt: string; data: Message }
   | { type: 'message.updated'; conversationId: string; seq: number; occurredAt: string; data: Message }
-  | { type: 'read.updated'; conversationId: string; seq: null; occurredAt: string; data: { lastReadSeq: number } }
+  | { type: 'read.updated'; conversationId: string; seq: null; occurredAt: string; data: { lastReadSeq: number; readHidden?: boolean } }
   /** 自己在别的设备上只对自己删掉了几条消息 */
   | { type: 'messages.hidden'; conversationId: string; seq: null; occurredAt: string; data: { messageIds: string[] } }
   /** 自己在别的设备上清空了这个聊天的记录 */

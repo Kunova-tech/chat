@@ -307,7 +307,7 @@ class MessageService implements MeetingCards, FileNotices, AttachmentChanges {
                 .orElseThrow(MessageService::notFound);
             conversationRows.moveReadBack(conversationId, userId, row.seq() - 1).ifPresent(lastRead ->
                 pusher.push(List.of(userId), RealtimeEvent.of("read.updated", conversationId, null,
-                    new ReadUpdated(lastRead))));
+                    new ReadUpdated(lastRead, null))));
         });
     }
 

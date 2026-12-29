@@ -129,6 +129,13 @@ export function useMyPresence() {
   })
 }
 
+/** 换成或换掉「显示为离线」：显示为离线时看不到别人读没读，拉过的「读到哪」都不算了，正看着的重新拉 */
+export function refreshReadsIfHiddenChanged(client: QueryClient, before: PresenceChoice | undefined, after: PresenceChoice) {
+  if ((before === 'offline') === (after === 'offline')) return
+  void client.resetQueries({ queryKey: ['reads'] })
+  void client.resetQueries({ queryKey: ['readTimes'] })
+}
+
 /** 设自己的状态：菜单上马上换，失败了换回去 */
 export function useSetMyPresence() {
   const client = useQueryClient()
@@ -140,7 +147,10 @@ export function useSetMyPresence() {
       return { old }
     },
     onError: (_error, _status, context) => client.setQueryData(myPresenceKey, context?.old),
-    onSuccess: (status) => client.setQueryData(myPresenceKey, status),
+    onSuccess: (status, _asked, context) => {
+      client.setQueryData(myPresenceKey, status)
+      refreshReadsIfHiddenChanged(client, context?.old, status)
+    },
   })
 }
 
@@ -322,7 +332,7 @@ export function useLeaveConversation(onGone: () => void) {
   })
 }
 
-/** 一个别人读到哪：在职的其他成员都有（已读回执人人都有，没有开关） */
+/** 一个别人读到哪：在职的其他成员都有。我自己显示为离线时是空的（互相看不到） */
 export interface ReadEntry {
   userId: string
   lastReadSeq: number
@@ -524,8 +534,9 @@ export function uploadConversationIcon(conversationId: string, blob: Blob) {
 export const deleteConversationIcon = (conversationId: string) => del<void>(`/api/conversations/${conversationId}/icon`)
 
 /** 我读到第几条。late 是当时没报上、后来补报的：这期间在别的设备上点过「标为未读」的话，服务器不会因为它又变成已读 */
-export const markRead = (conversationId: string, seq: number, late = false) =>
-  post<void>(`/api/conversations/${conversationId}/read`, late ? { seq, late } : { seq })
+/** hidden：读的那一刻我显示为离线，别让对方看到「已读」 */
+export const markRead = (conversationId: string, seq: number, late = false, hidden = false) =>
+  post<void>(`/api/conversations/${conversationId}/read`, { seq, ...(late ? { late } : {}), ...(hidden ? { hidden } : {}) })
 
 /** 标为未读：我读到的位置退回这条消息之前（只影响自己，服务器给我的设备推 read.updated） */
 export const markUnread = (conversationId: string, messageId: string) =>

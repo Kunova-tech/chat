@@ -13,6 +13,7 @@ import app.chat.conversation.internal.ConversationRepository.ConversationRow;
 import app.chat.identity.UserDirectory;
 import app.chat.identity.UserEvents.UserDeleted;
 import app.chat.realtime.EventPusher;
+import app.chat.realtime.Presence;
 import app.chat.realtime.RealtimeEvent;
 import app.chat.shared.web.ApiException;
 import app.chat.team.Role;
@@ -50,19 +51,22 @@ class ConversationService implements ChannelPosting {
     private final UserDirectory users;
     private final ApplicationEventPublisher events;
     private final MessageAttachments attachments;
+    private final Presence presence;
     /** 「正在输入」：每个人在每个会话上次推出去的时间（纳秒），用来限频。只在内存里，重启就没了 */
     private final java.util.concurrent.ConcurrentHashMap<String, Long> lastTyping = new java.util.concurrent.ConcurrentHashMap<>();
     /** 同一个人在同一个会话里，「正在输入」最多每 2 秒推一次（客户端每 3 秒报一次，这里再兜个底） */
     static final long TYPING_GAP_NANOS = 2_000_000_000L;
 
     ConversationService(ConversationRepository conversations, TeamMembership teams, EventPusher pusher,
-                        UserDirectory users, ApplicationEventPublisher events, MessageAttachments attachments) {
+                        UserDirectory users, ApplicationEventPublisher events, MessageAttachments attachments,
+                        Presence presence) {
         this.conversations = conversations;
         this.teams = teams;
         this.pusher = pusher;
         this.users = users;
         this.events = events;
         this.attachments = attachments;
+        this.presence = presence;
     }
 
     record OpenResult(Conversation conversation, boolean created) {
@@ -96,27 +100,40 @@ class ConversationService implements ChannelPosting {
 
     /**
      * 读到的位置只往前走；变了就通知自己的其他设备（安卓 App 经通知模块清掉那个会话的通知），
-     * 再把新位置推给其他在职的成员（read.receipt）。私聊、小群、频道、话题都一样；显示为离线的人读了也推。
-     * late 是补报的（见 ConversationRepository.markRead）。
+     * 再把新位置推给其他在职的成员（read.receipt）。私聊、小群、频道、话题都一样。
+     * 显示为离线的人读了不推，换回来以后再打开那个会话才推。late 是补报的、hidden 是页面说读的那一刻显示为离线
+     * （补报时可能已经换回来了），见 ConversationRepository.markRead。
      */
     @Transactional
-    void markRead(UUID conversationId, UUID userId, long seq, boolean late) {
-        requireMember(conversationId, userId);
-        conversations.markRead(conversationId, userId, seq, late).ifPresent(lastRead -> {
+    void markRead(UUID conversationId, UUID userId, long seq, boolean late, boolean hidden) {
+        var before = requireMember(conversationId, userId).lastReadSeq();
+        conversations.markRead(conversationId, userId, seq, late, hidden || isHidden(userId)).ifPresent(move -> {
             pusher.push(List.of(userId), RealtimeEvent.of("read.updated", conversationId, null,
-                new ConversationDtos.ReadUpdated(lastRead)));
-            events.publishEvent(new MessageEvents.ConversationRead(conversationId, userId, lastRead));
-            pushReceipt(conversationId, userId, lastRead);
+                new ConversationDtos.ReadUpdated(move.lastRead(), move.hidden())));
+            if (move.lastRead() > before) {
+                events.publishEvent(new MessageEvents.ConversationRead(conversationId, userId, move.lastRead()));
+            }
+            if (move.visibleMoved()) {
+                pushReceipt(conversationId, userId, move.visible());
+            }
         });
+    }
+
+    /** 设了「显示为离线」：读了、在打字都不告诉别人，也看不到别人读没读 */
+    private boolean isHidden(UUID userId) {
+        return !presence.hiddenAmong(List.of(userId)).isEmpty();
     }
 
     /**
      * 「正在输入」：不存库、不带内容，只告诉这个会话里其他在职的成员「谁开始 / 停止打字」（事件 typing）。
-     * 不是成员 404（和别的会话接口一样）。开始打字的上报同一个人同一个会话 2 秒内只推一次；停止的总是推。
+     * 不是成员 404（和别的会话接口一样）。开始打字的上报同一个人同一个会话 2 秒内只推一次；停止的总是推。显示为离线的人都不推。
      * 客户端几秒没再收到就自己收起（见 docs/events.md），所以丢一条没关系。
      */
     void typing(UUID conversationId, UUID userId, boolean typing) {
         requireMember(conversationId, userId);
+        if (isHidden(userId)) {
+            return;
+        }
         var key = userId + ":" + conversationId;
         var now = System.nanoTime();
         if (typing) {
@@ -145,7 +162,8 @@ class ConversationService implements ChannelPosting {
         if (others.isEmpty()) {
             return;
         }
-        var targets = users.activeAmong(others).stream().toList();
+        var targets = new java.util.ArrayList<>(users.activeAmong(others));
+        targets.removeAll(presence.hiddenAmong(targets));
         if (!targets.isEmpty()) {
             pusher.push(targets, RealtimeEvent.of("read.receipt", conversationId, null,
                 new ConversationDtos.ReadReceipt(readerId, lastRead)));
@@ -154,10 +172,13 @@ class ConversationService implements ChannelPosting {
 
     /**
      * 其他人读到哪（私聊、小群、频道、话题）：列出现在的成员里账号在职的每个人，「已读 n/m」的 m 算上所有人。
-     * 已读回执人人都有，没有开关（2026-12-18 去掉了「发送已读回执」）。标为未读的人还算读到过原来的地方。
+     * 没有单独的开关（2026-12-18 去掉了「发送已读回执」）；自己显示为离线时看不到别人的，给空的。标为未读的人还算读到过原来的地方。
      */
     ConversationDtos.ReadsResponse reads(UUID conversationId, UUID userId) {
         requireMember(conversationId, userId);
+        if (isHidden(userId)) {
+            return new ConversationDtos.ReadsResponse(List.of());
+        }
         var reads = conversations.memberReads(conversationId);
         reads.remove(userId);
         var active = users.activeAmong(reads.keySet());
@@ -169,6 +190,9 @@ class ConversationService implements ChannelPosting {
 
     /** 谁读到了第 seq 条、几点读的，和 reads 一样只列在职的其他成员。看不看得到这条由调用的地方查（MessageService.reads） */
     ConversationDtos.MessageReads messageReads(UUID conversationId, long seq, UUID userId) {
+        if (isHidden(userId)) {
+            return new ConversationDtos.MessageReads(List.of());
+        }
         var reads = conversations.messageReads(conversationId, seq, userId);
         var active = users.activeAmong(reads.stream().map(ConversationDtos.MessageRead::userId).toList());
         return new ConversationDtos.MessageReads(reads.stream().filter(r -> active.contains(r.userId())).toList());
