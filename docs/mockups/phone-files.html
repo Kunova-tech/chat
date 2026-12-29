@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手机上看文件、改文件：设计稿</title>
+<style>
+:root{color-scheme:dark;--page:#0c1628;--bar:#141e38;--sheet:#18223f;--row:#1f2a4b;--ink:#f5f7fa;--dim:#9aa2b6;--line:rgb(255 255 255/.09);--accent:#7357dc;--accent-text:#b9a6f7;--soft:rgb(138 105 232/.18);--ok:#4fd1a5;--desk:#0a1120}
+:root[data-theme=light]{color-scheme:light;--page:#eceef6;--bar:#fff;--sheet:#fff;--row:#f1f2f9;--ink:#141a2e;--dim:#5b6378;--line:rgb(20 26 46/.1);--accent:#6650cb;--accent-text:#5740c0;--soft:rgb(102 80 203/.12);--ok:#137a58;--desk:#dfe2ee}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.6 'DM Sans','PingFang SC','Microsoft YaHei',sans-serif}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent-text);outline-offset:-3px}
+svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.wrap{max-width:1080px;margin:0 auto;padding:28px 20px 60px;display:grid;grid-template-columns:390px minmax(0,1fr);gap:48px;align-items:start}
+header.top{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+h1{font-size:24px;margin:0;line-height:1.3}
+.seg{display:flex;gap:4px;padding:4px;border-radius:12px;background:var(--bar);border:1px solid var(--line)}
+.seg button{padding:6px 14px;border-radius:9px;color:var(--dim)}
+.seg button[aria-pressed=true]{background:var(--accent);color:#fff}
+.phone{position:relative;width:390px;max-width:100%;height:800px;border-radius:44px;border:9px solid #05080f;background:var(--desk);overflow:hidden;display:flex;flex-direction:column}
+.status{height:44px;flex:none;background:var(--bar);display:flex;justify-content:space-between;padding:12px 26px 0;font-weight:600;font-size:14px}
+.head{flex:none;height:56px;background:var(--bar);border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 4px}
+.ib{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;flex:none}
+.ib:active,.tool:active{background:var(--soft)}
+.ib:disabled{opacity:.35}
+.title{flex:1;min-width:0;padding:0 4px}
+.title b,.title span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.35}
+.title b{font-size:16px;font-weight:600}
+.title span{font-size:12.5px;color:var(--dim)}
+.title i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok);margin-right:6px;vertical-align:1px}
+.stage{flex:1;min-height:0;overflow:auto;position:relative}
+.bar{flex:none;background:var(--bar);border-top:1px solid var(--line);display:flex;padding:6px 6px 30px;gap:2px}
+.tool{flex:1;min-width:0;height:52px;border-radius:12px;display:grid;justify-items:center;align-content:center;gap:2px;font-size:12px;color:var(--ink)}
+.tool.main{color:#fff;background:var(--accent)}
+.strip{flex:none;background:var(--bar);border-top:1px solid var(--line);display:flex;align-items:center;padding:4px;overflow-x:auto}
+.strip .ib[aria-pressed=true]{background:var(--soft);color:var(--accent-text)}
+.strip .t{font-size:19px;font-weight:700;font-family:Georgia,serif}
+.strip .done{margin-left:auto;color:var(--accent-text);font-weight:600;padding:0 14px;height:44px;white-space:nowrap}
+.kb{flex:none;height:250px;background:color-mix(in srgb,var(--desk) 70%,#7d869c);display:grid;place-items:center;color:var(--ink);opacity:.85}
+.paper{background:#fff;color:#1b2032;margin:10px;padding:24px 20px;font-size:16px;line-height:1.75;min-height:900px}
+.paper h2{font-size:21px;line-height:1.4;margin:0 0 12px}.paper h3{font-size:17px;margin:18px 0 4px}.paper p{margin:0 0 10px}
+.caret{display:inline-block;width:2px;height:1.2em;background:#6650cb;vertical-align:-.2em}
+.fx{display:flex;align-items:center;gap:10px;height:44px;padding:0 12px;background:var(--bar);border-bottom:1px solid var(--line);position:sticky;top:0;left:0;z-index:2}
+.fx b{min-width:34px}.fx span{flex:1;border-left:1px solid var(--line);padding-left:12px}
+table{border-collapse:collapse;background:#fff;color:#1b2032;font-size:14px;min-width:560px}
+td,th{border:1px solid #dcdfea;height:34px;padding:0 9px;text-align:left;white-space:nowrap;font-weight:400}
+th{background:#eef0f7;color:#5b6378;text-align:center}
+tr.h td{background:#223a68;color:#fff;font-weight:600}
+td.on{outline:2px solid #6650cb;outline-offset:-2px;background:#f1eefc}
+.tabs{flex:none;display:flex;gap:4px;padding:6px 8px;background:var(--bar);border-top:1px solid var(--line)}
+.tabs span{padding:4px 14px;border-radius:9px;color:var(--dim);font-size:14px}.tabs span:first-child{background:var(--soft);color:var(--accent-text);font-weight:600}
+.slide{margin:12px;aspect-ratio:16/9;background:#223a68;color:#fff;display:grid;align-content:center;padding:0 28px;border-radius:4px}
+.slide b{font-size:23px}.slide.l{background:#fff;color:#1b2032}
+.pdf{margin:12px;height:470px;background:#fff;color:#1b2032;padding:24px;border-radius:3px}
+.pill{position:absolute;right:14px;bottom:112px;padding:4px 12px;border-radius:99px;background:rgb(12 18 36/.82);color:#fff;font-size:13px;white-space:nowrap}
+.shade{position:absolute;inset:0;background:rgb(3 7 18/.5);display:flex;align-items:flex-end;z-index:5}
+.sheet{width:100%;max-height:72%;overflow:auto;background:var(--sheet);border-radius:22px 22px 0 0;padding:8px 14px 34px}
+.grab{width:38px;height:4px;border-radius:9px;background:var(--line);margin:0 auto 8px;filter:contrast(2)}
+.sheet h4{margin:0;font-size:17px;display:flex;justify-content:space-between;align-items:center;min-height:44px}
+.sheet h4 button{color:var(--accent-text);font-weight:600;height:44px;padding:0 6px}
+.group{border-radius:14px;background:var(--row);overflow:hidden;margin-bottom:12px}
+.group button{width:100%;min-height:50px;display:flex;align-items:center;gap:14px;padding:0 14px;text-align:left}
+.group button+button{border-top:1px solid var(--line)}
+.group em{margin-left:auto;font-style:normal;color:var(--dim)}
+.four{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px}
+.four button{height:48px;border-radius:12px;background:var(--row);font:700 19px Georgia,serif;display:grid;place-items:center}
+.four button[aria-pressed=true]{background:var(--accent);color:#fff}
+.notes h2{font-size:18px;margin:26px 0 6px}.notes h2:first-child{margin-top:0}
+.notes ul{margin:0;padding-left:20px}.notes li{margin:5px 0;max-width:60ch}
+.notes p{margin:0 0 8px;color:var(--dim);max-width:60ch}
+@media(max-width:860px){.wrap{grid-template-columns:minmax(0,1fr);justify-items:center;padding:16px 0}.notes,header.top{padding:0 18px;width:100%}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top"><h1>手机上看文件、改文件</h1>
+<div class="seg" id="kinds"><button data-k="word">Word</button><button data-k="excel">Excel</button><button data-k="ppt">PPT</button><button data-k="pdf">PDF</button></div>
+<div class="seg"><button id="theme" aria-pressed="false">换成白天</button></div></header>
+<div class="phone" id="phone"></div>
+<div class="notes">
+<h2>可以点的地方</h2>
+<ul><li>上面切换四种文件。</li><li>手机里的「编辑」「格式」「插入」和右上角 ⋯ 都能点。</li></ul>
+<h2>四种文件都一样</h2>
+<ul><li><b>只有一条标题</b>：返回、文件名、保存状态、撤销、⋯。编辑器自己那排挤出屏幕的小图标不再出现。</li>
+<li><b>常用的放在下面</b>：大拇指够得到，每个按钮都有字。</li>
+<li><b>面板从下面升起</b>：有多少内容就多高，不再留一大片黑。往下拉、点外面都能收起来。</li>
+<li><b>⋯ 只有一份菜单</b>：不再有「保护」「应用程序设置」「关于」和用户名单。</li>
+<li><b>颜色统一</b>：跟聊天室走，不再一种文件一个颜色。</li></ul>
+<h2>Word</h2>
+<ul><li>打开先是阅读，字够大，不怕碰到就改了。点「编辑」才出键盘。</li><li>打字时，键盘上面一排是加粗、列表这些常用的。</li><li>中文下面不再有拼写红线。</li></ul>
+<h2>Excel</h2>
+<ul><li>点一格，再点上面那一行就能改内容；工作表在下面切换。</li></ul>
+<h2>PDF</h2>
+<ul><li>底部图标被切掉、「第 2 / 16 页」折成两行，都修好。</li><li>放大缩小用两只手指，不再占一条。</li><li>返回键不再带紫框。</li></ul>
+</div>
+</div>
+<script>
+const P={back:'M15 5l-7 7 7 7',more:'M5 12h.01M12 12h.01M19 12h.01',undo:'M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3',pen:'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',find:'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4',plus:'M12 5v14M5 12h14',chat:'M4 5h16v11H9l-5 4z',share:'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM3 20c0-4 3-6 6-6s6 2 6 6M17 8v6M14 11h6',send:'M4 12l16-8-6 16-3-7z',down:'M12 4v11M7 11l5 5 5-5M5 20h14',hist:'M4 12a8 8 0 108-8 8 8 0 00-7 4M4 4v4h4M12 8v4l3 2',print:'M7 9V4h10v5M7 17H4V9h16v8h-3M7 14h10v6H7z',list:'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',play:'M7 4l12 8-12 8z',img:'M4 5h16v14H4zM4 16l5-5 5 5 2-2 4 4M15 9h.01',tab:'M4 5h16v14H4zM4 10h16M10 5v14',text:'M5 6h14M12 6v13',fill:'M12 4c4 5 6 7 6 10a6 6 0 01-12 0c0-3 2-5 6-10z',align:'M4 6h16M4 11h10M4 16h16',sum:'M17 5H6l6 7-6 7h11'}
+const i=(n)=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"${n==='more'?' stroke-width="3"':''}/></svg>`
+const N={word:'收货操作指引.docx',excel:'门店补货.xlsx',ppt:'12 月营运汇报.pptx',pdf:'Harbor_Chat_UI.pdf'}
+let k='word',edit=false,sheet=null,bold=false
+const tool=(a,icon,t,c='')=>`<button class="tool ${c}" data-a="${a}">${i(icon)}${t}</button>`
+const row=(icon,t,e='')=>`<button data-a="close">${i(icon)}${t}${e?`<em>${e}</em>`:''}</button>`
+const stages={
+word:()=>`<div class="paper"><h2>收货操作指引</h2><p>先核对送货单，再检查<b>保质期</b>和包装。${edit?'<i class="caret"></i>':''}</p><h3>收货步骤</h3><p>1. 点清箱数，和送货单对一遍。</p><p>2. 冷藏品十分钟内进冰箱。</p><p>3. 少了、破了的拍照，发到门店群。</p><h3>退货</h3><p>当天联系采购，写清楚品名和数量。退回的货单独放，不要和新到的混在一起。</p></div>`,
+excel:()=>`<div class="fx"><b>D3</b><span>${edit?'20<i class="caret"></i>':'14'}</span></div><table><tr><th></th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th></tr><tr class="h"><th>1</th><td>品名</td><td>门店</td><td>日期</td><td>数量</td><td>单价</td></tr>${[['鲜奶','J1','12月1日',8,'RM 3.50'],['面包','J2','12月2日',14,'RM 4.75'],['鸡蛋','K3','12月3日',21,'RM 6.00'],['牛油','J1','12月4日',28,'RM 7.25'],['芝士','J2','12月5日',35,'RM 8.50'],['番茄','K3','12月6日',42,'RM 9.75'],['生菜','J1','12月7日',49,'RM 11.00'],['火腿','J2','12月8日',56,'RM 12.25'],['白糖','K3','12月9日',12,'RM 2.80'],['面粉','J1','12月10日',30,'RM 5.10']].map((r,n)=>`<tr><th>${n+2}</th>${r.map((c,m)=>`<td${n===1&&m===3?' class="on"':''}>${n===1&&m===3&&edit?20:c}</td>`).join('')}</tr>`).join('')}</table>`,
+ppt:()=>`<div class="slide"><b>12 月营运汇报</b><span>门店营运部</span></div><div class="slide l"><b>补货情况</b><span>J1 最快，平均一天到货</span></div><div class="slide l"><b>下个月</b><span>K3 换新冰箱</span></div>`,
+pdf:()=>`<div class="pdf"><b style="font-size:20px">Harbor Chat</b><p>消息列表保留未读和草稿。输入后麦克风切换为发送键。</p></div><div class="pdf"><b style="font-size:20px">手机端 / 浅色模式</b></div>`}
+const sheets={
+more:()=>`<h4>${N[k]}<button data-a="close">完成</button></h4><div class="group">${row('chat','评论')}${row('hist','版本历史','第 3 版')}${row('share','分享')}${row('send','发到聊天')}</div><div class="group">${k==='pdf'?'':row('find','查找')}${row('down','下载')}${row('print','打印')}</div>`,
+format:()=>`<h4>${k==='excel'?'单元格':k==='ppt'?'文字':'格式'}<button data-a="close">完成</button></h4><div class="four"><button data-a="bold" aria-pressed="${bold}">B</button><button style="font-style:italic">I</button><button style="text-decoration:underline">U</button><button style="text-decoration:line-through">S</button></div><div class="group">${row('text','字体和字号',k==='excel'?'Calibri 11':'雅黑 16')}${row('text','文字颜色')}${row('fill',k==='excel'?'填充颜色':'突出显示')}${row('align','对齐')}${k==='excel'?row('sum','数字格式','常规'):k==='word'?row('list','列表'):row('tab','版式')}</div>`,
+insert:()=>`<h4>插入<button data-a="close">完成</button></h4><div class="group">${k==='excel'?row('sum','函数')+row('tab','图表'):row('tab','表格')}${row('img','图片')}${row('chat','批注')}</div>`}
+function draw(){const typing=edit&&k!=='ppt'&&!sheet
+document.querySelectorAll('#kinds button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===k))
+const pdf=k==='pdf',reading=k==='word'&&!edit
+const strip=`<div class="strip"><button class="ib t" data-a="bold" aria-pressed="${bold}" aria-label="加粗">B</button><button class="ib t" style="font-style:italic" aria-label="斜体">I</button><button class="ib t" style="text-decoration:underline" aria-label="下划线">U</button>${k==='word'?`<button class="ib" aria-label="列表">${i('list')}</button>`:`<button class="ib" aria-label="求和">${i('sum')}</button>`}<button class="ib" data-a="format" aria-label="更多格式">${i('text')}</button><button class="ib" data-a="insert" aria-label="插入">${i('plus')}</button><button class="done" data-a="done">收起</button></div><div class="kb">手机键盘</div>`
+const bar=pdf?tool('close','chat','评论')+tool('close','share','分享')+tool('close','send','发到聊天')+tool('close','down','下载')
+:reading?tool('close','find','查找')+tool('close','chat','评论')+tool('close','send','发到聊天')+tool('edit','pen','编辑','main')
+:(k==='excel'?tool('edit','pen','改内容','main'):'')+tool('format','text','格式')+tool('insert','plus','插入')+tool('close','find','查找')+(k==='ppt'?tool('close','play','放映','main'):k==='word'?tool('edit','pen','编辑','main'):'')
+document.getElementById('phone').innerHTML=`<div class="status"><span>11:53</span><span>88%</span></div><div class="head"><button class="ib" data-a="done" aria-label="返回">${i('back')}</button><div class="title"><b>${N[k]}</b><span>${pdf?'我的文件 · 3.2 MB':'<i></i>已保存'}</span></div>${pdf||reading?'':`<button class="ib" aria-label="撤销">${i('undo')}</button>`}<button class="ib" data-a="more" aria-label="更多操作">${i('more')}</button></div><div class="stage" tabindex="0">${stages[k]()}</div>${pdf?'<span class="pill">2 / 16</span>':''}${typing?strip:(k==='excel'?'<div class="tabs"><span>补货明细</span><span>价格表</span><span>汇总</span></div>':'')+`<div class="bar">${bar}</div>`}${sheet?`<div class="shade" data-a="shade"><div class="sheet"><div class="grab"></div>${sheets[sheet]()}</div></div>`:''}`}
+document.getElementById('phone').addEventListener('click',e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a||a==='shade'&&e.target.closest('.sheet'))return
+if(a==='edit')edit=true;else if(a==='done')edit=false;else if(a==='bold')bold=!bold;else if(a==='close'||a==='shade')sheet=null;else sheet=a;draw()})
+document.getElementById('kinds').addEventListener('click',e=>{if(!e.target.dataset.k)return;k=e.target.dataset.k;edit=false;sheet=null;draw()})
+document.getElementById('theme').addEventListener('click',e=>{const r=document.documentElement,l=r.dataset.theme==='dark';r.dataset.theme=l?'light':'dark';e.target.textContent=l?'换成夜间':'换成白天'})
+draw()
+</script>
+</body>
+</html>

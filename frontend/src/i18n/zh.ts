@@ -783,6 +783,8 @@ export const zh = {
     done: '完成',
     editing: '正在编辑 · 自动保存',
     editorFrame: '文件编辑器',
+    printing: '正在准备打印（{{n}} / {{total}} 页）',
+    printFailed: '没能打印，请再试一次',
     finishing: '正在保存…',
     saving: '正在存成新的一版，要等十几秒。',
     savingOthers: '改动已经保存。还有人开着这个文件，等大家都关掉后会出新的一版。',
@@ -2734,6 +2736,17 @@ export const zh = {
     quotaGb: '空间（GB）',
     quotaDefault: '改回默认',
     quotaSave: '保存空间',
+  },
+  // 断网时改文件（ADR-0040）
+  offlineEdits: {
+    away: '没有网络，改动存在这台设备上',
+    unsaved: '没有网络，这台设备存不下改动，先别关掉这个文件',
+    waiting: '网络恢复了，过一会儿自动上传，可以接着改',
+    sending: '网络恢复了，正在上传改动',
+    saved: '断网时改的「{{name}}」已经上传，存成了新的一版。',
+    copied: '断网时别人也动过「{{name}}」，没有盖掉。你的改动另存成了「{{copy}}」，在同一个文件夹里。',
+    copiedMine: '断网时改的「{{name}}」不能存回原来的文件，另存成了「{{copy}}」，在「我的文件」里。',
+    failed: '断网时改的「{{name}}」还没传上去：{{reason}}改动还在这台设备上。',
   },
 }
 

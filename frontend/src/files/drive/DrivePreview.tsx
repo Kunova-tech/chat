@@ -161,6 +161,8 @@ export function DrivePreview({
   /** 编辑器先关掉，把改动存成新的一版。没改过马上就好；返回 false 是等不到（别人还开着） */
   const pause = async (): Promise<boolean> => {
     if (!editing || finishing) return !finishing
+    // 断网了：存不成新的一版，编辑器别关
+    if (work.offline) return false
     setProblem(null)
     setPausing(true)
     if (ready !== 'edit') {
@@ -186,6 +188,7 @@ export function DrivePreview({
   }
   /** 下载、发到聊天用的是存好的那一版：编辑器里有改动时先存好再做，不然拿到的是改之前的 */
   const withLatest = async (act: () => void) => {
+    if (work.offline) return setProblem(new ApiError(0, 'network'))
     if (!direct || ready !== 'edit' || !(await work.changed())) return act()
     const ok = await pause()
     if (ok) act()
@@ -283,6 +286,7 @@ export function DrivePreview({
   const image = old ? !!old.mimeType?.startsWith('image/') : item.image
   const commentsLabel = open > 0 ? t('drive.comments.button', { count: open }) : t('drive.comments.title')
   const state = problem ? errorMessage(problem, t)
+    : work.offline ? t(`offlineEdits.${work.offline}`)
     : finishing || pausing || dirty ? t('drive.preview.savingNow')
       : ready === 'edit' ? t('drive.preview.saved') : ready === 'full' ? t('drive.preview.fullViewOnly') : t('drive.preview.viewOnly')
   const download = () => {
@@ -336,9 +340,9 @@ export function DrivePreview({
         <div className="drive-preview-title">
           <p className="name-clip">{item.name}</p>
           {direct && !old && (ready || pausing) ? (
-            <p className={`drive-preview-where drive-preview-state name-clip${problem ? ' is-warn' : ready === 'edit' ? ' is-ok' : ''}`} role="status">{state}</p>
+            <p className={`drive-preview-where drive-preview-state name-clip${problem || work.offline ? ' is-warn' : ready === 'edit' ? ' is-ok' : ''}`} role="status">{state}</p>
           ) : (
-            <p className="drive-preview-where name-clip">{editing && !direct ? t(finishing ? 'openFile.finishing' : 'openFile.editing') : sub.filter(Boolean).join(' · ')}</p>
+            <p className="drive-preview-where name-clip">{editing && !direct ? t(work.offline ? `offlineEdits.${work.offline}` : finishing ? 'openFile.finishing' : 'openFile.editing') : sub.filter(Boolean).join(' · ')}</p>
           )}
         </div>
         {canEdit && !editing && !pausing && (
@@ -383,7 +387,12 @@ export function DrivePreview({
       <div className="drive-preview-main">
         <div className="drive-preview-stage">
         {editing && (
-          <FileEditor ref={work.editor} url={`/api/drive/items/${item.id}/editor`} phone={narrow}
+          <FileEditor ref={work.editor} url={`/api/drive/items/${item.id}/editor`} name={item.name} phone={narrow}
+            onOffline={(now) => {
+              work.onOffline(now)
+              setDirty(false)
+              setProblem(null)
+            }}
             onDirty={(now) => {
               work.onDirty(now)
               setDirty(now)

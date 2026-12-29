@@ -12,16 +12,145 @@
 <script>
   // 只听外面那层（哪些网站能把这个页面放进框里，由 frame-ancestors 管）。配置带着后端的签名，别处编的文档服务器不认
   let origin = null, editor = null
+  /** 有没有还没送到服务器的改动 */
+  let unsent = false
+  /** 断网了、改动只在这台设备上：交出去的是第几次改动。没断是 null */
+  let local = null
+  /** 改过、撤销过几次（同一份文件取两次内容也不一样，不能靠比对内容） */
+  let edits = 0
   const tell = (type, value) => window.parent.postMessage({ type: 'office:' + type, value }, origin ?? '*')
+  const inside = () => document.querySelector('iframe').contentWindow
+
+  // ---- 断网接着改（ADR-0040） ----
+  // 编辑器自己的做法是一断线就锁住、等连上。这里把「断线」这一步拦下来：不锁，和服务器的那一场就此断开，不再自己连，
+  // 改动只在页面里；隔一会儿把整份内容取出来交给外面存在这台设备上，连上网后由外面交给后端转成文件。
+  // 用的是编辑器内部的东西（20 是「断线了」这个动作的编号），升级编辑器要重新测断网
+  const DISCONNECTED = 20
+  const keepEditingOffline = () => {
+    const api = inside().Asc.editor
+    const start = api.sync_StartAction, end = api.sync_EndAction
+    const past = inside().AscCommon.History
+    for (const kind of ['keydown', 'input', 'compositionupdate']) inside().addEventListener(kind, () => typedAt = performance.now(), true)
+    for (const name of ['Add', 'Undo', 'Redo']) {
+      const before = past[name]
+      past[name] = function (...args) {
+        edits++
+        return before.apply(this, args)
+      }
+    }
+    // 断网以后不再说「正在保存」（类型 0 是状态栏里的那行字）：上面由聊天室写着存在这台设备上
+    api.sync_StartAction = function (type, id, ...rest) {
+      if (id !== DISCONNECTED) return local !== null && type === 0 ? undefined : start.call(this, type, id, ...rest)
+      if (local !== null) return
+      const room = api.CoAuthoringApi
+      room._onlineWork = false
+      try {
+        room._CoAuthoringApi.disconnect()
+      } catch (reason) {
+        console.warn('disconnect', reason)
+      }
+      // 还有没送到服务器的：马上交一次
+      local = unsent ? -1 : edits
+      tell('local')
+      window.setTimeout(watch)
+    }
+    api.sync_EndAction = function (type, id, ...rest) {
+      if (id !== DISCONNECTED) return end.call(this, type, id, ...rest)
+    }
+  }
+  /** 整份内容，编辑器自己的格式，图片也写在里面 */
+  const content = () => {
+    const w = inside(), api = w.Asc.editor, before = w.editor
+    w.editor = api
+    w.IsEmbedImagesInInternalFormat = true
+    try {
+      return api.asc_nativeGetFile()
+    } finally {
+      w.IsEmbedImagesInInternalFormat = false
+      w.editor = before
+    }
+  }
+  /** 最后一次按键是什么时候 */
+  let typedAt = 0
+  /** 正在打字：刚按过键。这时取内容会打断，丢掉一两个字，等停一下再取 */
+  const typing = () => performance.now() - typedAt < 700
+  /** 改了就把新的内容交出去。文件大的话取一次要久一点，就隔久一点 */
+  const hand = () => {
+    if (edits === local) return
+    const now = edits
+    tell('content', content())
+    local = now
+  }
+  // ---- 打印 ----
+  // 编辑器让服务器把要打的内容做成 PDF，认得出是 Chrome 才打印，别的浏览器（Safari、iPhone）变成下载、甚至把编辑器换成那个 PDF。
+  // 这里从点了打印起自己管，取来 PDF：viewer 交给浏览器自带的 PDF 打印，pages 交给聊天室画出来打印，download（安卓 App）照原来的存下来
+  let printing = 'viewer', paper = null
+  const printHere = (data) => {
+    paper?.remove()
+    paper = document.createElement('iframe')
+    paper.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0'
+    const url = URL.createObjectURL(new Blob([data], { type: 'application/pdf' }))
+    paper.onload = () => {
+      URL.revokeObjectURL(url)
+      paper.contentWindow.focus()
+      paper.contentWindow.print()
+    }
+    paper.src = url
+    document.body.append(paper)
+  }
+  const print = (url) => fetch(url).then((r) => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then((data) => {
+    if (printing === 'viewer') printHere(data)
+    else tell('print', data)
+  }).catch((reason) => {
+    console.warn('print', reason)
+    tell('print')
+  })
+  const takeOverPrinting = () => {
+    if (printing === 'download') return
+    const api = inside().Asc.editor
+    const ask = api.asc_Print, download = api.asc_DownloadAs, made = api.processSavedFile
+    /** 现在做的 PDF 是要打印的，不是要下载的 */
+    let toPrint = false, asking = false
+    api.asc_Print = function (...args) {
+      toPrint = asking = true
+      try {
+        return ask.apply(this, args)
+      } finally {
+        asking = false
+      }
+    }
+    api.asc_DownloadAs = function (...args) {
+      if (!asking) toPrint = false
+      return download.apply(this, args)
+    }
+    api.processSavedFile = function (url, ...rest) {
+      if (!toPrint) return made.call(this, url, ...rest)
+      toPrint = false
+      print(url)
+    }
+  }
+
+  const watch = () => {
+    if (typing()) return window.setTimeout(watch, 250)
+    const from = performance.now()
+    try {
+      hand()
+    } catch (reason) {
+      console.warn('content', reason)
+    }
+    window.setTimeout(watch, Math.max(1500, (performance.now() - from) * 20))
+  }
+
   window.addEventListener('message', (e) => {
     if (e.source !== window.parent || !e.data) return
     // 点了「完成」：Excel 里正在打的那一格、PDF 里正在填的那一栏算打完（不然没按回车的会丢），把改动送到服务器，
     // 再告诉外面可以等存好了
     if (e.data.type === 'office:finish' && e.origin === origin) {
       try {
-        const api = document.querySelector('iframe').contentWindow.Asc.editor
+        const api = inside().Asc.editor
         api.asc_closeCellEditor?.(false)
-        api.asc_Save()
+        if (local === null) api.asc_Save()
+        else hand()
       } catch (reason) {
         console.warn('finish', reason)
       }
@@ -31,11 +160,29 @@
     if (e.data.type !== 'office:open' || editor) return
     origin = e.origin
     const config = e.data.config
+    printing = e.data.print ?? printing
+    const offline = config.editorConfig.mode === 'edit' && config.documentType !== 'pdf'
     config.events = {
       // 编辑器的界面出来了，文件还在读：外面把「正在打开」拿掉，它自己的进度、提示才看得见
       onAppReady: () => tell('app'),
-      onDocumentReady: () => tell('opened'),
-      onDocumentStateChange: (x) => tell('dirty', x.data === true),
+      onDocumentReady: () => {
+        try {
+          takeOverPrinting()
+        } catch (reason) {
+          console.warn('print', reason)
+        }
+        try {
+          if (offline) keepEditingOffline()
+        } catch (reason) {
+          console.warn('offline', reason)
+        }
+        tell('opened')
+      },
+      onDocumentStateChange: (x) => {
+        if (local !== null) return
+        unsent = x.data === true
+        tell('dirty', unsent)
+      },
       onError: () => tell('error'),
       // 打开的这一版已经不是最新的了：外面重新要一份配置
       onOutdatedVersion: () => tell('outdated'),

@@ -43,3 +43,4 @@
 | [0037](0037-subtopics.md) | 话题和工作组里的子话题：再多一层，成员跟着上一级走，工作组里的只有工作组的人看得到 |
 | [0038](0038-open-files-in-chat.md) | 在聊天里打开文件：PDF、Word、PPT 一页页看，xlsx 由后端读成真的表格；引用某一页、某一格到消息里，格子的字由服务器读 |
 | [0039](0039-edit-files-in-chat.md) | 在聊天里编辑 Excel、Word、PPT、PDF：用 Euro-Office（接法和 ONLYOFFICE 一样，能换），在单独的域名和隔离的网络里；改完存成新的一版，引用记着是第几版 |
+| [0040](0040-edit-files-offline.md) | 断网时接着改 Excel、Word、PPT：改动存在这台设备上，连上网自动存成新的一版，别人改过就另存一份 |

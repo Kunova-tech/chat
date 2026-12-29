@@ -5,6 +5,7 @@ import type { Me, Theme } from './types'
 import { keepCallsFor, resetCalls, useCallStore } from '../calls/callStore'
 import { forgetTextDrafts, keepTextDraftsFor } from '../chat/textDrafts'
 import { forgetOutbox, keepOutboxFor } from '../chat/outbox'
+import { forgetOfflineEdits, keepOfflineEditsFor } from '../chat/offlineEdits'
 import { clearLocalCache, keepLocalCacheFor } from '../chat/localCache'
 import { applyWallpaper } from '../lib/wallpaper'
 import { forgetAttachmentDrafts, restoreAttachmentDrafts } from '../chat/attachmentDrafts'
@@ -40,6 +41,7 @@ export function adoptUser(userId: string) {
   keepEditDraftsFor(userId)
   void restoreAttachmentDrafts(userId)
   keepOutboxFor(userId)
+  keepOfflineEditsFor(userId)
   keepLocalCacheFor(userId)
   keepCallsFor(userId)
 }
@@ -144,6 +146,7 @@ export function useLogout() {
       forgetEditDrafts()
       void forgetAttachmentDrafts()
       forgetOutbox()
+      forgetOfflineEdits()
       clearLocalCache()
       client.clear()
       client.setQueryData(meKey, null)

@@ -41,6 +41,7 @@ import '../styles/app.css'
 import '../styles/chat.css'
 import '../styles/wallpaper.css'
 import { useMarkAppReady } from '../native/appReady'
+import { OfflineEditsNote } from './OfflineEditsNote'
 
 /**
  * 进入应用后的布局（和 Teams 一样）：最左边一栏是一列应用（动态、聊天、团队、日历），中间是动态列表、聊天列表或团队列表（点开是频道），右边是内容。
@@ -151,6 +152,7 @@ export function AppShell() {
       )}
       {/* 通话界面挂在两种外框外面：窗口拉宽拉窄、换外框时通话不断线 */}
       <CallGate />
+      <OfflineEditsNote />
     </>
   )
 }

@@ -12056,6 +12056,39 @@ label.workgroup-candidate:hover {
   background: var(--card-solid);
 }
 
+/* 正在把断网时改的传上去：看得见下面的文件 */
+.file-pane-editor-wait.is-sending {
+  background: color-mix(in srgb, var(--card-solid) 82%, transparent);
+}
+
+/* 没能打印：说一声，不挡住文件 */
+.file-pane-editor-wait.is-note {
+  inset: auto 0 24px;
+  background: none;
+  pointer-events: none;
+}
+
+.file-pane-editor-wait.is-note .file-pane-status {
+  flex: none;
+  margin: 0 auto;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--card-solid);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 30%);
+}
+
+/* 打印用的框（printPdf.ts）：要真的画出来才打得出，不能 display: none */
+.print-frame {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .file-history {
   max-height: min(60vh, 520px);
   margin: 0 -8px;

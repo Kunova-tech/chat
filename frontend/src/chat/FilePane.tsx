@@ -143,7 +143,7 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
         <div className="file-pane-title">
           <h2 className="name-clip" title={file.fileName}>{file.fileName}</h2>
           <p className="name-clip">
-            {editing ? t(finishing ? 'openFile.finishing' : 'openFile.editing')
+            {editing ? t(work.offline ? `offlineEdits.${work.offline}` : finishing ? 'openFile.finishing' : 'openFile.editing')
               : `${displayName(members, source.senderId, t)} · ${fileTime(source.sentAt, i18n.language, t)} · ${size}${
                 latest > 1 ? ` · ${t('drive.versions.number', { n: shown.version })}` : ''}`}
           </p>
@@ -194,7 +194,7 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
       )}
       {/* key：换了文件、换了一版从头来，不带上一个文件看到哪、选了哪格 */}
       {editing ? (
-        <FileEditor ref={work.editor} url={`/api/files/${file.id}/editor`} phone={phone} onDirty={work.onDirty}
+        <FileEditor ref={work.editor} url={`/api/files/${file.id}/editor`} name={file.fileName} phone={phone} onDirty={work.onDirty} onOffline={work.onOffline}
           status={(failed, retry) => <EditorStatus failed={failed} retry={retry} />} />
       ) : file.size > MAX_OPEN_BYTES
         ? <Status title={t('openFile.tooLarge')} text={t('openFile.tooLargeText')} action={download} />

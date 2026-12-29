@@ -2927,6 +2927,35 @@ dt.settings-row-label {
   margin-top: 0;
 }
 
+/* 断网时改的文件传好了、另存了（app/OfflineEditsNote.tsx）：下面中间，盖在最上层 */
+.offline-note {
+  position: fixed;
+  inset: auto auto calc(20px + env(safe-area-inset-bottom)) 50%;
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(560px, calc(100vw - 32px));
+  margin: 0;
+  padding: 10px 8px 10px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  background: var(--card-solid);
+  box-shadow: var(--shadow-pop);
+  color: var(--mist);
+  font-size: var(--text-sm);
+}
+
+.offline-note:popover-open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.offline-note p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 /* 头像旁边的更新卡片（app/UpdateCard.tsx）：贴着窗口左下角、竖栏右边，盖在列表上；竖栏收起来时靠到最左 */
 .update-card {
   position: fixed;

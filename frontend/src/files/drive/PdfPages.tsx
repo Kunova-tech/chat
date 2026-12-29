@@ -2,11 +2,11 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../../api/client'
+import { openPdf } from '../../lib/pdf'
 import { ErrorNotice } from '../../ui/ErrorNotice'
 import { MinusIcon, PlusIcon } from '../../ui/icons'
 import { usePinchZoom } from './usePinchZoom'
 
-/** pdf.js 很大，打开预览时才加载 */
 async function loadPdf(url: string): Promise<PDFDocumentProxy> {
   const res = await fetch(url, { credentials: 'include' })
   if (!res.ok) {
@@ -18,17 +18,16 @@ async function loadPdf(url: string): Promise<PDFDocumentProxy> {
     }
     throw new ApiError(res.status, code)
   }
-  const data = new Uint8Array(await res.arrayBuffer())
-  const pdfjs = await import('pdfjs-dist')
-  const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url')
-  pdfjs.GlobalWorkerOptions.workerSrc = worker.default
-  return pdfjs.getDocument({ data }).promise
+  return openPdf(new Uint8Array(await res.arrayBuffer()))
 }
 
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2]
 const LIMITS: [number, number] = [0.5, 3]
 
-/** 一页：快滚到时才画，画的宽度跟着缩放 */
+/** 一张画布最多多少像素：放得很大时画得粗一点，手机内存不够会整页卡住（iPhone 上超过约 1600 万像素就画不出来） */
+const MAX_PIXELS = 8_000_000
+
+/** 一页：快滚到时才画，滚远了就放掉（不然页数多的文件在手机上越看越卡）。画的宽度跟着缩放，两指放大时等停下来再画 */
 function Page({ pdf, number, width, shape, thumb = false }: {
   pdf: PDFDocumentProxy
   number: number
@@ -51,34 +50,49 @@ function Page({ pdf, number, width, shape, thumb = false }: {
     const watch = new IntersectionObserver(
       (entries) => {
         for (const e of entries) {
-          if (e.isIntersecting) setNear(true)
+          setNear(e.isIntersecting)
         }
       },
-      { rootMargin: thumb ? '200px' : '600px 0px' },
+      { rootMargin: thumb ? '200px' : '1000px 0px' },
     )
     watch.observe(el)
     return () => watch.disconnect()
   }, [thumb])
 
+  const drawn = useRef(false)
+  useEffect(() => {
+    const c = canvas.current
+    if (near || !c) return
+    c.width = 0
+    c.height = 0
+    drawn.current = false
+  }, [near])
+
   useEffect(() => {
     if (!near) return
     let cancelled = false
     let task: { cancel: () => void } | null = null
-    void pdf.getPage(number).then((page) => {
+    const draw = () => void pdf.getPage(number).then((page) => {
       if (cancelled || !canvas.current) return
       const base = page.getViewport({ scale: 1 })
       setRatio(base.height / base.width)
-      const dpr = window.devicePixelRatio || 1
+      const size = width * width * (base.height / base.width)
+      const dpr = Math.min(window.devicePixelRatio || 1, Math.sqrt(MAX_PIXELS / size))
       const viewport = page.getViewport({ scale: (width / base.width) * dpr })
       const c = canvas.current
       c.width = Math.floor(viewport.width)
       c.height = Math.floor(viewport.height)
       const render = page.render({ canvas: c, viewport })
       task = render
+      drawn.current = true
       render.promise.catch(() => undefined)
     })
+    // 已经画过的先跟着拉大拉小，停下来再重画
+    const timer = drawn.current ? window.setTimeout(draw, 160) : 0
+    if (!drawn.current) draw()
     return () => {
       cancelled = true
+      window.clearTimeout(timer)
       task?.cancel()
     }
   }, [near, pdf, number, width])

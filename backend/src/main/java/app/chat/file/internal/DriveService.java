@@ -441,6 +441,51 @@ class DriveService implements DriveLookup {
         }
     }
 
+    /** 断网时改的另存的那一份；mine 是放在「我的文件」最上层 */
+    record OfflineCopy(UUID id, String name, boolean mine) {
+    }
+
+    /**
+     * 断网时改的不能存回原来的文件（ADR-0040）：另存一份。原来在网盘或频道里、那个文件夹还能放东西就放在旁边，
+     * 不然（聊天里的附件、文件没了、没有权限了）放进「我的文件」
+     */
+    @Transactional
+    OfflineCopy keepOffline(UUID userId, UUID besideId, String name, String mimeType, java.nio.file.Path file) throws IOException {
+        long size = java.nio.file.Files.size(file);
+        Space space = null;
+        UUID parent = null;
+        var beside = besideId == null ? null : drive.find(besideId).orElse(null);
+        if (beside != null && beside.deletedAt() == null && roleOrNull(besideId, userId) != null) {
+            try {
+                // 别人网盘最上层的文件（parentId 空、不是频道的）旁边放不了
+                if (beside.parentId() != null || beside.channelId() != null || userId.equals(beside.ownerId())) {
+                    space = writableSpace(beside.parentId(), beside.channelId(), userId);
+                    parent = beside.parentId();
+                    checkRoom(space, size);
+                }
+            } catch (ApiException e) {
+                space = null;
+                parent = null;
+            }
+        }
+        if (space == null) {
+            space = new Space(userId, null);
+        }
+        claimRoom(space, size);
+        drive.lockSpace(space.id());
+        var key = attachments.storeFile(file, DocumentPreviews.MAX_PDF_BYTES);
+        try {
+            var row = ItemRow.created(UUID.randomUUID(), space.ownerId(), parent, false,
+                uniqueName(space.id(), parent, fileName(name)), key, null, mimeType, size, null, null, userId, space.channelId());
+            drive.insert(row);
+            notices.added(row, userId);
+            return new OfflineCopy(row.id(), row.name(), parent == null && userId.equals(space.ownerId()));
+        } catch (RuntimeException e) {
+            attachments.deleteQuietly(key, null);
+            throw e;
+        }
+    }
+
     /** 聊天里的一个附件存一份到我的网盘，或者某个频道的文件库（parentId 为空放最上层） */
     @Transactional
     ItemView saveAttachment(UUID userId, UUID attachmentId, UUID parentId, UUID channelId) {

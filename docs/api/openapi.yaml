@@ -3408,6 +3408,29 @@ paths:
         "404": { description: drive_item_not_found }
         "415": { description: not_editable（不是 docx、xlsx、pptx、pdf） }
 
+  /api/drive/items/{id}/offline:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      tags: [drive]
+      summary: 断网时改的（ADR-0040）现在能不能存成新的一版。聊天里的附件是 /api/files/{attachmentId}/offline，一样
+      parameters:
+        - { name: base, in: query, required: true, schema: { type: integer }, description: 断网前打开的是第几版 }
+        - { name: away, in: query, required: true, schema: { type: integer, format: int64 }, description: 断网到现在多少毫秒 }
+      responses:
+        "200": { description: "save 可以；busy 还有人开着或刚走，过几秒再问；copy 只能另存一份（别人改过、没有权限了、文件没了）", content: { application/json: { schema: { type: object, properties: { state: { type: string, enum: [save, busy, copy] } } } } } }
+        "503": { description: editing_unavailable }
+    post:
+      tags: [drive]
+      summary: 交上断网时改的整份内容，存成新的一版；不能存就另存一份
+      requestBody:
+        required: true
+        content: { multipart/form-data: { schema: { type: object, required: [file, base, away, send, name], properties: { file: { type: string, format: binary, description: 编辑器自己格式的内容 }, base: { type: integer }, away: { type: integer, format: int64 }, send: { type: string, format: uuid, description: 这份内容的编号，同一份只存一次 }, name: { type: string }, lang: { type: string }, copy: { type: boolean, description: 不等别人关掉了，另存一份 } } } } }
+      responses:
+        "200": { description: 存好了, content: { application/json: { schema: { type: object, properties: { copied: { type: boolean }, name: { type: string }, mine: { type: boolean, description: 另存在「我的文件」最上层 } } } } } }
+        "409": { description: offline_busy、drive_full、drive_team_full }
+        "422": { description: offline_not_content（不是编辑器的内容） }
+        "502": { description: offline_not_converted（没转成，过一会儿再试） }
+
   /api/drive/items/{id}/versions:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     get:

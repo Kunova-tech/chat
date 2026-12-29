@@ -3,13 +3,8 @@ package app.chat.file.internal;
 import app.chat.identity.UserDirectory;
 import app.chat.shared.web.ApiException;
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -57,10 +52,10 @@ class OfficeEditing {
     private final UserDirectory directory;
     private final OfficeProperties props;
     private final OfficeTokens tokens;
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    private final OfficeServer server;
 
     OfficeEditing(AttachmentVersions versions, DriveVersions driveVersions, AttachmentService service, AttachmentRepository attachments,
-                  UserDirectory directory, OfficeProperties props, OfficeTokens tokens) {
+                  UserDirectory directory, OfficeProperties props, OfficeTokens tokens, OfficeServer server) {
         this.versions = versions;
         this.driveVersions = driveVersions;
         this.service = service;
@@ -68,21 +63,22 @@ class OfficeEditing {
         this.directory = directory;
         this.props = props;
         this.tokens = tokens;
+        this.server = server;
     }
 
     Editor open(UUID attachmentId, UUID userId, EditorRequest request) {
         var row = versions.changeable(attachmentId, userId);
-        return editor("file", "", row.id(), row.version(), row.fileName(), row.size(), userId, request, null);
+        return editor(false, row.id(), row.version(), row.fileName(), row.size(), userId, request, null);
     }
 
     /** 「文件」页里的（个人网盘、分享给我的、频道文件库）：看得到就能打开，不能改的只能看 */
     Editor openDrive(UUID itemId, UUID userId, EditorRequest request) {
         var open = driveVersions.openable(userId, itemId);
         var row = open.row();
-        return editor("drive", DRIVE, row.id(), row.version(), row.name(), row.size(), userId, request, open.locked());
+        return editor(true, row.id(), row.version(), row.name(), row.size(), userId, request, open.locked());
     }
 
-    private Editor editor(String use, String prefix, UUID id, int version, String name, long size, UUID userId,
+    private Editor editor(boolean drive, UUID id, int version, String name, long size, UUID userId,
                           EditorRequest request, String locked) {
         boolean edit = locked == null;
         if (!props.configured()) {
@@ -94,7 +90,7 @@ class OfficeEditing {
         var extension = DocumentPreviews.extension(name);
         var person = directory.findAll(List.of(userId)).get(userId);
         boolean english = request.lang() != null && request.lang().toLowerCase(Locale.ROOT).startsWith("en");
-        var link = tokens.sign(Map.of("use", use, "id", id.toString(), "version", version,
+        var link = tokens.sign(Map.of("use", drive ? "drive" : "file", "id", id.toString(), "version", version,
             "exp", Instant.now().plus(FILE_LINK).getEpochSecond()));
         var config = new java.util.LinkedHashMap<String, Object>();
         config.put("type", request.mobile() ? "mobile" : "desktop");
@@ -103,7 +99,7 @@ class OfficeEditing {
         config.put("height", "100%");
         config.put("document", Map.of(
             "fileType", extension,
-            "key", prefix + id + "_" + version,
+            "key", key(drive, id, version),
             "title", name,
             "url", props.callbackUrl() + "/api/office/file?token=" + link,
             // 编辑器自带的聊天关掉：旁边就是聊天室
@@ -120,10 +116,17 @@ class OfficeEditing {
         return new Editor(props.url(), config, locked);
     }
 
+    /** 同一版打开的人在同一场里一起改 */
+    static String key(boolean drive, UUID id, int version) {
+        return (drive ? DRIVE : "") + id + "_" + version;
+    }
+
     private static Map<String, Object> customization(boolean dark) {
         var look = new java.util.HashMap<String, Object>(Map.of("autosave", true, "forcesave", false, "compactHeader", true,
-            "hideRightMenu", true, "feedback", false, "help", false, "features", Map.of("featuresTips", false),
+            "hideRightMenu", true, "feedback", false, "help", false, "suggestFeature", false, "features", Map.of("featuresTips", false),
             "uiTheme", dark ? "theme-dark" : "theme-light"));
+        // 点标志本来会去编辑器项目的网站，网址留空就不去了；标志照样显示
+        look.put("logo", Map.of("url", ""));
         // 宏和插件不许运行：文件是别人发来的
         look.putAll(Map.of("macros", false, "macrosMode", "disable", "plugins", false));
         return look;
@@ -162,7 +165,7 @@ class OfficeEditing {
         Path copy = null;
         try {
             copy = Files.createTempFile("office", ".tmp");
-            fetch(body.path("url").asString(""), copy);
+            server.fetch(body.path("url").asString(""), copy);
             boolean added = inDrive ? driveVersions.saveEdited(id, editor(body), copy) : versions.save(id, editor(body), copy);
             log.info("office.saved drive={} id={} status={} added={}", inDrive, id, status, added);
             return true;
@@ -179,39 +182,6 @@ class OfficeEditing {
                 } catch (IOException e) {
                     log.warn("office.temp_left");
                 }
-            }
-        }
-    }
-
-    /** 只到我们自己的文档服务器取（用它给的路径，不用它给的主机名），不跟着跳转 */
-    private void fetch(String url, Path target) throws IOException, InterruptedException {
-        var from = URI.create(url);
-        var path = from.getRawPath();
-        if (path == null || !path.startsWith("/cache/files/") || path.contains("..")) {
-            throw new IOException("unexpected path");
-        }
-        var request = HttpRequest.newBuilder(URI.create(props.apiUrl() + path
-                + (from.getRawQuery() == null ? "" : "?" + from.getRawQuery())))
-            .timeout(Duration.ofSeconds(60)).GET().build();
-        var response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
-        try (var in = response.body(); var out = Files.newOutputStream(target, StandardOpenOption.TRUNCATE_EXISTING)) {
-            if (response.statusCode() != 200) {
-                throw new IOException("status " + response.statusCode());
-            }
-            var head = in.readNBytes(4);
-            // Office 文件是 zip，PDF 以 %PDF 开头；别的（比如一页报错）不能当成新的一版
-            if (head.length < 4 || !(head[0] == 'P' && head[1] == 'K' || head[0] == '%' && head[1] == 'P')) {
-                throw new IOException("not a document");
-            }
-            out.write(head);
-            long left = DocumentPreviews.MAX_PDF_BYTES - head.length;
-            var buffer = new byte[64 * 1024];
-            for (int n; (n = in.read(buffer)) > 0; ) {
-                left -= n;
-                if (left < 0) {
-                    throw new IOException("too large");
-                }
-                out.write(buffer, 0, n);
             }
         }
     }

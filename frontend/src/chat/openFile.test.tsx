@@ -150,7 +150,7 @@ describe('opening files in a chat', () => {
     say('office:ready', undefined, 'https://evil.example')
     expect(post).not.toHaveBeenCalled()
     say('office:ready')
-    expect(post).toHaveBeenCalledWith({ type: 'office:open', config: { token: 'signed' } }, 'https://office.k.example')
+    expect(post).toHaveBeenCalledWith({ type: 'office:open', config: { token: 'signed' }, print: 'pages' }, 'https://office.k.example')
     say('office:opened')
     say('office:dirty', true)
     say('office:dirty', false)

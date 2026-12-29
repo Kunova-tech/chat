@@ -92,6 +92,8 @@ class FileEditTests extends IntegrationTest {
         assertThat(config.path("type").asString()).isEqualTo("mobile");
         assertThat(config.path("documentType").asString()).isEqualTo("cell");
         assertThat(config.path("editorConfig").path("user").path("name").asString()).isEqualTo("Ben");
+        // 点编辑器的标志不去别的网站
+        assertThat(config.path("editorConfig").path("customization").path("logo").path("url").asString("x")).isEmpty();
         var key = config.path("document").path("key").asString();
         // 两个人打开的是同一场
         assertThat(t.amy().post(url + "/editor", Map.of("mobile", false, "dark", false)).json().path("config")
@@ -190,6 +192,95 @@ class FileEditTests extends IntegrationTest {
     }
 
     /** 「文件」页里的：同一套编辑器，存成网盘文件的新的一版 */
+    private static final byte[] CONTENT = "XLSY;v2;4;AAAA".getBytes(StandardCharsets.UTF_8);
+
+    private ApiClient.Response offline(ApiClient who, String url, int base, long away, UUID send, boolean copy, byte[] content) {
+        return who.upload(url + "/offline?base=" + base + "&away=" + away + "&send=" + send + "&copy=" + copy
+            + "&name=stock.xlsx&lang=zh", "content.bin", "application/octet-stream", content);
+    }
+
+    private static String state(ApiClient who, String url, int base, long away) {
+        return who.get(url + "/offline?base=" + base + "&away=" + away).json().path("state").asString();
+    }
+
+    /** 断网时改的（ADR-0040）：没别人动过就是新的一版，不然另存一份，不盖掉 */
+    @Test
+    void offlineEditsNeverOverwriteOthers() throws Exception {
+        FakeOffice.fetcher = link -> client().get(link.substring("http://backend.test".length())).body();
+        var t = chat();
+        var file = send(t.amy(), t.id(), "stock.xlsx", book("8"));
+        var url = "/api/files/" + file[0];
+
+        // 还有人开着、刚走还没存好：等着；没有了才能存
+        FakeOffice.session(file[0] + "_1", true);
+        assertThat(state(t.ben(), url, 1, 5000)).isEqualTo("busy");
+        assertThat(offline(t.ben(), url, 1, 5000, UUID.randomUUID(), false, CONTENT).json().path("code").asString()).isEqualTo("offline_busy");
+        FakeOffice.session(file[0] + "_1", false);
+        assertThat(state(t.ben(), url, 1, 5000)).isEqualTo("busy");
+        FakeOffice.session(file[0] + "_1", null);
+        assertThat(state(t.ben(), url, 1, 5000)).isEqualTo("save");
+
+        assertThat(offline(t.ben(), url, 1, 5000, UUID.randomUUID(), false, "PK..".getBytes(StandardCharsets.UTF_8)).status()).isEqualTo(422);
+        FakeOffice.converted = book("20");
+        var send = UUID.randomUUID();
+        var saved = offline(t.ben(), url, 1, 5000, send, false, CONTENT);
+        assertThat(saved.status()).as(saved.body()).isEqualTo(200);
+        assertThat(saved.json().path("copied").asBoolean(true)).isFalse();
+        assertThat(FakeOffice.handed).isEqualTo("XLSY;v2;4;AAAA");
+        // 回答丢了、同一份再传一次：不会多一版，也不会另存
+        assertThat(offline(t.ben(), url, 1, 5000, send, false, CONTENT).json().path("copied").asBoolean(true)).isFalse();
+        var history = t.amy().get(url + "/versions").json();
+        assertThat(history.path("version").asInt()).isEqualTo(2);
+        assertThat(history.path("versions").get(0).path("byName").asString()).isEqualTo("Ben");
+
+        // 断线前改的由文档服务器替他存成了第 2 版：这份内容里都有，接着存；断网很久以后才有的第 2 版就不是
+        assertThat(state(t.ben(), url, 1, 5000)).isEqualTo("save");
+        assertThat(state(t.ben(), url, 1, 600_000)).isEqualTo("copy");
+        // 别人断网前打开的是第 1 版，第 2 版是 Ben 改的：Amy 的另存进「我的文件」
+        assertThat(state(t.amy(), url, 1, 5000)).isEqualTo("copy");
+        FakeOffice.converted = book("99");
+        var copied = offline(t.amy(), url, 1, 5000, UUID.randomUUID(), false, CONTENT).json();
+        assertThat(copied.path("copied").asBoolean()).isTrue();
+        assertThat(copied.path("mine").asBoolean()).isTrue();
+        assertThat(copied.path("name").asString()).isEqualTo("stock（Amy断网时改的）.xlsx");
+        assertThat(t.amy().get(url + "/versions").json().path("version").asInt()).isEqualTo(2);
+        assertThat(t.amy().get("/api/drive/items").body()).contains("stock（Amy断网时改的）.xlsx");
+        // 不在这个聊天里的人什么也碰不到
+        assertThat(state(t.stranger(), url, 1, 0)).isEqualTo("copy");
+        assertThat(client().get(url + "/offline?base=1&away=0").status()).isEqualTo(401);
+    }
+
+    @Test
+    void offlineDriveEditsAreKeptBesideTheFile() throws Exception {
+        FakeOffice.fetcher = link -> client().get(link.substring("http://backend.test".length())).body();
+        var t = chat();
+        var folder = t.amy().post("/api/drive/folders", Map.of("name", "补货")).json().path("id").asString();
+        var id = t.amy().upload("/api/drive/files?parentId=" + folder, "stock.xlsx", "application/octet-stream", book("8")).json().path("id").asString();
+        var url = "/api/drive/items/" + id;
+        t.amy().put(url + "/shares", Map.of("entries", List.of(Map.of("type", "user", "id", t.benId(), "role", "editor"))));
+
+        FakeOffice.converted = book("20");
+        assertThat(offline(t.ben(), url, 1, 5000, UUID.randomUUID(), false, CONTENT).json().path("copied").asBoolean(true)).isFalse();
+        assertThat(t.amy().get(url + "/versions").json().path("current").asInt()).isEqualTo(2);
+        // 一直有人开着，不等了：另存一份。Amy 的放在同一个文件夹，Ben 只能动这一个文件，放进他自己的「我的文件」
+        FakeOffice.session("drive-" + id + "_2", true);
+        FakeOffice.converted = book("30");
+        var beside = offline(t.amy(), url, 2, 5000, UUID.randomUUID(), true, CONTENT).json();
+        assertThat(beside.path("copied").asBoolean()).isTrue();
+        assertThat(beside.path("mine").asBoolean()).isFalse();
+        assertThat(t.amy().get("/api/drive/items?folder=" + folder).body()).contains("stock（Amy断网时改的）.xlsx");
+        var own = offline(t.ben(), url, 2, 5000, UUID.randomUUID(), true, CONTENT);
+        assertThat(own.status()).as(own.body()).isEqualTo(200);
+        assertThat(own.json().path("mine").asBoolean()).isTrue();
+        FakeOffice.session("drive-" + id + "_2", null);
+
+        // 只能看的、文件进了回收站的：也不丢
+        t.amy().put(url + "/shares", Map.of("entries", List.of(Map.of("type", "user", "id", t.benId(), "role", "viewer"))));
+        assertThat(state(t.ben(), url, 2, 5000)).isEqualTo("copy");
+        t.amy().delete(url);
+        assertThat(offline(t.amy(), url, 2, 5000, UUID.randomUUID(), false, CONTENT).json().path("copied").asBoolean()).isTrue();
+    }
+
     @Test
     void driveFilesAreEditedByThoseWhoMay() throws Exception {
         var t = chat();
