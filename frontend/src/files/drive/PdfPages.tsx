@@ -5,6 +5,7 @@ import { ApiError } from '../../api/client'
 import { openPdf } from '../../lib/pdf'
 import { ErrorNotice } from '../../ui/ErrorNotice'
 import { MinusIcon, PlusIcon } from '../../ui/icons'
+import { useMediaQuery } from '../../chat/useMediaQuery'
 import { usePinchZoom } from './usePinchZoom'
 
 async function loadPdf(url: string): Promise<PDFDocumentProxy> {
@@ -106,7 +107,7 @@ function Page({ pdf, number, width, shape, thumb = false }: {
 
 /**
  * PDF 一页一页往下排（Word、Excel、PPT 是服务器转成的 PDF）。电脑上左边一列小图，点了跳到那一页；
- * 下面是第几页和缩放，手机上还能两指放大。
+ * 下面是第几页和缩放；手机上两指放大，只写第几页。
  * onPage：正在看第几页（写评论时用）；marks：每页有几条评论，页旁边标出来，点了是 onMark；
  * jump：外面要跳到哪一页（at 变了就跳一次）。
  * pane：在聊天旁边打开的（chat/FilePane.tsx），不画小图、不写第几页（外面写），标出正在看的那页，点一页就算看那页；
@@ -124,6 +125,8 @@ export function PdfPages({ url, narrow, onPage, marks, onMark, jump, pane = fals
   status?: (error: unknown) => ReactNode
 }) {
   const { t } = useTranslation()
+  /** 手指能两指放大，不用放大缩小那一条 */
+  const fingers = useMediaQuery('(pointer: coarse)') && narrow
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [current, setCurrent] = useState(1)
@@ -271,6 +274,9 @@ export function PdfPages({ url, narrow, onPage, marks, onMark, jump, pane = fals
         ))}
         </div>
       </div>
+      {fingers ? !pane && pages.length > 1 && (
+        <p className="pdf-pill" aria-label={t('drive.preview.pageOf', { n: current, total: pdf.numPages })}>{current} / {pdf.numPages}</p>
+      ) : (
       <div className="pdf-bar">
         {!pane && <span>{t('drive.preview.pageOf', { n: current, total: pdf.numPages })}</span>}
         {!pane && <span className="pdf-bar-sep" />}
@@ -288,6 +294,7 @@ export function PdfPages({ url, narrow, onPage, marks, onMark, jump, pane = fals
           <PlusIcon />
         </button>
       </div>
+      )}
     </div>
   )
 }

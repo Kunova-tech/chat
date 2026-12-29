@@ -264,6 +264,41 @@ describe('preview, recent and search', () => {
     expect(within(now.viewer).getByText('你只能看，不能改')).toBeInTheDocument()
   }, 15_000)
 
+  it('onAPhoneTheHeaderHasUndoAndTheMenuTalksToTheEditor', async () => {
+    stubViewport(true)
+    const { handler } = backend()
+    const h = { hidden: true }
+    renderAt('/files/channel/c1', (url, init) =>
+      /\/editor$/.test(url) ? { status: 200, body: { url: 'https://office.k.example', config: { token: 'x' }, locked: null } } : handler(url, init))
+    fireEvent.click((await screen.findAllByRole('button', { name: /需求说明\.docx/ }))[0])
+    const viewer = await waitFor(() => {
+      const found = document.querySelector('dialog.drive-preview') as HTMLElement
+      expect(found?.querySelector('iframe')).not.toBeNull()
+      return found
+    })
+    const frame = viewer.querySelector('iframe')!
+    const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+    const say = (type: string, value?: unknown) =>
+      act(() => void window.dispatchEvent(new MessageEvent('message', { data: { type, value }, origin: 'https://office.k.example', source: frame.contentWindow })))
+    say('office:ready')
+    expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'office:open', phone: { asks: ['comments', 'send'] } }), 'https://office.k.example')
+    say('office:opened')
+    // Word 先是看：没有撤销；点了「编辑」才有，能撤销了才点得动
+    expect(within(viewer).queryByRole('button', { name: '撤销', ...h })).not.toBeInTheDocument()
+    say('office:phone', { editing: true })
+    expect(within(viewer).getByRole('button', { name: '撤销', ...h })).toBeDisabled()
+    say('office:phone', { undo: true })
+    fireEvent.click(within(viewer).getByRole('button', { name: '撤销', ...h }))
+    expect(post).toHaveBeenLastCalledWith({ type: 'office:do', value: 'undo' }, 'https://office.k.example')
+    // ⋯ 从下面升起：查找交给编辑器
+    fireEvent.click(within(viewer).getByRole('button', { name: '更多操作', ...h }))
+    fireEvent.click(await within(viewer).findByRole('button', { name: '查找', ...h }))
+    expect(post).toHaveBeenLastCalledWith({ type: 'office:do', value: 'find' }, 'https://office.k.example')
+    // 底部那一排的「评论」交回来
+    say('office:ask', 'comments')
+    expect(await within(viewer).findByPlaceholderText(/写点什么/)).toBeInTheDocument()
+  })
+
   it('fallsBackToThePreviewWhenThereIsNoEditor', async () => {
     const { handler, state } = backend()
     renderAt('/files/channel/c1', (url, init) =>

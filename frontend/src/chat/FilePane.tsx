@@ -10,10 +10,10 @@ import { FileBadgeIcon } from '../files/parts'
 import '../styles/files.css'
 import { PdfPages } from '../files/drive/PdfPages'
 import { errorMessage } from '../lib/errors'
-import { ArrowLeftIcon, CloseIcon, DownloadIcon, FolderIcon, ForwardIcon, MaximizeIcon, MinimizeIcon, MoreIcon, PencilIcon, HistoryIcon, ReplyIcon } from '../ui/icons'
+import { ArrowLeftIcon, CloseIcon, DownloadIcon, FolderIcon, ForwardIcon, MaximizeIcon, MinimizeIcon, MoreIcon, PencilIcon, HistoryIcon, ReplyIcon, UndoIcon } from '../ui/icons'
 import { ApiError } from '../api/client'
 import { ConvoMenu } from './ConvoMenu'
-import { FileEditor } from './FileEditor'
+import { FileEditor, type PhoneState } from './FileEditor'
 import { FileHistoryDialog } from './FileHistoryDialog'
 import { startFileQuote } from './fileQuoteDraft'
 import { ForwardDialog } from './ForwardDialog'
@@ -60,6 +60,7 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
   const work = useFileEditing()
   const { editing, finishing, waiting } = work
   const [historyOpen, setHistoryOpen] = useState(false)
+  const [touch, setTouch] = useState<PhoneState>({ undo: false, editing: false })
   const wasWide = useRef(false)
   const { data: history, refetch } = useFileHistory(file.id, versioned, work.pollMs)
   // 消息推来了更新的版本（别人改的）：重新问一次
@@ -148,6 +149,11 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
                 latest > 1 ? ` · ${t('drive.versions.number', { n: shown.version })}` : ''}`}
           </p>
         </div>
+        {editing && phone && (
+          <button type="button" className="icon-button" aria-label={t('openFile.undo')} disabled={!touch.undo} onClick={() => work.editor.current?.run('undo')}>
+            <UndoIcon />
+          </button>
+        )}
         {editing ? (
           <button type="button" className="btn btn-primary btn-small" disabled={finishing} onClick={close}>{t('openFile.done')}</button>
         ) : (
@@ -194,7 +200,8 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
       )}
       {/* key：换了文件、换了一版从头来，不带上一个文件看到哪、选了哪格 */}
       {editing ? (
-        <FileEditor ref={work.editor} url={`/api/files/${file.id}/editor`} name={file.fileName} phone={phone} onDirty={work.onDirty} onOffline={work.onOffline}
+        <FileEditor ref={work.editor} url={`/api/files/${file.id}/editor`} name={file.fileName} phone={phone} phoneBar={{ asks: [], start: 'edit' }} onPhone={setTouch}
+          onDirty={work.onDirty} onOffline={work.onOffline}
           status={(failed, retry) => <EditorStatus failed={failed} retry={retry} />} />
       ) : file.size > MAX_OPEN_BYTES
         ? <Status title={t('openFile.tooLarge')} text={t('openFile.tooLargeText')} action={download} />

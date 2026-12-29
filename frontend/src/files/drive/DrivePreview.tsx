@@ -20,8 +20,9 @@ import { useImageLoaded } from '../../lib/useImageLoaded'
 import { ApiError } from '../../api/client'
 import { errorMessage } from '../../lib/errors'
 import { ConvoMenu, type ConvoMenuItem } from '../../chat/ConvoMenu'
-import { FileEditor } from '../../chat/FileEditor'
+import { FileEditor, type PhoneState } from '../../chat/FileEditor'
 import { EditorStatus } from '../../chat/FilePane'
+import { printMode, printPdf } from '../../chat/printPdf'
 import { useFileEditing } from '../../chat/useFileEditing'
 import { useWarmOffice } from '../../chat/warmOffice'
 import type { MenuPicture } from '../../chat/imageMenu'
@@ -38,13 +39,17 @@ import {
   InfoIcon,
   MoreIcon,
   PencilIcon,
+  PrinterIcon,
+  SearchIcon,
   SendIcon,
+  UndoIcon,
   UsersIcon,
 } from '../../ui/icons'
 import { FileBadgeIcon } from '../parts'
 import { CommentsPanel } from './CommentsPanel'
 import { DriveVideo } from './DriveVideo'
 import { PdfPages } from './PdfPages'
+import { PhoneFileMenu, type PhoneFileAction } from './PhoneFileMenu'
 import { VersionsPanel } from './VersionsPanel'
 
 const OFFICE = /\.(docx?|odt|rtf|xlsx?|ods|csv|pptx?|odp)$/i
@@ -52,6 +57,7 @@ const OFFICE = /\.(docx?|odt|rtf|xlsx?|ods|csv|pptx?|odp)$/i
 const EDITABLE = /\.(docx|xlsx|pptx|pdf)$/i
 /** 点开就直接进编辑器的：不用先看转成 PDF 的预览（Excel 转成 PDF 会切成几十页） */
 const DIRECT = /\.(docx|xlsx|pptx)$/i
+const WORD = /\.docx$/i
 const isPdf = (i: DriveItem) => i.mimeType === 'application/pdf' || /\.pdf$/i.test(i.name)
 const isVideo = (i: DriveItem) => !!i.mimeType?.startsWith('video/')
 
@@ -109,6 +115,11 @@ export function DrivePreview({
   /** ⋯ 菜单开在哪；挂进这个弹窗里，不然被弹窗盖住 */
   const [more, setMore] = useState<{ x: number; y: number; into: Element } | null>(null)
   const moreButton = useRef<HTMLButtonElement>(null)
+  /** 手机上 ⋯ 从下面升起的那张单子 */
+  const [sheet, setSheet] = useState(false)
+  const [touch, setTouch] = useState<PhoneState>({ undo: false, editing: false })
+  /** 正在准备打印 PDF：画到第几页了 */
+  const [printing, setPrinting] = useState<{ n: number; total: number } | null>(null)
   // 正在放的视频（不是视频时是 null）；点开预览时点的那个是视频就直接开始放
   const video = useRef<VideoControls | null>(null)
   const [openedId] = useState(item?.id)
@@ -219,9 +230,10 @@ export function DrivePreview({
     if (d && !d.open && typeof d.showModal === 'function') {
       d.showModal()
       // 焦点本来落在第一个按钮上，按空格会按到它：看视频时放在预览自己身上，空格就是播放 / 暂停
-      if (video.current) d.focus()
+      // 手机上也不落在返回键上：一打开它就带着一圈框
+      if (video.current || narrow) d.focus()
     }
-  }, [])
+  }, [narrow])
 
   useEffect(() => {
     if (item) void markOpened(item.id)
@@ -275,6 +287,8 @@ export function DrivePreview({
   )
   const office = OFFICE.test(item.name)
   const pdfLike = isPdf(item) || office
+  /** 手机上看 PDF 跟着应用的深浅色；图片、视频还是深色 */
+  const paper = narrow && !direct && pdfLike
   const open = comments.data?.open ?? item.comments ?? 0
   const contentUrl = old ? versionContentUrl(item.id, old.id!) : driveContentUrl(item.id)
   const downloadUrl = old ? versionContentUrl(item.id, old.id!, true) : driveContentUrl(item.id, true)
@@ -295,14 +309,34 @@ export function DrivePreview({
     a.download = item.name
     a.click()
   }
+  const sendToChat = () => onSend && void withLatest(() => onSend(item))
+  /** 手机上打印 PDF：画成一页一页再打印。编辑器里的由编辑器做 */
+  const printFile = () => {
+    setPrinting({ n: 0, total: 0 })
+    fetch(old ? contentUrl : drivePreviewUrl(item.id), { credentials: 'include' })
+      .then((r) => r.ok ? r.arrayBuffer() : Promise.reject(new ApiError(r.status, 'unknown')))
+      .then((data) => printPdf(data, true, (n, total) => setPrinting({ n, total })))
+      .catch(() => setProblem(new ApiError(0, 'network')))
+      .finally(() => setPrinting(null))
+  }
+  const inEditor = direct && !old && ready !== null && !pausing
+  /** 手机上 ⋯ 里的两组 */
+  const rows: PhoneFileAction[][] = [
+    [
+      { key: 'comments', label: t('drive.comments.title'), value: open > 0 ? String(open) : '', icon: <CommentIcon />, act: () => setPanel('comments') },
+      { key: 'versions', label: t('drive.versions.title'), value: t('drive.versions.number', { n: latest }), icon: <HistoryIcon />, act: () => setPanel('versions') },
+      ...(onShare ? [{ key: 'share', label: t('drive.share'), icon: <UsersIcon />, act: () => onShare(item) }] : []),
+      ...(onSend ? [{ key: 'send', label: t('drive.sendToChat'), icon: <SendIcon />, act: sendToChat }] : []),
+    ],
+    [
+      ...(inEditor ? [{ key: 'find', label: t('openFile.find'), icon: <SearchIcon />, act: () => work.editor.current?.run('find') }] : []),
+      { key: 'download', label: isVideo(item) ? t('files.downloadOriginalVideo') : t('files.download'), icon: <DownloadIcon />,
+        act: () => (old ? download() : void withLatest(download)) },
+      ...(inEditor ? [{ key: 'print', label: t('openFile.print'), icon: <PrinterIcon />, act: () => work.editor.current?.run('print') }]
+        : isPdf(item) && !old && printMode(true) === 'pages' ? [{ key: 'print', label: t('openFile.print'), icon: <PrinterIcon />, act: printFile }] : []),
+    ],
+  ]
   const menu: ConvoMenuItem[] = [
-    ...(narrow
-      ? [
-          { key: 'comments', label: commentsLabel, icon: <CommentIcon />, onSelect: () => setPanel('comments') },
-          { key: 'versions', label: t('drive.versions.title'), icon: <HistoryIcon />, onSelect: () => setPanel('versions') },
-          ...(onShare ? [{ key: 'share', label: t('drive.share'), icon: <UsersIcon />, onSelect: () => onShare(item) }] : []),
-        ]
-      : []),
     ...(onSend ? [{ key: 'send', label: t('drive.sendToChat'), icon: <SendIcon />, onSelect: () => void withLatest(() => onSend(item)) }] : []),
     {
       key: 'download',
@@ -312,8 +346,10 @@ export function DrivePreview({
     },
   ]
   const moreMenu = (
-    <button ref={moreButton} type="button" className="drive-preview-btn" aria-label={t('drive.preview.actions')} aria-haspopup="menu" aria-expanded={more !== null}
+    <button ref={moreButton} type="button" className="drive-preview-btn" aria-label={t('drive.preview.actions')} aria-haspopup={narrow ? 'dialog' : 'menu'}
+      aria-expanded={narrow ? undefined : more !== null}
       onClick={(e) => {
+        if (narrow) return setSheet(true)
         const box = e.currentTarget.getBoundingClientRect()
         setMore(more ? null : { x: box.right, y: box.bottom + 6, into: e.currentTarget.closest('dialog')! })
       }}>
@@ -324,10 +360,11 @@ export function DrivePreview({
   return (
     <dialog
       ref={dialog}
-      className={`drive-preview${panel ? ' has-side' : ''}${direct ? ' is-direct' : ''}`}
+      className={`drive-preview${panel ? ' has-side' : ''}${direct || paper ? ' is-direct' : ''}${paper ? ' is-paper' : ''}`}
       aria-label={t('drive.preview.title', { name: item.name })}
       tabIndex={-1}
       onCancel={(e) => {
+        if (e.target !== e.currentTarget) return
         e.preventDefault()
         close()
       }}
@@ -353,16 +390,15 @@ export function DrivePreview({
         )}
         {editing && !direct ? (
           <button type="button" className="btn btn-primary btn-small" disabled={finishing} onClick={close}>{t('openFile.done')}</button>
-        ) : narrow && direct ? moreMenu : narrow ? (
-          <button
-            type="button"
-            className="drive-preview-btn"
-            aria-label={t('drive.versions.title')}
-            aria-pressed={panel === 'versions'}
-            onClick={() => toggle('versions')}
-          >
-            <HistoryIcon />
-          </button>
+        ) : narrow ? (
+          <>
+            {inEditor && ready === 'edit' && (touch.editing || !WORD.test(item.name)) && (
+              <button type="button" className="drive-preview-btn" aria-label={t('openFile.undo')} disabled={!touch.undo} onClick={() => work.editor.current?.run('undo')}>
+                <UndoIcon />
+              </button>
+            )}
+            {moreMenu}
+          </>
         ) : (
           <>
             <button type="button" className="drive-preview-action" aria-pressed={panel === 'comments'} onClick={() => toggle('comments')}>
@@ -388,6 +424,8 @@ export function DrivePreview({
         <div className="drive-preview-stage">
         {editing && (
           <FileEditor ref={work.editor} url={`/api/drive/items/${item.id}/editor`} name={item.name} phone={narrow}
+            phoneBar={{ asks: onSend ? ['comments', 'send'] : ['comments'] }} onPhone={setTouch}
+            onAsk={(what) => (what === 'send' ? sendToChat() : setPanel('comments'))}
             onOffline={(now) => {
               work.onOffline(now)
               setDirty(false)
@@ -491,6 +529,17 @@ export function DrivePreview({
       {items.length > 1 && !narrow && !panel && !editing && (
         <p className="drive-preview-count">{t('drive.preview.fileOf', { n: index + 1, total: items.length })}</p>
       )}
+      {narrow && (
+        <PhoneFileMenu open={sheet} name={item.name} groups={rows} onClose={() => setSheet(false)} />
+      )}
+      {printing && (
+        <div className="file-pane-editor-wait is-sending">
+          <div className="file-pane-status" role="status">
+            <span className="file-pane-spinner" aria-hidden="true" />
+            <strong>{printing.total ? t('openFile.printing', printing) : t('drive.preview.loading')}</strong>
+          </div>
+        </div>
+      )}
       {more && (
         <ConvoMenu x={more.x} y={more.y} alignRight label={t('drive.preview.actions')} items={menu} container={more.into}
           onClose={(focus) => {
@@ -520,7 +569,7 @@ export function DrivePreview({
             <DownloadIcon />
             {t('files.download')}
           </a>
-          {items.length > 1 && (
+          {items.length > 1 && !paper && (
             <span className="drive-preview-swipe">
               <button type="button" aria-label={t('drive.preview.prev')} disabled={index === 0} onClick={() => show(index - 1)}>
                 <ChevronLeftIcon />

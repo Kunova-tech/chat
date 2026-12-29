@@ -1547,6 +1547,68 @@ h1.files-heading {
   white-space: nowrap;
 }
 
+/* 手机上：正在看第几页 */
+.pdf-pill {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 99px;
+  background: rgb(12 18 36 / 82%);
+  color: #fff;
+  font-size: var(--text-xs);
+  pointer-events: none;
+}
+
+/* 手机上 ⋯ 升起来的单子：文件名、完成，下面两组 */
+.file-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  margin-bottom: 6px;
+  padding-left: 4px;
+  font-size: var(--text-md);
+  font-weight: 650;
+}
+
+.file-sheet-head p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.file-sheet-head button {
+  height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--accent-text);
+  font: inherit;
+}
+
+.file-sheet-head ~ .me-list {
+  flex: none;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--deep-2);
+}
+
+.file-sheet-head ~ .me-list + .me-list {
+  margin-top: 12px;
+}
+
+.file-sheet-head ~ .me-list .me-row {
+  min-height: 50px;
+  padding: 0 14px;
+  border-radius: 0;
+}
+
+.file-sheet-head ~ .me-list .me-row + .me-row {
+  border-top: 1px solid var(--line);
+}
+
 .pdf-bar-sep {
   width: 1px;
   height: 18px;
@@ -1627,19 +1689,24 @@ h1.files-heading {
     /* 高度连着 iPhone 底部的安全区一起算，不然图标会被挤出去切掉一半 */
     height: calc(64px + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom);
-    border-top: 1px solid rgb(255 255 255 / 8%);
+    border-top: 1px solid color-mix(in srgb, currentcolor 10%, transparent);
   }
 
   .drive-preview-tabs > button,
   .drive-preview-tabs > a {
     display: grid;
+    flex: 1;
+    align-content: center;
     justify-items: center;
-    gap: 3px;
+    gap: 2px;
+    min-width: 0;
+    height: 52px;
     border: 0;
+    border-radius: 12px;
     background: none;
     color: inherit;
     font: inherit;
-    font-size: 11px;
+    font-size: 12px;
     text-decoration: none;
   }
 
@@ -2220,7 +2287,55 @@ h1.files-heading {
   }
 
   .drive-preview-tabs > button[aria-pressed='true'] {
-    color: #a9b4ff;
+    color: var(--accent-text);
+  }
+
+  /* 手机上：让开刘海和底部横条；键盘弹出时跟着可见区域变矮，编辑器底部那一排贴着键盘 */
+  .drive-preview {
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .drive-preview.is-direct:not(.is-paper) {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  :root[data-keyboard] :is(.drive-preview, .file-pane.is-phone) {
+    top: var(--vvt, 0px);
+    bottom: auto;
+    height: var(--vvh, 100dvh);
+    padding-bottom: 0;
+  }
+
+  .drive-preview-head {
+    height: 56px;
+    gap: 4px;
+  }
+
+  .drive-preview-head .drive-preview-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .drive-preview-head .drive-preview-btn:disabled {
+    opacity: 0.35;
+  }
+
+  .drive-preview:focus {
+    outline: 0;
+  }
+
+  /* PDF：跟着应用的深浅色 */
+  .is-direct.is-paper .drive-preview-body {
+    background: #0a1120;
+    color: var(--mist);
+  }
+
+  [data-theme='light'] .is-direct.is-paper .drive-preview-body {
+    background: #dfe2ee;
+  }
+
+  .pdf-scroll {
+    padding-bottom: 20px;
   }
 
   .pdf-mark {

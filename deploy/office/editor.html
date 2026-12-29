@@ -9,9 +9,10 @@
 <style>html, body { margin: 0; height: 100%; overflow: hidden } #editor { height: 100% }</style>
 <div id="editor"></div>
 <script src="../api.js"></script>
+<script src="phone.js?v=1"></script>
 <script>
   // 只听外面那层（哪些网站能把这个页面放进框里，由 frame-ancestors 管）。配置带着后端的签名，别处编的文档服务器不认
-  let origin = null, editor = null
+  let origin = null, editor = null, phone = null
   /** 有没有还没送到服务器的改动 */
   let unsent = false
   /** 断网了、改动只在这台设备上：交出去的是第几次改动。没断是 null */
@@ -157,14 +158,30 @@
       tell('finishing')
       return
     }
+    // 聊天室那条标题上的撤销、⋯ 里的查找和打印
+    if (e.data.type === 'office:do' && e.origin === origin) return phone?.run(e.data.value)
     if (e.data.type !== 'office:open' || editor) return
     origin = e.origin
     const config = e.data.config
     printing = e.data.print ?? printing
+    if (e.data.phone && window.PhoneFrame) {
+      phone = PhoneFrame({ ...e.data.phone, kind: config.documentType, view: config.editorConfig.mode !== 'edit', lang: config.editorConfig.lang,
+        dark: config.editorConfig.customization?.uiTheme === 'theme-dark', tell })
+    }
+    const dress = (step) => {
+      try {
+        phone?.[step]()
+      } catch (reason) {
+        console.warn('phone', step, reason)
+      }
+    }
     const offline = config.editorConfig.mode === 'edit' && config.documentType !== 'pdf'
     config.events = {
       // 编辑器的界面出来了，文件还在读：外面把「正在打开」拿掉，它自己的进度、提示才看得见
-      onAppReady: () => tell('app'),
+      onAppReady: () => {
+        dress('dress')
+        tell('app')
+      },
       onDocumentReady: () => {
         try {
           takeOverPrinting()
@@ -176,6 +193,7 @@
         } catch (reason) {
           console.warn('offline', reason)
         }
+        dress('ready')
         tell('opened')
       },
       onDocumentStateChange: (x) => {

@@ -228,7 +228,7 @@ MAIL_FROM="Chat <你的地址@gmail.com>"
 - **「编辑器打不开」**：先看 healthcheck，再看证书（浏览器直接打开上面那个地址）。
 - **关掉**：`.env` 里 `OFFICE_URL` 清空，`docker compose up -d`。改好的版本都还在。
 - **换密钥**：改 `OFFICE_JWT_SECRET` 后 `up -d`，正在编辑的人要重新打开。
-- **升级**：镜像按 sha256 固定。换新的要同时改 `compose.office.yml` 和 `compose.dev.yml`，再跑一遍 `E2E_OFFICE=1` 的 `edit-files`。
+- **升级**：镜像按 sha256 固定。换新的要同时改 `compose.office.yml` 和 `compose.dev.yml`，再跑一遍 `E2E_OFFICE=1` 的 `edit-files`，并在手机大小里把 Word、Excel、PPT 各打开看一眼（`deploy/office/phone.js` 靠编辑器页面里的 class）。
 - **换成 ONLYOFFICE 企业版**：换镜像、放许可证，把挂载路径里的 `euro-office` 改成 `onlyoffice`；密钥和网址不变。
 
 开发：`docker compose -f deploy/compose.dev.yml up -d office`（本机 8096 端口）。没起时点「编辑」会说编辑器打不开。

@@ -6,14 +6,24 @@ import { askOffline, BUSY_MS, holdOffline, noteOffline, sendOffline, tryLater, t
 import { printMode, printPdf } from './printPdf'
 import { EditorTimeout, type OfflineState } from './useFileEditing'
 
-/** 编辑器外框 deploy/office/editor.html 改了就加一：浏览器会一直缓存它 */
-const FRAME = '/web-apps/apps/api/documents/chat/editor.html?v=4'
+/** 编辑器外框 deploy/office/editor.html、phone.js 改了就加一：浏览器会一直缓存它 */
+const FRAME = '/web-apps/apps/api/documents/chat/editor.html?v=5'
 /** 这么久编辑器的界面还没出来就说打不开（网慢时第一次要下载十几 MB） */
 const PATIENCE = 90_000
 
 export interface FileEditorHandle {
   /** 要关了：正在打的那一格先算打完。编辑器收到了（或者等不到）就好。返回 true 是断网了，改动存在这台设备上 */
   finish: () => Promise<boolean>
+  /** 手机上：标题那一条、⋯ 里的撤销、查找、打印，交给编辑器做 */
+  run: (command: EditorCommand) => void
+}
+
+export type EditorCommand = 'undo' | 'find' | 'print'
+
+/** 手机上编辑器现在怎么样：能不能撤销，是不是正在改（Word 先是看，点了「编辑」才改） */
+export interface PhoneState {
+  undo: boolean
+  editing: boolean
 }
 
 interface Props {
@@ -23,6 +33,10 @@ interface Props {
   /** 文件名：断网时改的要另存时用 */
   name: string
   phone: boolean
+  /** 手机上底部那一排（画在外框里，deploy/office/phone.js）：asks 是要交回来做的，start 是 Word 一打开就改 */
+  phoneBar?: { asks: ('comments' | 'send')[]; start?: 'edit' }
+  onAsk?: (what: 'comments' | 'send') => void
+  onPhone?: (state: PhoneState) => void
   /** 有没有还没送到服务器的改动（true / false 轮着来） */
   onDirty: (dirty: boolean) => void
   /** 断网了没有（ADR-0040）；连上、传好、重新打开以后是 null */
@@ -39,7 +53,7 @@ interface Props {
  * 在线编辑器（ADR-0039）：文档服务器在自己的域名上，这里只放一个 iframe，用 postMessage 把配置交给它、听它说改了没有。
  * 大家都关掉以后约 10 秒，服务器存成新的一版
  */
-export function FileEditor({ ref, url, name, phone, onDirty, onOffline, onOpened, onUnavailable, status }: Props) {
+export function FileEditor({ ref, url, name, phone, phoneBar, onAsk, onPhone, onDirty, onOffline, onOpened, onUnavailable, status }: Props) {
   const { t, i18n } = useTranslation()
   const frame = useRef<HTMLIFrameElement>(null)
   const [attempt, setAttempt] = useState(0)
@@ -51,10 +65,10 @@ export function FileEditor({ ref, url, name, phone, onDirty, onOffline, onOpened
   const step = useRef(1)
   const [error, setError] = useState<unknown>(null)
   const dirty = useRef(onDirty)
-  const tell = useRef({ onOpened, onUnavailable, onOffline, name })
+  const tell = useRef({ onOpened, onUnavailable, onOffline, onAsk, onPhone, name })
   useEffect(() => {
     dirty.current = onDirty
-    tell.current = { onOpened, onUnavailable, onOffline, name }
+    tell.current = { onOpened, onUnavailable, onOffline, onAsk, onPhone, name }
   })
   /** 断网了：改动在这台设备上的那一份；stored 是存下来了没有 */
   const away = useRef<{ held: HeldOffline; changedAt: number; stored: Promise<boolean> } | null>(null)
@@ -78,6 +92,9 @@ export function FileEditor({ ref, url, name, phone, onDirty, onOffline, onOpened
       await away.current.stored
       return true
     },
+    run: (command) => {
+      if (setup && opened) frame.current?.contentWindow?.postMessage({ type: 'office:do', value: command }, new URL(setup.url).origin)
+    },
   }), [setup, opened])
   const flush = useRef((from: FileEditorSetup) => new Promise<void>((done) => {
     finished.current = done
@@ -94,9 +111,13 @@ export function FileEditor({ ref, url, name, phone, onDirty, onOffline, onOpened
 
   // 手机还是电脑、深色浅色、语言：打开时是什么就是什么，改到一半不换
   const how = useRef({ mobile: phone, dark: document.documentElement.dataset.theme === 'dark', lang: i18n.language })
+  const bar = useRef(phoneBar)
+  const now = useRef<PhoneState>({ undo: false, editing: false })
   useEffect(() => {
     let left = false
     step.current = 1
+    now.current = { undo: false, editing: false }
+    tell.current.onPhone?.(now.current)
     openFileEditor(url, how.current).then(
       (made) => {
         if (left) return
@@ -138,7 +159,9 @@ export function FileEditor({ ref, url, name, phone, onDirty, onOffline, onOpened
       const { type, value } = (e.data ?? {}) as { type?: string; value?: unknown }
       if (type === 'office:ready') {
         step.current = 3
-        frame.current.contentWindow!.postMessage({ type: 'office:open', config: setup.config, print: printMode(how.current.mobile) }, origin)
+        frame.current.contentWindow!.postMessage({
+          type: 'office:open', config: setup.config, print: printMode(how.current.mobile), ...(how.current.mobile && { phone: bar.current ?? { asks: [] } }),
+        }, origin)
       } else if (type === 'office:app') setShown(true)
       // 出错时编辑器自己会在里面写原因，要看得见
       else if (type === 'office:opened' || type === 'office:error') {
@@ -147,6 +170,10 @@ export function FileEditor({ ref, url, name, phone, onDirty, onOffline, onOpened
         if (type === 'office:opened') tell.current.onOpened?.(setup.locked ?? null)
       } else if (type === 'office:dirty') dirty.current(value === true)
       else if (type === 'office:finishing') finished.current?.()
+      else if (type === 'office:phone') {
+        now.current = { ...now.current, ...(value as Partial<PhoneState>) }
+        tell.current.onPhone?.(now.current)
+      } else if (type === 'office:ask') tell.current.onAsk?.(value as 'comments' | 'send')
       else if (type === 'office:outdated') retry()
       else if (type === 'office:print') {
         if (!(value instanceof ArrayBuffer)) return setPrinting('failed')

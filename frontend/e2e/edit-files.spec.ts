@@ -109,7 +109,7 @@ test('edit a file on the Files page; it becomes the next version', async ({ brow
   await page.keyboard.type('99', { delay: 80 })
   await shot(page, 'drive-editor')
   // 改到一半点「下载」：先存成新的一版，下到的是改好的，编辑器接着开
-  await preview.getByRole('button', { name: '更多操作' }).click()
+  await preview.getByRole('button', { name: '更多操作', exact: true }).click()
   await shot(page, 'drive-menu')
   const download = page.waitForEvent('download', { timeout: 45_000 })
   await preview.getByRole('menuitem', { name: '下载' }).click()
@@ -292,8 +292,8 @@ for (const phone of [false, true]) {
     await expect(page.locator('dialog.drive-preview').getByText('已保存')).toBeVisible({ timeout: 45_000 })
     await page.waitForTimeout(1500)
     if (phone) {
-      await editor(page).locator('#btn-settings').first().tap()
-      await editor(page).getByText('打印', { exact: true }).last().tap()
+      await page.getByRole('button', { name: '更多操作', exact: true }).tap()
+      await page.getByRole('button', { name: '打印' }).tap()
     } else {
       await editor(page).locator('#slot-btn-print, #slot-btn-dt-print').locator('button').first().click()
       await editor(page).getByRole('button', { name: /^(保存并)?打印$/ }).last().click()
@@ -302,3 +302,54 @@ for (const phone of [false, true]) {
     expect(downloads).toBe(0)
   })
 }
+
+test('on a phone: the bar at the bottom edits, undo is in the header, and the change becomes a new version', async ({ browser, request }) => {
+  test.setTimeout(100_000)
+  const user = await newEmployee(request, `掌上 ${Date.now()}`)
+  const context = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 3,
+    userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Mobile Safari/537.36' })
+  const page = await context.newPage()
+  await signInThroughUi(page, user.email, user.password)
+  const token = (await context.cookies()).find((c) => c.name === 'XSRF-TOKEN')?.value ?? ''
+  await page.request.post('/api/drive/files', { headers: { 'X-XSRF-TOKEN': token }, multipart: { file: { name: '补货.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: xlsx({ 补货明细: [['品项', 'J1'], ['鲜奶', 8]] }) } } })
+  await page.goto('/files')
+  await page.getByRole('button', { name: /补货\.xlsx/ }).first().click()
+  const preview = page.locator('dialog.drive-preview')
+  const frame = page.frameLocator('.file-pane-editor iframe')
+  await expect(preview.getByText('已保存')).toBeVisible({ timeout: 45_000 })
+  // 编辑器自己那排工具栏不出现，下面是带字的一排
+  await expect(editor(page).locator('#editor-navbar')).toBeHidden()
+  const undo = preview.getByRole('button', { name: '撤销' })
+  await expect(undo).toBeDisabled()
+  await frame.getByRole('button', { name: '改内容' }).tap()
+  await page.waitForTimeout(400)
+  await page.keyboard.type('9', { delay: 60 })
+  await frame.getByRole('button', { name: '收起' }).tap()
+  await expect(undo).toBeEnabled()
+  await undo.tap()
+  await expect(undo).toBeDisabled()
+  await frame.getByRole('button', { name: '改内容' }).tap()
+  await page.waitForTimeout(400)
+  await page.keyboard.type('7', { delay: 60 })
+  await frame.getByRole('button', { name: '收起' }).tap()
+  // 面板从下面升起，「完成」收起来
+  await frame.getByRole('button', { name: '格式' }).tap()
+  await expect(editor(page).getByText('文字颜色').filter({ visible: true }).first()).toBeVisible()
+  // 编辑器自己叠着两份「完成」，按位置点，和手指一样
+  await page.waitForTimeout(500)
+  const done = (await editor(page).locator('.sheet-modal.modal-in .sheet-close').filter({ visible: true }).first().boundingBox())!
+  await page.touchscreen.tap(done.x + done.width / 2, done.y + done.height / 2)
+  await expect(editor(page).locator('.sheet-modal.modal-in')).toHaveCount(0)
+  await frame.getByRole('button', { name: '插入' }).tap()
+  await expect(frame.getByRole('button', { name: '图表' })).toBeVisible()
+  await frame.getByRole('button', { name: '完成' }).tap()
+  await shot(page, 'phone-bar')
+  await preview.getByRole('button', { name: '返回' }).tap()
+  await expect(preview).toHaveCount(0, { timeout: 15_000 })
+  await page.waitForTimeout(12_000)
+  await page.reload()
+  await page.getByRole('button', { name: /补货\.xlsx/ }).first().click()
+  await preview.getByRole('button', { name: '更多操作', exact: true }).tap()
+  await expect(page.locator('.sheet').getByText('第 2 版')).toBeVisible({ timeout: 20_000 })
+})
