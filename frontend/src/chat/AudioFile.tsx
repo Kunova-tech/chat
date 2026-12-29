@@ -1,7 +1,6 @@
-import { useTranslation } from 'react-i18next'
 import { fileUrl } from '../api/files'
 import type { Attachment } from '../api/types'
-import { DownloadIcon } from '../ui/icons'
+import { FileDownload } from '../desktop/FileDownload'
 import { useAudioFile } from './useAudioFile'
 
 /**
@@ -18,7 +17,6 @@ export function AudioFile({ attachment: a, lang, ...next }: {
   onAutoPlayed?: () => void
   onEnded?: () => void
 }) {
-  const { t } = useTranslation()
   const { state, toggle, meta, label, glyph, bar } = useAudioFile(a, lang, next)
   return (
     <div className={`attachment-file attachment-audio is-${state}`}>
@@ -30,10 +28,7 @@ export function AudioFile({ attachment: a, lang, ...next }: {
         <span className="attachment-file-size">{meta}</span>
         {bar}
       </span>
-      <a className="attachment-audio-download" href={fileUrl(a.id, true)} download={a.fileName} title={t('chat.download')}
-        aria-label={`${t('chat.download')} ${a.fileName}`}>
-        <DownloadIcon className="attachment-file-download" />
-      </a>
+      <FileDownload url={fileUrl(a.id, true)} name={a.fileName} className="attachment-audio-download" />
     </div>
   )
 }

@@ -151,7 +151,36 @@ contextBridge.exposeInMainWorld('chatDesktop', {
   ringing: (info: { title: string; body: string }) =>
     ipcRenderer.send('ringing:start', { title: String(info?.title ?? ''), body: String(info?.body ?? '') }),
   stopRinging: () => ipcRenderer.send('ringing:stop'),
+  /** 0.8.0 起：「下载」列表。owner 是登录的账号 id，下的东西记在这个人名下；返回这个人在这台电脑上下过的，新的在前 */
+  getDownloads: (owner: string): Promise<DownloadView[]> => ipcRenderer.invoke('downloads:get', String(owner)),
+  /** 列表变了（开始下、下了多少、下完、清空）。返回取消监听的函数 */
+  onDownloads: (callback: (list: DownloadView[]) => void) => {
+    const listener = (_event: IpcRendererEvent, list: unknown) => {
+      if (Array.isArray(list)) callback(list as DownloadView[])
+    }
+    ipcRenderer.on('downloads:changed', listener)
+    return () => ipcRenderer.removeListener('downloads:changed', listener)
+  },
+  cancelDownload: (id: string) => ipcRenderer.send('downloads:cancel', String(id)),
+  retryDownload: (id: string) => ipcRenderer.send('downloads:retry', String(id)),
+  /** 在文件夹里选中下好的文件 */
+  showDownload: (id: string) => ipcRenderer.send('downloads:show', String(id)),
+  /** 清空记录，文件留着，正在下的留着 */
+  clearDownloads: () => ipcRenderer.send('downloads:clear'),
+  openDownloadsFolder: () => ipcRenderer.send('downloads:folder'),
 })
+
+/** 和 downloadBook.ts 的一样（preload 不能引用别的文件） */
+interface DownloadView {
+  id: string
+  url: string
+  name: string
+  size: number
+  received: number
+  state: 'active' | 'done' | 'failed'
+  at: number
+  missing: boolean
+}
 
 interface SnipShortcutState {
   shortcut: string

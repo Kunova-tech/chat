@@ -102,6 +102,13 @@ cd release/next; python -m http.server 8099 --bind 127.0.0.1
 不点也会自己装（0.7.0 起，`src/autoInstall.ts` 判断什么时候，`main.ts` 的 `installWhenQuiet`）：没人在用、网页也说不忙（`setBusyCheck`）才装，窗口照原来的样子回来；
 同一个版本只自己试一次（`userData/.update-attempt`），没装成就等人点，免得一直打开又关掉。Windows 关机时外壳收不到退出事件，所以不能指望「退出时装」。
 
+## 下载列表
+
+0.8.0 起，网页里的下载都记在 `%APPDATA%\chat-desktop\downloads.json`（`src/downloadBook.ts`，最多 200 条，按账号分开），网页画出来：
+按钮和列表 `frontend/src/desktop/DownloadsButton.tsx`，文件卡片上的进度 `FileDownload.tsx`，状态 `downloads.ts`。
+卡片靠下载地址认是哪个文件（`/api/files/{id}?download=true`，改过的文件带 `&version=`）。
+没下完就退出的，下次打开显示「没下完」，可以重试。开发时要看进度得自己限速：`enableNetworkEmulation` 对下载不管用，在前面放一个慢的代理。
+
 ## 截图
 
 全局快捷键默认 Alt+A（和微信一样；托盘菜单里也有「截图」，网页里点剪刀走的也是这条路）：

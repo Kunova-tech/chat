@@ -31,6 +31,8 @@ import { useAppBadge } from '../notifications/appBadge'
 import { IosPushBanner } from '../notifications/IosPushBanner'
 import { hasDesktopTitleBar } from '../desktop/DesktopTitleBar'
 import { useDesktopIntegration } from '../desktop/useDesktopIntegration'
+import { DownloadsButton } from '../desktop/DownloadsButton'
+import { hasDownloads, useDownloadsSync } from '../desktop/downloads'
 import { useNativeIntegration } from '../native/useNativeIntegration'
 import { MobileShell } from './mobile/MobileShell'
 import { useMobileShell } from './mobile/useMobileShell'
@@ -69,6 +71,7 @@ export function AppShell() {
   useCloseReadNotices()
   useWarmConversation()
   useDesktopIntegration(teams.data ?? [])
+  useDownloadsSync(useMe().data?.id)
   useNativeIntegration()
   useShotSuggestions()
   // 主屏幕图标上的未读数（iPhone 从主屏幕打开的网页等）：和竖栏「聊天」「团队」的数字加起来一样
@@ -237,6 +240,8 @@ function Rail({
           <RailApps apps={apps} />
           {/* 最下面：更新通知的铃铛、退出登录、自己的头像（点了进设置），和改版前一样 */}
           <div className="rail-bottom">
+            {/* Mac 没有自己画的标题栏，下载按钮放这里；Windows 在标题栏右边 */}
+            {hasDownloads && !hasDesktopTitleBar && <DownloadsButton place="rail" />}
             <RailBell />
             <RailSignOut />
             <RailMe />
