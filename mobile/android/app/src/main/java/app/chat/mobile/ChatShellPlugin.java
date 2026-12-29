@@ -185,7 +185,8 @@ public class ChatShellPlugin extends Plugin {
 
     /**
      * 输入框「+」：弹原生的相册面板。{ room, maxFileBytes, maxVideoBytes, bigVideoTypes, lang }。
-     * 面板上选好、拍好、选了文件发 gallerySheet 事件 { action: 'send', items }，关掉发 { action: 'closed' }
+     * 面板上选好、拍好、选了文件发 gallerySheet 事件 { action: 'send', items }，关掉发 { action: 'closed' }；
+     * 点了「新建」里的一种，面板关好后先发 { action: 'create', kind }（xlsx / docx / pptx），再发 closed
      */
     @PluginMethod
     public void openGallerySheet(PluginCall call) {
@@ -204,6 +205,8 @@ public class ChatShellPlugin extends Plugin {
         boolean preview = Boolean.TRUE.equals(call.getBoolean("preview", false));
         // 网页能收视频消息（0.11.0 起的网页传 roundNotes: true）：原生相机里多一个「视频消息」模式
         boolean roundNotes = Boolean.TRUE.equals(call.getBoolean("roundNotes", false));
+        // 网页能新建文件（0.14.0 起的外壳认，网页传 newFiles: true）：底下多一条「新建」
+        boolean newFiles = Boolean.TRUE.equals(call.getBoolean("newFiles", false));
         activity.runOnUiThread(() -> {
             if (gallerySheet != null) {
                 gallerySheet.dismissNow();
@@ -218,6 +221,14 @@ public class ChatShellPlugin extends Plugin {
                     if (previewId != null) {
                         event.put("preview", previewId);
                     }
+                    notifyListeners("gallerySheet", event);
+                }
+
+                @Override
+                public void onCreate(String kind) {
+                    JSObject event = new JSObject();
+                    event.put("action", "create");
+                    event.put("kind", kind);
                     notifyListeners("gallerySheet", event);
                 }
 
@@ -263,6 +274,7 @@ public class ChatShellPlugin extends Plugin {
             });
             gallerySheet = self[0];
             gallerySheet.setRoundNotes(roundNotes);
+            gallerySheet.setNewFiles(newFiles);
             gallerySheet.show();
             call.resolve();
         });

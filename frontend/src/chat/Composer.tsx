@@ -1019,6 +1019,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       },
       // 0.11.0 起 App 的相机里能录视频消息：录好直接发
       onRound: (file, durationMs) => sendRound({ file, durationMs }),
+      onCreate: canCreate ? setNewFile : undefined,
     }).then((shown) => {
       if (!shown) setGalleryOpen(true)
     })

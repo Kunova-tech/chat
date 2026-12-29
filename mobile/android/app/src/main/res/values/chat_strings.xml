@@ -43,6 +43,10 @@
     <string name="gallery_title">Gallery</string>
     <string name="gallery_tab_gallery">Gallery</string>
     <string name="gallery_tab_files">Files</string>
+    <string name="gallery_new">New</string>
+    <string name="gallery_new_xlsx">Sheet</string>
+    <string name="gallery_new_docx">Doc</string>
+    <string name="gallery_new_pptx">Slides</string>
     <string name="gallery_camera">Camera</string>
     <string name="gallery_photo">Photo</string>
     <string name="gallery_video">Video %1$s</string>

@@ -23,6 +23,8 @@ interface Options {
   onPicked: (files: (File | ShellFile)[], tooLarge: number | null, preview: number | null) => void
   /** 0.11.0 起 App 自己的相机里录的视频消息：读好直接发（durationMs 是时长）。不传就没有「视频消息」模式 */
   onRound?: (file: File, durationMs: number) => void
+  /** 0.14.0 起点了「新建」里的一种（面板这时已经关了）。不传就没有这一条 */
+  onCreate?: (kind: 'xlsx' | 'docx' | 'pptx') => void
 }
 
 /** 上一次打开面板时登记的事件：再打开前先拿掉，不收两份 */
@@ -40,7 +42,7 @@ function quietly(result: Promise<void> | undefined) {
 }
 
 /** 弹原生相册面板。外壳没有、或者弹不出来返回 false（输入框改用网页面板） */
-export async function openGallerySheet({ room, lang, onPicked, onRound }: Options): Promise<boolean> {
+export async function openGallerySheet({ room, lang, onPicked, onRound, onCreate }: Options): Promise<boolean> {
   const shell = native
   if (!shell?.openGallerySheet || !hasGallerySheet()) return false
   await stopListening()
@@ -56,6 +58,7 @@ export async function openGallerySheet({ room, lang, onPicked, onRound }: Option
       if (!reading && listening === handle) void stopListening()
       return
     }
+    if (event.action === 'create') return onCreate?.(event.kind)
     if (reading || event.action !== 'send') return
     reading = true
     void readAll(event.items, event.preview ?? null, room, limit, byShell, onPicked, onRound).finally(() => {
@@ -73,6 +76,7 @@ export async function openGallerySheet({ room, lang, onPicked, onRound }: Option
       lang: lang.startsWith('en') ? 'en' : 'zh',
       preview: true,
       roundNotes: !!onRound,
+      newFiles: !!onCreate,
     })
     return true
   } catch {

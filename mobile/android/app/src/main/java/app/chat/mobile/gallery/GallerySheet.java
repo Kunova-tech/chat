@@ -77,6 +77,8 @@ public final class GallerySheet {
          * 网页读好放进输入框（不发），打开看图（能编辑）
          */
         void onSend(JSArray items, String previewId);
+        /** 点了「新建」里的一种（xlsx / docx / pptx）：面板已经关了，网页接着让人填名字。之后还会有 onClosed */
+        default void onCreate(String kind) {}
         /** 面板关了 */
         void onClosed();
         /** problem：没打开相机的原因（PERMISSION / BLOCKED / UNAVAILABLE，CaptureChromeClient.Problem 的名字） */
@@ -122,6 +124,7 @@ public final class GallerySheet {
     private TextView emptyText;
     private TextView noticeText;
     private LinearLayout bar;
+    private LinearLayout newRow;
 
     private final List<JSObject> items = new ArrayList<>();
     private final Map<String, JSObject> byId = new HashMap<>();
@@ -235,6 +238,9 @@ public final class GallerySheet {
         dialog = null;
         pool.shutdownNow();
         thumbs.evictAll();
+        if (creating != null) {
+            host.onCreate(creating);
+        }
         host.onClosed();
     }
 
@@ -440,6 +446,23 @@ public final class GallerySheet {
         roundNotes = value;
     }
 
+    /** 网页能新建文件（0.14.0 起，网页传 newFiles: true）：底下多一条「新建 表格 文档 演示」 */
+    private boolean newFiles = false;
+    /** 点了哪一种：等面板关好再告诉网页，不然填名字的窗口在面板后面，拿不到焦点 */
+    private String creating;
+
+    public void setNewFiles(boolean value) {
+        newFiles = value;
+    }
+
+    private void create(String kind) {
+        if (reading >= 0 || closing) {
+            return;
+        }
+        creating = kind;
+        close();
+    }
+
     /** 原生相机拍好、录好：照片、视频和选的一样交给网页（先到发图预览）；视频消息带上 round、时长，网页直接发 */
     private void sendShot(Uri uri, boolean round, long durationMs) {
         if (uri == null || dialog == null) {
@@ -554,6 +577,9 @@ public final class GallerySheet {
         noticeText.setVisibility(View.GONE);
         sheet.addView(noticeText);
 
+        newRow = newFilesRow();
+        sheet.addView(newRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         bar = new LinearLayout(activity);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
@@ -659,6 +685,8 @@ public final class GallerySheet {
             return;
         }
         bar.removeAllViews();
+        // 选了照片、正在读的时候收起来：这时要的是「发送」
+        newRow.setVisibility(newFiles && selected.isEmpty() && reading < 0 ? View.VISIBLE : View.GONE);
         if (selected.isEmpty() && reading < 0) {
             bar.addView(tab(R.drawable.ic_sheet_gallery, R.string.gallery_tab_gallery, true, null), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
             bar.addView(tab(R.drawable.ic_sheet_file, R.string.gallery_tab_files, false, this::pickFiles),
@@ -686,6 +714,44 @@ public final class GallerySheet {
         sendButton.setOnClickListener(v -> send());
         sendButton.setEnabled(!busy);
         bar.addView(sendButton, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)));
+    }
+
+    /** 「新建」一条：建好直接发到聊天（ADR-0041），颜色和网页「+」菜单里的一样 */
+    private LinearLayout newFilesRow() {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), dp(8), dp(12), dp(2));
+        row.addView(text(strings.getString(R.string.gallery_new), 13, colors.slate));
+        row.addView(newFile("xlsx", R.drawable.ic_sheet_xlsx, R.string.gallery_new_xlsx, colors.light ? 0xff15876a : 0xff5fd6ad), newFileSize());
+        row.addView(newFile("docx", R.drawable.ic_sheet_docx, R.string.gallery_new_docx, colors.light ? 0xff2f6fe0 : 0xff7fa7ff), newFileSize());
+        row.addView(newFile("pptx", R.drawable.ic_sheet_pptx, R.string.gallery_new_pptx, colors.light ? 0xffa8660f : 0xfff2b45c), newFileSize());
+        return row;
+    }
+
+    private LinearLayout.LayoutParams newFileSize() {
+        // 字放大了跟着变高，至少 44dp 好点
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        lp.setMarginStart(dp(8));
+        return lp;
+    }
+
+    private View newFile(String kind, int iconRes, int labelRes, int color) {
+        LinearLayout button = new LinearLayout(activity);
+        button.setOrientation(LinearLayout.HORIZONTAL);
+        button.setGravity(Gravity.CENTER);
+        button.setMinimumHeight(dp(44));
+        button.setPadding(dp(6), 0, dp(6), 0);
+        // 底色是图标颜色的 16%
+        button.setBackground(rounded((color & 0x00ffffff) | 0x29000000, dp(14)));
+        button.addView(icon(iconRes, color, 20), new LinearLayout.LayoutParams(dp(20), dp(20)));
+        TextView label = text(strings.getString(labelRes), 14, colors.text);
+        label.setPadding(dp(6), 0, 0, 0);
+        label.setMaxLines(1);
+        button.addView(label);
+        button.setContentDescription(strings.getString(R.string.gallery_new) + " " + strings.getString(labelRes));
+        button.setOnClickListener(v -> create(kind));
+        return button;
     }
 
     private View tab(int iconRes, int labelRes, boolean current, Runnable onClick) {

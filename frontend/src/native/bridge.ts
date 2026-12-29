@@ -79,7 +79,10 @@ export type NativeCallEvent =
 
 /** 原生相册面板的事件：选好了（拍好了、选了文件）交给网页读，或者面板关了 */
 /** send 带 preview（那一格的 id）时不是「发送」，是点了那一格看大图（0.8.2 起，网页开面板时传了 preview: true） */
-export type GallerySheetEvent = { action: 'send'; items: GalleryItem[]; preview?: string } | { action: 'closed' }
+export type GallerySheetEvent =
+  | { action: 'send'; items: GalleryItem[]; preview?: string }
+  | { action: 'create'; kind: 'xlsx' | 'docx' | 'pptx' }
+  | { action: 'closed' }
 
 /** 相册权限：全部、部分（安卓 14 起「只允许选定的照片」）、没给 */
 export type GalleryAccess = 'full' | 'partial' | 'denied'
@@ -236,6 +239,8 @@ export interface ChatNativeBridge {
     preview?: boolean
     /** 0.11.0 起：网页能收视频消息，原生相机里多一个「视频消息」模式 */
     roundNotes?: boolean
+    /** 0.14.0 起：面板底下多一条「新建 表格 文档 演示」，点了发 create 事件（ADR-0041）。旧外壳不认，没有这一条 */
+    newFiles?: boolean
   }): Promise<void>
   addListener(event: 'gallerySheet', callback: (event: GallerySheetEvent) => void): Promise<ListenerHandle> | ListenerHandle
   /** 读选好的原文件读到哪了（0–1）：面板上显示「正在准备 37%」 */
