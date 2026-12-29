@@ -70,6 +70,7 @@ import {
 import { topicWords, useTopicActions } from './topicHooks'
 import { ChannelIcon } from './ChannelIcon'
 import { TopicDialog } from './topics'
+import { WorkgroupMembersDialog } from './workgroups'
 import { DeleteChannelDialog } from './DeleteChannelDialog'
 import { ClearHistoryDialog } from './ClearHistoryDialog'
 import { AddToGroupDialog } from './NewChatDialog'
@@ -142,7 +143,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
           ? navigate(`/chat/c/${c.id}/info`)
           : setInfo(true)
   // 能管这个频道（改名字说明、删除，私密频道还能加人移人）：负责人，私密频道的建立人也行
-  // 频道下面的话题：所属频道在同一份列表里（成员一样，频道在话题就在）
+  // 频道下面的话题：所属频道在同一份列表里。只在工作组里、不在频道里的人没有频道（parent 是 undefined）
   const siblings = useConversationList(c.teamId).data
   const parent = c.parentId ? siblings?.find((x) => x.id === c.parentId) : undefined
   const isTopic = !!c.parentId
@@ -160,7 +161,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const fromActivity = useMatch('/activity/*') !== null
   // 话题返回点开它的那一页（比如手机「团队」页），没记下就回所属频道
   const location = useLocation()
-  const channelPath = c.parentId ? `/t/${c.teamId}/c/${c.parentId}` : null
+  // 不在频道里的人（只被拉进工作组）回不了频道，就回团队
+  const channelPath = c.parentId && (parent || !siblings) ? `/t/${c.teamId}/c/${c.parentId}` : null
   const topicBack = c.parentId ? (topicBackOf(location.state) ?? channelPath) : null
   const home = fromActivity
     ? '/activity'
@@ -205,8 +207,15 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   // 「5 人 · 3 人在线」：群和频道里此刻在线的人（自己也算；忙碌、请勿打扰的人也在用，算在线）
   const statusOf = useStatusOf()
   const onlineCount = c.memberIds.filter((id) => ['online', 'busy', 'dnd'].includes(statusOf(id))).length
-  // 话题的成员就是频道的成员：详情面板里的「添加」「全部成员」去所属频道的管理页
-  const infoPath = c.parentId
+  // 话题的成员就是频道的成员：详情面板里的「添加」「全部成员」去所属频道的管理页。
+  // 工作组（和里面的子话题）的人是单独选的：打开工作组成员的弹窗
+  const [membersOpen, setMembersOpen] = useState(false)
+  const group = c.workgroup ? c : c.parentWorkgroup ? parent : undefined
+  const groupChannel = c.workgroup ? parent : root
+  const manageGroup = !!group && canManageTopic(group, groupChannel, team, me)
+  const infoPath = c.workgroup || c.parentWorkgroup
+    ? null
+    : c.parentId
     ? `/t/${c.teamId}/c/${c.channelId ?? c.parentId}/info`
     : c.type === 'channel' ? `/t/${c.teamId}/c/${c.id}/info` : c.type === 'group' ? `/chat/c/${c.id}/info` : null
 
@@ -453,7 +462,25 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
       )}
       </HideWhileSelecting>
     </div>
-    {detailsOpen && !opened && <DetailsPanel conversation={c} title={title} members={members} infoPath={infoPath} />}
+    {detailsOpen && !opened && (
+      <DetailsPanel
+        conversation={c}
+        title={title}
+        members={members}
+        infoPath={infoPath}
+        onGroupMembers={group ? () => setMembersOpen(true) : undefined}
+        canAddToGroup={manageGroup}
+      />
+    )}
+    {group && (
+      <WorkgroupMembersDialog
+        workgroup={group}
+        channel={groupChannel}
+        canManage={manageGroup}
+        open={membersOpen}
+        onClose={() => setMembersOpen(false)}
+      />
+    )}
     {opened && (
       // 新建的一上来就是编辑器：不接着用上一个文件的那一块
       <FilePane key={opened.edit ? opened.at : 'pane'} conversationId={c.id} opened={opened} members={members} phone={mobile} wide={wide} alone={alone}

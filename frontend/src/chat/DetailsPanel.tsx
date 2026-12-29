@@ -33,12 +33,15 @@ const FILES_SHOWN = 4
  * 私聊不一样（像 Teams 的 Employee Profile）：标题「个人资料」，最上面是对方的资料（部门、邮箱、电话，语音视频按钮），
  * 然后「共享的文件」（带类型、大小和下载按钮）、「置顶消息」；不列成员，「接下来」有会议时才出现
  */
-export function DetailsPanel({ conversation: c, members, infoPath }: {
+export function DetailsPanel({ conversation: c, members, infoPath, onGroupMembers, canAddToGroup = false }: {
   conversation: Conversation
   title: string
   members: MemberMap
   /** 群信息 / 管理频道页的地址；私聊没有 */
   infoPath: string | null
+  /** 工作组（和里面的子话题）：成员单独选，打开工作组成员的弹窗；canAddToGroup 是频道主，能加人 */
+  onGroupMembers?: () => void
+  canAddToGroup?: boolean
 }) {
   const { t, i18n } = useTranslation()
   const me = useMe().data!
@@ -112,6 +115,11 @@ export function DetailsPanel({ conversation: c, members, infoPath }: {
               {t('details.addMember')}
             </Link>
           )}
+          {onGroupMembers && canAddToGroup && (
+            <button type="button" className="details-link" onClick={onGroupMembers}>
+              {t('details.addMember')}
+            </button>
+          )}
         </div>
         {/* 按角色分组、带在线状态（2026-12 把单独的成员栏并进来了） */}
         <MemberGroups conversation={c} members={members} limit={MEMBERS_SHOWN} onOpen={setCardFor} />
@@ -119,6 +127,11 @@ export function DetailsPanel({ conversation: c, members, infoPath }: {
           <Link to={infoPath} className="details-more">
             {t('details.allMembers')}
           </Link>
+        )}
+        {onGroupMembers && c.memberIds.length > MEMBERS_SHOWN && (
+          <button type="button" className="details-link details-more" onClick={onGroupMembers}>
+            {t('details.allMembers')}
+          </button>
         )}
       </section>}
 
