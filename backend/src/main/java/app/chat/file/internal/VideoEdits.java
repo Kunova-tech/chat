@@ -146,6 +146,8 @@ class VideoEdits {
             "-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn", "-map_metadata", "-1",
             "-vf", filters(edit),
             "-c:v", "libx264", "-preset", "veryfast", "-crf", String.valueOf(CRF), "-profile:v", "high", "-pix_fmt", "yuv420p",
+            // 每秒一个关键帧：拖进度条时跳到哪里都快（默认约 8 秒一个，手机要从上一个关键帧解码过来）
+            "-force_key_frames", "expr:gte(t,n_forced*1)",
             "-c:a", "aac", "-b:a", String.valueOf(VideoPlays.AUDIO_BPS), "-ac", "2",
             "-movflags", "+faststart", "-threads", String.valueOf(threads),
             "-f", "mp4", out.toString()));
