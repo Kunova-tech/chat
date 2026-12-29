@@ -301,6 +301,31 @@ export const CloseIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+/** 写更新内容的工具栏：编号列表、项目列表、引用、清除格式（Lucide list-ordered、list、text-quote、remove-formatting） */
+export const ListNumberIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M11 5h10M11 12h10M11 19h10M4 4h1v5M4 9h2M6.5 20H3.4c0-1 2.6-1.9 2.6-3.500a1.500 1.500 0 0 0-2.600-1" />
+  </svg>
+)
+
+export const ListBulletIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M3 5h.01M3 12h.01M3 19h.01M8 5h13M8 12h13M8 19h13" />
+  </svg>
+)
+
+export const QuoteIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M17 5H3M21 12H8M21 19H8M3 12v7" />
+  </svg>
+)
+
+export const ClearFormatIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M4 7V4h16v3M5 20h6M13 4 8 20M15 15l5 5M20 15l-5 5" />
+  </svg>
+)
+
 export const AtIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <circle cx="12" cy="12" r="4" />

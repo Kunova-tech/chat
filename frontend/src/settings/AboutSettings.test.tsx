@@ -40,7 +40,7 @@ describe('about page', () => {
     )
     expect(screen.getByText(appVersion.commit)).toBeInTheDocument()
     // 版本号是最近发布的那一版，点了看更新内容
-    expect(await screen.findByRole('link', { name: '1.2.0 · 看更新内容' })).toHaveAttribute('href', '/activity/updates')
+    expect(await screen.findByRole('link', { name: '1.2.0 · 看更新内容' })).toHaveAttribute('href', '/updates')
     expect(screen.getByRole('button', { name: '检查更新' })).toBeInTheDocument()
     // 下载 Windows 版在「关于」里，不在通知设置里
     expect(await screen.findByText('Windows 桌面版')).toBeInTheDocument()

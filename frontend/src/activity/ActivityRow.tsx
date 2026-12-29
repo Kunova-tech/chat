@@ -4,9 +4,8 @@ import { Link } from 'react-router'
 import { markActivityRead, readLocally, activityKey, type ActivityItem, type ActivityKind } from '../api/activity'
 import { Emoji, EmojiText } from '../chat/EmojiImg'
 import { Avatar } from '../ui/Avatar'
-import { AtIcon, CalendarIcon, CommentIcon, FolderIcon, GiftIcon, ReplyIcon, UsersIcon } from '../ui/icons'
+import { AtIcon, CalendarIcon, CommentIcon, FolderIcon, ReplyIcon, UsersIcon } from '../ui/icons'
 import { formatDateTime, formatListTime, formatDate, teamInitials } from '../lib/format'
-import '../styles/releases.css'
 import { activityAction, activityDetail, activityPath, activityWho } from './activityText'
 
 /** 头像右下角那个小标记：@、回复箭头、表情本身、日历、团队 */
@@ -44,7 +43,6 @@ export function ActivityRow({ item, also = [], where, mobile }: {
     item,
     (iso, allDay) => (allDay ? formatDate(iso, i18n.language) : formatDateTime(iso, i18n.language)),
     t,
-    i18n.language,
   )
   const time = formatListTime(item.createdAt, i18n.language, t('chat.yesterday'))
   const path = activityPath(item, mobile)
@@ -62,16 +60,12 @@ export function ActivityRow({ item, also = [], where, mobile }: {
   const content = (
     <>
       <span className="activity-avatar">
-        {item.kind === 'release' ? (
-          <span className="activity-release" aria-hidden="true">
-            <GiftIcon />
-          </span>
-        ) : item.actor ? (
+        {item.actor ? (
           <Avatar name={person} seed={item.actor.id} size={mobile ? 40 : 32} src={item.actor.avatarUrl} />
         ) : (
           <Avatar name={person} text={teamInitials(person)} seed={item.team?.id} size={mobile ? 40 : 32} />
         )}
-        {item.kind !== 'release' && <KindMark kind={item.kind} emoji={item.emoji} />}
+        <KindMark kind={item.kind} emoji={item.emoji} />
       </span>
       <span className="activity-text">
         {/* 草图：第一行「林晓 在 官网改版小组 提到了你」和时间，第二行消息开头和未读小圆点 */}

@@ -65,7 +65,7 @@ export function AboutSettings() {
           <div className="settings-row">
             <dt className="settings-row-label">{t('settings.version')}</dt>
             <dd className="settings-row-value">
-              <Link to="/activity/updates">{t('settings.versionNotes', { version })}</Link>
+              <Link to="/updates">{t('settings.versionNotes', { version })}</Link>
             </dd>
           </div>
         )}

@@ -4,11 +4,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** 按 id 查发布过的更新内容（动态模块列表里显示用）。 */
+/** 按 id 查发布过的更新内容（弹通知用）。 */
 public interface ReleaseLookup {
 
-    /** title、titleEn 是第一条的标题（titleEn 没写是 null）；count 一共几条。 */
-    record Brief(UUID id, String version, String title, String titleEn, int count) {
+    /** titleEn：英文没写全（标题和正文都要有）是 null。 */
+    record Brief(UUID id, String version, String title, String titleEn) {
     }
 
     /** 没有的、还是草稿的不在结果里。 */
