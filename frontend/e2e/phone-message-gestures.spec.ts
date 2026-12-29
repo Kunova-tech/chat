@@ -140,12 +140,12 @@ test('on a phone, swiping a message right replies to it; a tap or long-press ope
   await page.setViewportSize(full)
   await page.waitForTimeout(400)
 
-  // 再长按，点表情：气泡下面出现这个表情
+  // 再长按，点另一个表情：气泡下面多出这一个（👍 前面双击时放过了，再点是取消）
   await f.press(await point())
   await expect(layer).toBeVisible()
-  await layer.getByRole('button', { name: '👍' }).click()
+  await layer.getByRole('button', { name: '❤️' }).click()
   await expect(layer).toBeHidden()
-  await expect(page.locator('.msg', { hasText: text }).locator('.reaction').first()).toBeVisible()
+  await expect(page.getByRole('log').locator('.msg', { hasText: text }).getByRole('button', { name: /❤️/ }).first()).toBeVisible()
 
   await context.close()
 })

@@ -36,8 +36,8 @@ export function ReleaseBody({ en, section, body, closing, placeholder }: {
   )
 }
 
-/** 整张卡片（管理后台的列表、「更新内容」整页）：最新一条左边绿色，其余紫色，草稿黄色 */
-export function ReleaseCard({ content, version, latest, draft, date, publisher, actions, id }: {
+/** 整张卡片（管理后台的列表）：最新一条左边绿色，其余紫色，草稿黄色 */
+export function ReleaseCard({ content, version, latest, draft, date, publisher, actions }: {
   content: ReleaseContent
   version: string
   latest?: boolean
@@ -45,12 +45,11 @@ export function ReleaseCard({ content, version, latest, draft, date, publisher, 
   date: string
   publisher?: string | null
   actions?: ReactNode
-  id?: string
 }) {
   const { t, i18n } = useTranslation()
   const { title, ...rest } = wording(content, useEnglish())
   return (
-    <article className={`release-card${latest ? ' is-latest' : ''}${draft ? ' is-draft' : ''}`} id={id} aria-label={title ?? t('updates.untitled')}>
+    <article className={`release-card${latest ? ' is-latest' : ''}${draft ? ' is-draft' : ''}`} aria-label={title ?? t('updates.untitled')}>
       <header className="release-head">
         <h2>{title ?? t('updates.untitled')}</h2>
         <span className="release-pill">{draft ? t('updates.draft') : version}</span>

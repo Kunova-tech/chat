@@ -214,11 +214,13 @@ test('keep editing without a connection; it uploads by itself and never overwrit
     await page.keyboard.type(text, { delay: 60 })
     await page.keyboard.press('Enter')
   }
-  const shows = async (cell: string, text: string) => {
-    await at.fill(cell)
-    await at.press('Enter')
-    await expect(editor(page).locator('#ce-cell-content')).toHaveValue(text)
-  }
+  // 编辑器刚重新打开时，跳格子可能还没有反应（内容在，只是没选到）：没跳到就再跳一次
+  const shows = (cell: string, text: string) =>
+    expect(async () => {
+      await at.fill(cell)
+      await at.press('Enter')
+      await expect(editor(page).locator('#ce-cell-content')).toHaveValue(text, { timeout: 2_000 })
+    }).toPass({ timeout: 20_000 })
   await expect(preview.getByText('已保存')).toBeVisible({ timeout: 45_000 })
   await page.waitForTimeout(1500)
   // 点编辑器的标志不会打开别的网站

@@ -243,12 +243,15 @@ describe('the bell', () => {
 
   it('the full page marks everything read', async () => {
     const { handler, sent } = backend({ platformAdmin: false })
-    renderAt('/calendar', handler)
+    const { router } = renderAt('/calendar', handler)
     fireEvent.click(await screen.findByRole('button', { name: '更新通知，2 条没读' }))
     fireEvent.click(screen.getByRole('link', { name: '看全部更新' }))
     expect(await screen.findByRole('heading', { level: 1, name: '更新内容' })).toBeInTheDocument()
     expect(screen.getByText('什么都有')).toBeInTheDocument()
     await waitFor(() => expect(sent).toEqual([{ method: 'POST', url: '/api/releases/read-all' }]))
+    // 返回回到刚才那一页
+    fireEvent.click(screen.getByRole('button', { name: '返回' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/calendar'))
   })
 
   it('the old address still works, in English when it was written', async () => {

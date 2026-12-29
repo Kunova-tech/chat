@@ -41,6 +41,10 @@
     <string name="gallery_title">相册</string>
     <string name="gallery_tab_gallery">相册</string>
     <string name="gallery_tab_files">文件</string>
+    <string name="gallery_new">新建</string>
+    <string name="gallery_new_xlsx">表格</string>
+    <string name="gallery_new_docx">文档</string>
+    <string name="gallery_new_pptx">演示</string>
     <string name="gallery_camera">相机</string>
     <string name="gallery_photo">照片</string>
     <string name="gallery_video">视频 %1$s</string>

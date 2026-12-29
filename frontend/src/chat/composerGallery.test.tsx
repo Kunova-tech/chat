@@ -403,6 +403,27 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     expect(queuedDrafts().map((d) => d.name)).toEqual(['IMG_3.jpg'])
   })
 
+  it('0.14.0 sheet: asks for the New row only when the server can edit files; tapping one asks for its name', async () => {
+    const { bridge, emit } = nativeSheet()
+    const first = setup()
+    fireEvent.click(plus())
+    await waitFor(() => expect(bridge.openGallerySheet).toHaveBeenLastCalledWith(expect.objectContaining({ newFiles: false })))
+    first.unmount()
+    await resetGallerySheetForTests()
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ url: 'https://office.example' }), { headers: { 'Content-Type': 'application/json' } })))
+    setup()
+    await act(async () => {})
+    await waitFor(() => {
+      fireEvent.click(plus())
+      expect(bridge.openGallerySheet).toHaveBeenLastCalledWith(expect.objectContaining({ newFiles: true }))
+    })
+    act(() => emit({ action: 'create', kind: 'docx' }))
+    act(() => emit({ action: 'closed' }))
+    const dialog = (await screen.findByText('New document')).closest('dialog')!
+    expect(within(dialog).getByLabelText<HTMLInputElement>('File name').value).toMatch(/^Document /)
+  })
+
   it('stops listening once the sheet is closed', async () => {
     const { bridge, emit, removed } = nativeSheet()
     setup()
