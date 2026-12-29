@@ -21,7 +21,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useQueryClient } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { useMe } from '../api/account'
@@ -74,6 +74,13 @@ export function TeamList({
   // 一开始默认的那个（第一个团队）定下来：之后把别的团队拖到最前面，卡片不跟着换
   if (chosen === null && currentId) setChosen(currentId)
   const current = teams.find((team) => team.id === currentId)
+
+  // 手机：地址（/teams?open=）一直是正在看的团队。话题的返回、手机的返回手势都按地址回来，
+  // 不跟着改的话，从频道返回后再点别的团队、打开它的话题，返回会回到前一个团队
+  const navigate = useNavigate()
+  useEffect(() => {
+    if (variant === 'phone' && currentId && currentId !== focus) void navigate(`/teams?open=${currentId}`, { replace: true })
+  }, [variant, currentId, focus, navigate])
 
   const choose = (id: string) => {
     setChosen(id)

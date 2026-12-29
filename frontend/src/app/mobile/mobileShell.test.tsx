@@ -586,6 +586,28 @@ describe('teams tab', () => {
     expect(screen.getByRole('button', { name: /^Sales/, pressed: false })).toBeInTheDocument()
   })
 
+  it('topicBackGoesToTheTeamPickedAfterComingBackFromAnotherTeam', async () => {
+    stubViewport(true)
+    const leadsTopic = conversation({ id: 'tp9', teamId: 't2', type: 'channel', name: 'Pricing', parentId: 'c9', parentName: 'Leads' })
+    const { router } = renderAt(
+      '/t/t1/c/c1',
+      backend({ teams: [team(), sales], channels: { t1: [general], t2: [salesGeneral, leadsTopic] } }),
+    )
+    // 从 IT 的频道返回，地址里是 IT；再点 Sales，打开它的话题
+    fireEvent.click(await screen.findByRole('link', { name: '返回' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Sales/, pressed: false }))
+    fireEvent.click(await screen.findByRole('link', { name: /Pricing/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/t/t2/c/tp9'))
+    // 页面上的返回
+    fireEvent.click(await screen.findByRole('link', { name: '返回' }))
+    expect(await screen.findByRole('button', { name: /^Sales/, pressed: true })).toBeInTheDocument()
+    // 手机的返回手势（浏览器历史后退）
+    fireEvent.click(await screen.findByRole('link', { name: /Pricing/ }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/t/t2/c/tp9'))
+    await act(() => router.navigate(-1))
+    expect(await screen.findByRole('button', { name: /^Sales/, pressed: true })).toBeInTheDocument()
+  })
+
   it('teamHomeOnMobileGoesToTeams', async () => {
     stubViewport(true)
     const { router } = renderAt('/t/t1', backend())
