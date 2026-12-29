@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useQueryClient } from '@tanstack/react-query'
 import {
+  driveKey,
   driveContentUrl,
   drivePlayUrl,
   driveThumbnailUrl,
   drivePreviewUrl,
   markOpened,
   useComments,
+  useVersions,
   versionContentUrl,
   versionPreviewUrl,
   type DriveItem,
@@ -14,6 +17,10 @@ import {
 } from '../../api/drive'
 import { formatSize } from '../../api/files'
 import { useImageLoaded } from '../../lib/useImageLoaded'
+import { FileEditor } from '../../chat/FileEditor'
+import { EditorStatus } from '../../chat/FilePane'
+import { useFileEditing } from '../../chat/useFileEditing'
+import { useWarmOffice } from '../../chat/warmOffice'
 import type { MenuPicture } from '../../chat/imageMenu'
 import { MenuImage } from '../../chat/MenuImage'
 import { videoKeyDown, type VideoControls } from '../../chat/viewerVideoControls'
@@ -26,6 +33,7 @@ import {
   DownloadIcon,
   HistoryIcon,
   InfoIcon,
+  PencilIcon,
   SendIcon,
   UsersIcon,
 } from '../../ui/icons'
@@ -36,6 +44,8 @@ import { PdfPages } from './PdfPages'
 import { VersionsPanel } from './VersionsPanel'
 
 const OFFICE = /\.(docx?|odt|rtf|xlsx?|ods|csv|pptx?|odp)$/i
+/** 编辑器认得的格式（ADR-0039），能不能改由服务器说（canEditOnline） */
+const EDITABLE = /\.(docx|xlsx|pptx|pdf)$/i
 const isPdf = (i: DriveItem) => i.mimeType === 'application/pdf' || /\.pdf$/i.test(i.name)
 const isVideo = (i: DriveItem) => !!i.mimeType?.startsWith('video/')
 
@@ -45,7 +55,8 @@ export type PreviewPanel = 'comments' | 'versions' | null
 /**
  * 在页面里看一个文件（ADR-0028）：图片、视频直接放；PDF 一页页画；Word、Excel、PPT 用服务器转成的 PDF，只能看。
  * ← → 换同一处的上一个、下一个文件，Esc 关掉；看视频时 ← → 是倒退、快进，换文件用 Shift+P / Shift+N（和聊天里一样）。打开的文件记进「最近打开」。
- * 右边一栏是评论或版本历史（ADR-0029），可以看旧版本
+ * 右边一栏是评论或版本历史（ADR-0029），可以看旧版本。
+ * Word、Excel、PPT、PDF 能改的有「编辑」（ADR-0039）：编辑器占满下面，改完存成新的一版
  */
 export function DrivePreview({
   items,
@@ -72,7 +83,11 @@ export function DrivePreview({
   const { t, i18n } = useTranslation()
   const narrow = useMediaQuery(MOBILE)
   const dialog = useRef<HTMLDialogElement>(null)
-  const item = items[index]
+  const work = useFileEditing()
+  const { editing, finishing, waiting } = work
+  // 编辑时钉住这个文件：列表重新拉过、顺序变了也不换
+  const [pinned, setPinned] = useState<DriveItem | null>(null)
+  const item = editing && pinned ? pinned : items[index]
   // 正在放的视频（不是视频时是 null）；点开预览时点的那个是视频就直接开始放
   const video = useRef<VideoControls | null>(null)
   const [openedId] = useState(item?.id)
@@ -83,6 +98,41 @@ export function DrivePreview({
   const [jump, setJump] = useState<{ page: number; at: number } | null>(null)
   const comments = useComments(item?.id ?? null)
   const old = viewing && viewing.itemId === item?.id ? viewing.version : null
+  const queryClient = useQueryClient()
+  const { data: history, isLoading: asking } = useVersions(item && EDITABLE.test(item.name) ? item.id : null, work.pollMs)
+  const latest = Math.max(item?.version ?? 1, history?.current ?? 1)
+  // PDF 在手机上填不了字（编辑器不弹键盘），只在电脑上编辑
+  const canEdit = !!item && !!history?.canEditOnline && !old && !(narrow && isPdf(item))
+  useWarmOffice(item?.name ?? '', narrow, canEdit)
+  /** 刚存成第几版（哪个文件的） */
+  const [saved, setSaved] = useState<{ itemId: string; version: number } | null>(null)
+  const { settled } = work
+  if (item && waiting && latest > waiting.from) {
+    settled()
+    setSaved({ itemId: item.id, version: latest })
+  }
+  // 新的一版来了：列表里的大小、时间、第几版跟着更新
+  useEffect(() => {
+    if (saved) void queryClient.invalidateQueries({ queryKey: driveKey })
+  }, [saved, queryClient])
+
+  const edit = () => {
+    setPinned(item)
+    setSaved(null)
+    setPanel(null)
+    work.start()
+  }
+  /** 「完成」：最后几个字送到服务器了再关。大家都关掉后约 10 秒才有新的一版，预览先关了的话列表也要自己更新 */
+  const finish = async () => {
+    if (finishing || !(await work.finish(latest))) return
+    for (const ms of [12_000, 30_000]) window.setTimeout(() => void queryClient.invalidateQueries({ queryKey: driveKey }), ms)
+  }
+  const close = editing ? () => void finish() : onClose
+  /** 换别的文件：上一个的「正在存」不带过去 */
+  const show = useCallback((i: number) => {
+    settled()
+    onIndex(i)
+  }, [settled, onIndex])
 
   useEffect(() => {
     const d = dialog.current
@@ -98,12 +148,13 @@ export function DrivePreview({
   }, [item])
 
   useEffect(() => {
+    if (editing) return
     const onKey = (e: KeyboardEvent) => {
       const target = e.target instanceof Element ? e.target : document.body
       const range = target instanceof HTMLInputElement && target.type === 'range'
       if ((target instanceof HTMLInputElement && !range) || target instanceof HTMLTextAreaElement) return
       const go = (dir: 1 | -1) => {
-        if (items[index + dir]) onIndex(index + dir)
+        if (items[index + dir]) show(index + dir)
       }
       // 上面又开了别的弹窗（分享、发到聊天）：按键归它，不动底下的视频
       const mine = target === document.body || !!dialog.current?.contains(target)
@@ -114,7 +165,7 @@ export function DrivePreview({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [index, items, onIndex])
+  }, [index, items, show, editing])
 
   // 每页有几条没解决的评论，页旁边标出来
   const marks = useMemo(() => {
@@ -139,24 +190,24 @@ export function DrivePreview({
   // 视频预览放服务器转的播放版（旧版本放原片），下载是原片
   const videoUrl = old ? contentUrl : drivePlayUrl(item.id)
   const toggle = (p: Exclude<PreviewPanel, null>) => setPanel(panel === p ? null : p)
-  const version = old?.number ?? item.version ?? 1
+  const version = old?.number ?? latest
   const sub = [where, version > 1 ? t('drive.versions.number', { n: version }) : null, formatSize(old?.size ?? item.size, i18n.language)]
   const image = old ? !!old.mimeType?.startsWith('image/') : item.image
 
   return (
     <dialog
       ref={dialog}
-      className={`drive-preview${panel ? ' has-side' : ''}`}
+      className={`drive-preview${panel ? ' has-side' : ''}${editing ? ' is-editing' : ''}`}
       aria-label={t('drive.preview.title', { name: item.name })}
       tabIndex={-1}
       onCancel={(e) => {
         e.preventDefault()
-        onClose()
+        close()
       }}
     >
       <header className="drive-preview-head">
         {narrow ? (
-          <button type="button" className="drive-preview-btn" aria-label={t('drive.preview.close')} onClick={onClose}>
+          <button type="button" className="drive-preview-btn" aria-label={t(editing ? 'openFile.done' : 'drive.preview.close')} disabled={finishing} onClick={close}>
             <CloseIcon />
           </button>
         ) : (
@@ -164,9 +215,17 @@ export function DrivePreview({
         )}
         <div className="drive-preview-title">
           <p className="name-clip">{item.name}</p>
-          <p className="drive-preview-where name-clip">{sub.filter(Boolean).join(' · ')}</p>
+          <p className="drive-preview-where name-clip">{editing ? t(finishing ? 'openFile.finishing' : 'openFile.editing') : sub.filter(Boolean).join(' · ')}</p>
         </div>
-        {narrow ? (
+        {canEdit && !editing && (
+          <button type="button" className="btn btn-primary btn-small" onClick={edit}>
+            <PencilIcon width={15} height={15} aria-hidden="true" />
+            {t('openFile.edit')}
+          </button>
+        )}
+        {editing ? (
+          <button type="button" className="btn btn-primary btn-small" disabled={finishing} onClick={close}>{t('openFile.done')}</button>
+        ) : narrow ? (
           <button
             type="button"
             className="drive-preview-btn"
@@ -210,7 +269,17 @@ export function DrivePreview({
       </header>
 
       <div className="drive-preview-main">
+        {editing ? (
+          <FileEditor ref={work.editor} url={`/api/drive/items/${item.id}/editor`} phone={narrow} onDirty={work.onDirty}
+            status={(failed, retry) => <EditorStatus failed={failed} retry={retry} />} />
+        ) : (
         <div className="drive-preview-body">
+          {(waiting || saved?.itemId === item.id) && !old && (
+            <p className="drive-preview-note" role="status">
+              <InfoIcon />
+              {waiting ? t(waiting.slow ? 'openFile.savingOthers' : 'openFile.saving') : t('openFile.saved', { n: saved?.version })}
+            </p>
+          )}
           {old && (
             <p className="drive-preview-note is-old" role="status">
               <HistoryIcon />
@@ -220,10 +289,10 @@ export function DrivePreview({
               </button>
             </p>
           )}
-          {office && !old && (
+          {office && !old && !waiting && saved?.itemId !== item.id && !asking && (
             <p className="drive-preview-note" role="status">
               <InfoIcon />
-              {t('drive.preview.officeNote')}
+              {t(canEdit ? 'drive.preview.officeEdit' : 'drive.preview.officeNote')}
             </p>
           )}
           {image ? (
@@ -232,7 +301,7 @@ export function DrivePreview({
             <DriveVideo key={videoUrl} item={item} src={videoUrl} old={!!old} autoPlay={!old && item.id === openedId} onState={onVideo} />
           ) : pdfLike && (old || item.preview !== false) ? (
             <PdfPages
-              key={old ? `v-${old.id}` : `${item.id}-${item.version ?? 1}`}
+              key={old ? `v-${old.id}` : `${item.id}-${latest}`}
               url={old ? versionPreviewUrl(item.id, old.id!) : drivePreviewUrl(item.id)}
               narrow={narrow}
               onPage={onPage}
@@ -254,17 +323,18 @@ export function DrivePreview({
           )}
           {!narrow && index > 0 && (
             <button type="button" className="drive-preview-nav is-prev" aria-label={t('drive.preview.prev')}
-              title={isVideo(item) ? `${t('drive.preview.prev')} (Shift+P)` : undefined} onClick={() => onIndex(index - 1)}>
+              title={isVideo(item) ? `${t('drive.preview.prev')} (Shift+P)` : undefined} onClick={() => show(index - 1)}>
               <ChevronLeftIcon />
             </button>
           )}
           {!narrow && index < items.length - 1 && (
             <button type="button" className="drive-preview-nav is-next" aria-label={t('drive.preview.next')}
-              title={isVideo(item) ? `${t('drive.preview.next')} (Shift+N)` : undefined} onClick={() => onIndex(index + 1)}>
+              title={isVideo(item) ? `${t('drive.preview.next')} (Shift+N)` : undefined} onClick={() => show(index + 1)}>
               <ChevronRightIcon />
             </button>
           )}
         </div>
+        )}
         {panel === 'comments' && (
           <CommentsPanel key={item.id} item={item} page={pdfLike && !old ? page : null} onJump={goTo} onClose={() => setPanel(null)} />
         )}
@@ -279,10 +349,10 @@ export function DrivePreview({
         )}
       </div>
 
-      {items.length > 1 && !narrow && !panel && (
+      {items.length > 1 && !narrow && !panel && !editing && (
         <p className="drive-preview-count">{t('drive.preview.fileOf', { n: index + 1, total: items.length })}</p>
       )}
-      {narrow && (
+      {narrow && !editing && (
         <nav className="drive-preview-tabs">
           <button type="button" aria-pressed={panel === 'comments'} onClick={() => toggle('comments')}>
             <CommentIcon />
@@ -306,10 +376,10 @@ export function DrivePreview({
           </a>
           {items.length > 1 && (
             <span className="drive-preview-swipe">
-              <button type="button" aria-label={t('drive.preview.prev')} disabled={index === 0} onClick={() => onIndex(index - 1)}>
+              <button type="button" aria-label={t('drive.preview.prev')} disabled={index === 0} onClick={() => show(index - 1)}>
                 <ChevronLeftIcon />
               </button>
-              <button type="button" aria-label={t('drive.preview.next')} disabled={index === items.length - 1} onClick={() => onIndex(index + 1)}>
+              <button type="button" aria-label={t('drive.preview.next')} disabled={index === items.length - 1} onClick={() => show(index + 1)}>
                 <ChevronRightIcon />
               </button>
             </span>

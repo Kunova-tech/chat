@@ -46,5 +46,6 @@ export interface FileEditorSetup {
   config: Record<string, unknown>
 }
 
-export const openFileEditor = (attachmentId: string, how: { mobile: boolean; dark: boolean; lang: string }) =>
-  post<FileEditorSetup>(`/api/files/${attachmentId}/editor`, how)
+/** url 是 /api/files/<id>/editor（聊天里的）或 /api/drive/items/<id>/editor（「文件」页的） */
+export const openFileEditor = (url: string, how: { mobile: boolean; dark: boolean; lang: string }) =>
+  post<FileEditorSetup>(url, how)

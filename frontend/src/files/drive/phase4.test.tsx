@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AdminDriveUsage, DriveComments, DriveFolder, DriveItem, VersionHistory } from '../../api/drive'
 import type { Me, Message } from '../../api/types'
@@ -71,6 +71,7 @@ const history: VersionHistory = {
   ],
   bytes: 1_900_000,
   canEdit: true,
+  canEditOnline: false,
   keep: 20,
   keepDays: 90,
 }
@@ -235,6 +236,48 @@ describe('version history', () => {
 
     fireEvent.click(within(side).getByRole('button', { name: /恢复成这一版/, ...h }))
     await waitFor(() => expect(state.calls).toContain('POST /api/drive/items/f1/versions/v2/restore'))
+  })
+
+  it('editsAFileOnThePageAndShowsTheNewVersion', async () => {
+    const { handler, state } = backend()
+    let current = 3
+    renderAt('/files/channel/c1', (url, init) => {
+      if (url === '/api/drive/items/f1/versions') return { status: 200, body: { ...history, current, canEditOnline: true } }
+      if (url === '/api/drive/items/f1/editor') {
+        state.calls.push('open editor')
+        return { status: 200, body: { url: 'https://office.k.example', config: { token: 'signed' } } }
+      }
+      return handler(url, init)
+    })
+    const table = await screen.findByRole('table')
+    fireEvent.click(within(table).getByRole('button', { name: '需求说明.pdf 的更多操作' }))
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: '版本历史' }))
+    fireEvent.click(await within(viewer()).findByRole('button', { name: '编辑', ...h }))
+    // 编辑时占满：右边那一栏、分享这些先收起来，左右键不换文件
+    expect(within(viewer()).queryByRole('complementary', h)).not.toBeInTheDocument()
+    expect(within(viewer()).queryByRole('button', { name: '发到聊天', ...h })).not.toBeInTheDocument()
+    const frame = await waitFor(() => {
+      const found = viewer().querySelector('iframe')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    expect(state.calls).toContain('open editor')
+    const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+    const say = (type: string, value?: unknown) =>
+      act(() => void window.dispatchEvent(new MessageEvent('message', { data: { type, value }, origin: 'https://office.k.example', source: frame.contentWindow })))
+    say('office:ready')
+    say('office:app')
+    expect(within(viewer()).queryByText('正在打开编辑器')).not.toBeInTheDocument()
+    say('office:opened')
+    say('office:dirty', true)
+    say('office:dirty', false)
+    // Esc 是「完成」，不是直接关掉
+    fireEvent(viewer(), new Event('cancel', { cancelable: true }))
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith({ type: 'office:finish' }, 'https://office.k.example'))
+    current = 4
+    say('office:finishing')
+    expect(await within(viewer()).findByText('已存成第 4 版', {}, { timeout: 4000 })).toBeInTheDocument()
+    expect(viewer().querySelector('iframe')).toBeNull()
   })
 
   it('rejectsADifferentKindOfFileAsANewVersion', async () => {

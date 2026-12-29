@@ -13,7 +13,7 @@ import { errorMessage } from '../lib/errors'
 import { ArrowLeftIcon, CloseIcon, DownloadIcon, FolderIcon, ForwardIcon, MaximizeIcon, MinimizeIcon, MoreIcon, PencilIcon, HistoryIcon, ReplyIcon } from '../ui/icons'
 import { ApiError } from '../api/client'
 import { ConvoMenu } from './ConvoMenu'
-import { FileEditor, type FileEditorHandle } from './FileEditor'
+import { FileEditor } from './FileEditor'
 import { FileHistoryDialog } from './FileHistoryDialog'
 import { startFileQuote } from './fileQuoteDraft'
 import { ForwardDialog } from './ForwardDialog'
@@ -22,6 +22,8 @@ import { displayName, type MemberMap } from './names'
 import { editableKind, isSlides, MAX_OPEN_BYTES, openedAs, quotePlace, type OpenedFile } from './openFile'
 import { SheetGrid, type PickedCell } from './SheetGrid'
 import { cellName, parseCell } from './sheetLayout'
+import { EditorTimeout, useFileEditing } from './useFileEditing'
+import { useWarmOffice } from './warmOffice'
 
 interface Props {
   conversationId: string
@@ -55,15 +57,11 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
   const versioned = editableKind(file)
   const [shown, setShown] = useState({ at: opened.at, version: opened.place?.version ?? file.version ?? 1 })
   if (shown.at !== opened.at) setShown({ at: opened.at, version: opened.place?.version ?? file.version ?? 1 })
-  const [editing, setEditing] = useState(false)
-  /** 改完了在等新的一版：from 是改之前的，slow 是等了很久（多半还有别人开着） */
-  const [waiting, setWaiting] = useState<{ from: number; slow: boolean } | null>(null)
-  const [finishing, setFinishing] = useState(false)
+  const work = useFileEditing()
+  const { editing, finishing, waiting } = work
   const [historyOpen, setHistoryOpen] = useState(false)
   const wasWide = useRef(false)
-  const editor = useRef<FileEditorHandle>(null)
-  const dirty = useRef({ now: false, ever: false })
-  const { data: history, refetch } = useFileHistory(file.id, versioned, waiting ? (waiting.slow ? 10_000 : 2000) : false)
+  const { data: history, refetch } = useFileHistory(file.id, versioned, work.pollMs)
   // 消息推来了更新的版本（别人改的）：重新问一次
   const pushed = useMessageStore((s) => s.byConversation[conversationId]?.messages.find((m) => m.id === source.messageId)
     ?.attachments.find((a) => a.id === file.id)?.version ?? 1)
@@ -73,39 +71,28 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
     if (stale) void refetch()
   }, [stale, refetch])
   if (waiting && latest > waiting.from) {
-    setWaiting(null)
+    work.settled()
     setShown((old) => ({ ...old, version: latest }))
     setNote(t('openFile.saved', { n: latest }))
   }
-  const isWaiting = waiting !== null
-  useEffect(() => {
-    if (!isWaiting) return
-    const timer = window.setTimeout(() => setWaiting((w) => w && { ...w, slow: true }), 40_000)
-    return () => window.clearTimeout(timer)
-  }, [isWaiting])
   const version = versioned ? shown.version : undefined
   const old = versioned && shown.version < latest
 
   const edit = () => {
-    dirty.current = { now: false, ever: false }
     wasWide.current = wide
     setNote(null)
-    setWaiting(null)
-    setEditing(true)
+    work.start()
     onWide(true)
   }
   /** 「完成」：最后几个字送到服务器了再关，最多等 5 秒 */
   const finish = async () => {
     if (finishing) return
-    setFinishing(true)
-    await editor.current?.finish()
-    await new Promise((done) => window.setTimeout(done, 300))
-    for (let i = 0; i < 25 && dirty.current.now; i++) await new Promise((done) => window.setTimeout(done, 200))
-    setFinishing(false)
-    setEditing(false)
+    await work.finish(latest)
     onWide(wasWide.current)
-    if (dirty.current.ever) setWaiting({ from: latest, slow: false })
   }
+  /* PDF 在手机上填不了字（编辑器不弹键盘），只在电脑上编辑 */
+  const canEdit = !!history?.canEdit && !old && !(phone && file.mimeType === 'application/pdf')
+  useWarmOffice(file.fileName, phone, canEdit)
   const close = editing ? () => void finish() : onClose
 
   useEffect(() => {
@@ -165,8 +152,7 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
           <button type="button" className="btn btn-primary btn-small" disabled={finishing} onClick={close}>{t('openFile.done')}</button>
         ) : (
           <>
-        {/* PDF 在手机上填不了字（编辑器不弹键盘），只在电脑上编辑 */}
-        {history?.canEdit && !old && !(phone && file.mimeType === 'application/pdf') && (
+        {canEdit && (
           <button type="button" className="btn btn-primary btn-small file-pane-edit" onClick={edit}>
             <PencilIcon width={15} height={15} aria-hidden="true" />
             {t('openFile.edit')}
@@ -208,12 +194,8 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
       )}
       {/* key：换了文件、换了一版从头来，不带上一个文件看到哪、选了哪格 */}
       {editing ? (
-        <FileEditor ref={editor} attachmentId={file.id} phone={phone} onDirty={(now) => {
-          dirty.current = { now, ever: dirty.current.ever || now }
-        }} status={(failed, retry) => failed
-          ? <Status title={t('openFile.editorFailed')} text={t('openFile.editorFailedText')}
-              action={<button type="button" className="btn btn-quiet" onClick={retry}>{t('common.retry')}</button>} />
-          : <Status busy title={t('openFile.opening')} text={t('openFile.openingText')} action={null} />} />
+        <FileEditor ref={work.editor} url={`/api/files/${file.id}/editor`} phone={phone} onDirty={work.onDirty}
+          status={(failed, retry) => <EditorStatus failed={failed} retry={retry} />} />
       ) : file.size > MAX_OPEN_BYTES
         ? <Status title={t('openFile.tooLarge')} text={t('openFile.tooLargeText')} action={download} />
         : openedAs(file) === 'sheet' ? <SheetView key={`${file.id}:${version}`} {...views} />
@@ -282,6 +264,17 @@ interface ViewProps {
   download: ReactNode
   phone: boolean
   quote?: (place: Pick<FileQuote, 'page' | 'sheet' | 'cell' | 'text'>) => void
+}
+
+/** 编辑器打开之前：正在打开，或者为什么打不开 */
+export function EditorStatus({ failed, retry }: { failed: unknown; retry: () => void }) {
+  const { t } = useTranslation()
+  if (!failed) return <Status busy title={t('openFile.opening')} text={t('openFile.openingText')} action={null} />
+  const full = failed instanceof ApiError && (failed.code === 'drive_full' || failed.code === 'drive_team_full')
+  const text = failed instanceof ApiError && !(failed.status >= 500 || failed.code === 'network') ? errorMessage(failed, t)
+    : failed instanceof EditorTimeout ? t('openFile.editorSlowText', { step: failed.step }) : t('openFile.editorFailedText')
+  return <Status title={t('openFile.editorFailed')} text={text}
+    action={full ? null : <button type="button" className="btn btn-quiet" onClick={retry}>{t('common.retry')}</button>} />
 }
 
 function Status({ title, text, action, busy }: { title: string; text: string; action: ReactNode; busy?: boolean }) {

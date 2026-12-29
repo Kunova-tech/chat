@@ -31,12 +31,15 @@ class OfficeController {
     private final OfficeEditing editing;
     private final OfficeTokens tokens;
     private final AttachmentService attachments;
+    private final OfficeProperties office;
 
-    OfficeController(AttachmentVersions versions, OfficeEditing editing, OfficeTokens tokens, AttachmentService attachments) {
+    OfficeController(AttachmentVersions versions, OfficeEditing editing, OfficeTokens tokens, AttachmentService attachments,
+                     OfficeProperties office) {
         this.versions = versions;
         this.editing = editing;
         this.tokens = tokens;
         this.attachments = attachments;
+        this.office = office;
     }
 
     @GetMapping("/api/files/{attachmentId}/versions")
@@ -55,6 +58,20 @@ class OfficeController {
         return editing.open(attachmentId, user.id(), request);
     }
 
+    @PostMapping("/api/drive/items/{itemId}/editor")
+    Editor openDrive(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID itemId, @RequestBody EditorRequest request) {
+        return editing.openDrive(itemId, user.id(), request);
+    }
+
+    /** 编辑器在哪：前端提前下载它的程序用（preload.html）。没开在线编辑时 url 是 null */
+    @GetMapping("/api/editor")
+    EditorSite site() {
+        return new EditorSite(office.configured() ? office.url() : null);
+    }
+
+    record EditorSite(String url) {
+    }
+
     @GetMapping("/api/office/file")
     ResponseEntity<Resource> file(@RequestParam String token) throws IOException {
         var row = editing.file(token).orElse(null);
@@ -64,7 +81,7 @@ class OfficeController {
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM).contentLength(row.size())
             .header("Content-Disposition", "attachment").header("X-Content-Type-Options", "nosniff")
             .cacheControl(CacheControl.noStore())
-            .body(new InputStreamResource(attachments.open(row.objectKey())));
+            .body(new InputStreamResource(attachments.open(row.key())));
     }
 
     /** 回 error 0 是收到了；1 是没存成，文档服务器会留着那份文件 */

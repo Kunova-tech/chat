@@ -11,12 +11,15 @@ import app.chat.shared.ratelimit.RateLimiter;
 import app.chat.shared.web.ApiException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -45,9 +48,12 @@ class DriveVersions {
                        Integer restoredFrom, long size, String mimeType, Instant expiresAt) {
     }
 
-    /** 一个文件的版本历史：新的在前；bytes 是所有版本加起来多大；canEdit 能不能传新版本、恢复 */
+    /**
+     * 一个文件的版本历史：新的在前；bytes 是所有版本加起来多大；canEdit 能不能传新版本、恢复；
+     * canEditOnline 能不能在线编辑（ADR-0039：能编辑、是那几种文件、不太大、开了文档服务器）
+     */
     record History(UUID itemId, String name, int current, List<VersionView> versions, long bytes, boolean canEdit,
-                   int keep, int keepDays) {
+                   boolean canEditOnline, int keep, int keepDays) {
     }
 
     private final DriveService service;
@@ -58,10 +64,11 @@ class DriveVersions {
     private final UserDirectory directory;
     private final RateLimiter limiter;
     private final VideoPlays plays;
+    private final OfficeProperties office;
 
     DriveVersions(DriveService service, DriveRepository drive, DriveVersionRepository versions,
                   AttachmentService attachments, DriveNotices notices, UserDirectory directory, RateLimiter limiter,
-                  VideoPlays plays) {
+                  VideoPlays plays, OfficeProperties office) {
         this.service = service;
         this.drive = drive;
         this.versions = versions;
@@ -70,6 +77,7 @@ class DriveVersions {
         this.directory = directory;
         this.limiter = limiter;
         this.plays = plays;
+        this.office = office;
     }
 
     @Transactional(readOnly = true)
@@ -91,7 +99,8 @@ class DriveVersions {
                 v.note(), v.restoredFrom(), v.size(), v.mimeType(), v.replacedAt().plus(KEEP_FOR)));
             bytes += v.size();
         }
-        return new History(itemId, row.name(), row.version(), list, bytes, role != Role.VIEWER, KEEP,
+        return new History(itemId, row.name(), row.version(), list, bytes, role != Role.VIEWER,
+            role != Role.VIEWER && editable(row) && office.configured() && row.size() <= DocumentPreviews.MAX_SOURCE_BYTES, KEEP,
             (int) KEEP_FOR.toDays());
     }
 
@@ -161,6 +170,58 @@ class DriveVersions {
         }
     }
 
+    static boolean editable(ItemRow row) {
+        return AttachmentVersions.EDITABLE.containsKey(DocumentPreviews.extension(row.name()));
+    }
+
+    /**
+     * 能在线编辑的一项：看不到 404，只能看 403，不是能编辑的文件 415。空间放不下新的一版 409：
+     * 先在这里说，改完了才说就晚了（存的时候不再拦，见 saveEdited）
+     */
+    @Transactional(readOnly = true)
+    ItemRow changeable(UUID userId, UUID itemId) {
+        var row = fileRow(itemId, userId);
+        if (!editable(row)) {
+            throw new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "not_editable", "This kind of file can't be edited here");
+        }
+        service.requireRole(itemId, userId, Role.EDITOR);
+        service.checkRoom(Space.of(row), row.size());
+        return row;
+    }
+
+    /** 文档服务器要的那一版：现在的，或者已经换下来的 */
+    @Transactional(readOnly = true)
+    Optional<ItemRow> atVersion(UUID itemId, int number) {
+        return drive.find(itemId).filter(r -> !r.folder()).flatMap(row -> row.version() == number ? Optional.of(row)
+            : versions.list(itemId).stream().filter(v -> v.number() == number).findFirst().map(v -> asRow(row, v)));
+    }
+
+    /**
+     * 编辑器存回来的文件变成新的一版（ADR-0039）。和现在这一版一模一样就不加（回调重发时也走到这里）；已经永久删掉了就丢掉。
+     * 改的时候进了回收站也照样存（恢复后还在），空间刚好满了也照样存：别人改了半天的不能丢。editorId 为空是认不出谁改的
+     */
+    @Transactional
+    boolean saveEdited(UUID itemId, UUID editorId, Path file) throws IOException {
+        versions.lock(itemId);
+        var row = drive.find(itemId).orElse(null);
+        if (row == null || row.folder()) {
+            return false;
+        }
+        long size = Files.size(file);
+        if (size == row.size() && attachments.sameContent(row.objectKey(), file)) {
+            return false;
+        }
+        var key = attachments.storeFile(file, DocumentPreviews.MAX_PDF_BYTES);
+        try {
+            put(row, editorId, new AttachmentService.Stored(key, null, row.name(), row.mimeType(), size, null, null, null,
+                null, null), null, null);
+        } catch (RuntimeException e) {
+            attachments.deleteQuietly(key, null);
+            throw e;
+        }
+        return true;
+    }
+
     /** 某一个旧版本的内容（下载、看） */
     @Transactional(readOnly = true)
     DriveService.Content content(UUID userId, UUID itemId, UUID versionId) {
@@ -190,6 +251,13 @@ class DriveVersions {
         if (row.deletedAt() != null) {
             throw DriveService.notFound();
         }
+        put(row, userId, content, note, restoredFrom);
+        return service.shown(userId, itemId);
+    }
+
+    /** row 已经锁住 */
+    private void put(ItemRow row, UUID userId, AttachmentService.Stored content, String note, Integer restoredFrom) {
+        var itemId = row.id();
         int next = row.version() + 1;
         // 视频的播放版只对现在这一版：旧的删掉，新的是视频就重新排队（旧版本看的是原片）
         var oldPlay = drive.play(itemId);
@@ -203,9 +271,10 @@ class DriveVersions {
         }
         drop(versions.beyond(itemId, KEEP - 1));
         var updated = drive.find(itemId).orElseThrow();
-        notices.newVersion(updated, content.mimeType(), next, note, userId);
+        if (userId != null && updated.deletedAt() == null) {
+            notices.newVersion(updated, content.mimeType(), next, note, userId);
+        }
         log.info("drive.new_version id={} version={} size={}", itemId, next, content.size());
-        return service.shown(userId, itemId);
     }
 
     private void drop(List<VersionRow> rows) {

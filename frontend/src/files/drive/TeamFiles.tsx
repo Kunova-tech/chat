@@ -121,8 +121,10 @@ export function StarredDrive() {
 /** 一排文件卡片：点了预览（不能预览的去它在的文件夹），下面写在哪 */
 function DriveCards({ id, title, lead, list }: { id: string; title: string; lead: string; list: LocatedItem[] }) {
   const { t, i18n } = useTranslation()
-  const [at, setAt] = useState<number | null>(null)
+  // 记的是哪个文件，不是第几个：列表重新拉过顺序会变（「最近打开」）
+  const [openId, setOpenId] = useState<string | null>(null)
   const previewable = list.filter((x) => x.item.preview)
+  const at = previewable.findIndex((p) => p.item.id === openId)
   if (list.length === 0) return null
   return (
     <section className="files-recent" aria-labelledby={id}>
@@ -132,7 +134,7 @@ function DriveCards({ id, title, lead, list }: { id: string; title: string; lead
       </div>
       <ul className="files-cards">
         {list.map((x) => {
-          const open = () => setAt(previewable.findIndex((p) => p.item.id === x.item.id))
+          const open = () => setOpenId(x.item.id)
           const art = <DriveArt item={x.item} cover />
           return (
             <li key={x.item.id} className="files-card">
@@ -160,13 +162,13 @@ function DriveCards({ id, title, lead, list }: { id: string; title: string; lead
           )
         })}
       </ul>
-      {at !== null && at >= 0 && (
+      {at >= 0 && (
         <DrivePreview
           items={previewable.map((p) => p.item)}
           index={at}
           where={previewable[at] ? placeText(previewable[at], t) : null}
-          onIndex={setAt}
-          onClose={() => setAt(null)}
+          onIndex={(i) => setOpenId(previewable[i].item.id)}
+          onClose={() => setOpenId(null)}
         />
       )}
     </section>

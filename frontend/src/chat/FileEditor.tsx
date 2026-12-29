@@ -1,11 +1,12 @@
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { openFileEditor, type FileEditorSetup } from '../api/fileVersions'
+import { EditorTimeout } from './useFileEditing'
 
 /** 编辑器外框 deploy/office/editor.html 改了就加一：浏览器会一直缓存它 */
-const FRAME = '/web-apps/apps/api/documents/chat/editor.html?v=1'
-/** 这么久还没打开就说打不开 */
-const PATIENCE = 45_000
+const FRAME = '/web-apps/apps/api/documents/chat/editor.html?v=2'
+/** 这么久编辑器的界面还没出来就说打不开（网慢时第一次要下载十几 MB） */
+const PATIENCE = 90_000
 
 export interface FileEditorHandle {
   /** 要关了：正在打的那一格先算打完。编辑器收到了（或者等不到）就好 */
@@ -14,7 +15,8 @@ export interface FileEditorHandle {
 
 interface Props {
   ref?: Ref<FileEditorHandle>
-  attachmentId: string
+  /** 打开编辑器的接口：/api/files/<id>/editor 或 /api/drive/items/<id>/editor */
+  url: string
   phone: boolean
   /** 有没有还没送到服务器的改动（true / false 轮着来） */
   onDirty: (dirty: boolean) => void
@@ -26,12 +28,16 @@ interface Props {
  * 在线编辑器（ADR-0039）：文档服务器在自己的域名上，这里只放一个 iframe，用 postMessage 把配置交给它、听它说改了没有。
  * 大家都关掉以后约 10 秒，服务器存成新的一版
  */
-export function FileEditor({ ref, attachmentId, phone, onDirty, status }: Props) {
+export function FileEditor({ ref, url, phone, onDirty, status }: Props) {
   const { i18n } = useTranslation()
   const frame = useRef<HTMLIFrameElement>(null)
   const [attempt, setAttempt] = useState(0)
   const [setup, setSetup] = useState<FileEditorSetup | null>(null)
+  /** 编辑器的界面出来了 */
+  const [shown, setShown] = useState(false)
+  /** 文件也读好了，能改了 */
   const [opened, setOpened] = useState(false)
+  const step = useRef(1)
   const [error, setError] = useState<unknown>(null)
   const dirty = useRef(onDirty)
   useEffect(() => {
@@ -52,23 +58,29 @@ export function FileEditor({ ref, attachmentId, phone, onDirty, status }: Props)
   const how = useRef({ mobile: phone, dark: document.documentElement.dataset.theme === 'dark', lang: i18n.language })
   useEffect(() => {
     let left = false
-    openFileEditor(attachmentId, how.current).then(
-      (made) => !left && setSetup(made),
+    step.current = 1
+    openFileEditor(url, how.current).then(
+      (made) => {
+        if (left) return
+        step.current = 2
+        setSetup(made)
+      },
       (e: unknown) => !left && setError(e),
     )
-    const timer = window.setTimeout(() => !left && setOpened((ok) => {
-      if (!ok) setError((old: unknown) => old ?? new Error('timeout'))
+    const timer = window.setTimeout(() => !left && setShown((ok) => {
+      if (!ok) setError((old: unknown) => old ?? new EditorTimeout(step.current))
       return ok
     }), PATIENCE)
     return () => {
       left = true
       window.clearTimeout(timer)
     }
-  }, [attachmentId, attempt])
+  }, [url, attempt])
 
   const retry = () => {
     setSetup(null)
     setError(null)
+    setShown(false)
     setOpened(false)
     setAttempt((n) => n + 1)
   }
@@ -79,10 +91,15 @@ export function FileEditor({ ref, attachmentId, phone, onDirty, status }: Props)
     const listen = (e: MessageEvent) => {
       if (e.origin !== origin || !frame.current || e.source !== frame.current.contentWindow) return
       const { type, value } = (e.data ?? {}) as { type?: string; value?: unknown }
-      if (type === 'office:ready') frame.current.contentWindow!.postMessage({ type: 'office:open', config: setup.config }, origin)
+      if (type === 'office:ready') {
+        step.current = 3
+        frame.current.contentWindow!.postMessage({ type: 'office:open', config: setup.config }, origin)
+      } else if (type === 'office:app') setShown(true)
       // 出错时编辑器自己会在里面写原因，要看得见
-      else if (type === 'office:opened' || type === 'office:error') setOpened(true)
-      else if (type === 'office:dirty') dirty.current(value === true)
+      else if (type === 'office:opened' || type === 'office:error') {
+        setShown(true)
+        setOpened(true)
+      } else if (type === 'office:dirty') dirty.current(value === true)
       else if (type === 'office:finishing') finished.current?.()
       else if (type === 'office:outdated') retry()
     }
@@ -96,7 +113,7 @@ export function FileEditor({ ref, attachmentId, phone, onDirty, status }: Props)
         <iframe ref={frame} key={attempt} src={setup.url + FRAME} title={i18n.t('openFile.editorFrame')}
           allow="clipboard-read; clipboard-write; fullscreen" />
       )}
-      {(!opened || error !== null) && <div className="file-pane-editor-wait">{status(error, retry)}</div>}
+      {(!shown || error !== null) && <div className="file-pane-editor-wait">{status(error, retry)}</div>}
     </div>
   )
 }

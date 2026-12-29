@@ -32,6 +32,8 @@
     origin = e.origin
     const config = e.data.config
     config.events = {
+      // 编辑器的界面出来了，文件还在读：外面把「正在打开」拿掉，它自己的进度、提示才看得见
+      onAppReady: () => tell('app'),
       onDocumentReady: () => tell('opened'),
       onDocumentStateChange: (x) => tell('dirty', x.data === true),
       onError: () => tell('error'),

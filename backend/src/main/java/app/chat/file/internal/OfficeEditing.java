@@ -1,6 +1,5 @@
 package app.chat.file.internal;
 
-import app.chat.file.internal.AttachmentRepository.AttachmentRow;
 import app.chat.identity.UserDirectory;
 import app.chat.shared.web.ApiException;
 import java.io.IOException;
@@ -27,7 +26,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * 在线编辑（ADR-0039）：给浏览器一份签过名的编辑器配置，文档服务器凭里面的地址来取文件，
  * 大家都关掉以后它把改好的文件地址发回来，我们取来存成新的一版。
- * 文档的 key 是「附件 id_第几版」：同一版打开的人在同一场里一起改，存了新版 key 就换了。
+ * 文档的 key 是「附件 id_第几版」，网盘和频道文件库里的是「drive-id_第几版」：同一版打开的人在同一场里一起改，存了新版 key 就换了。
  */
 @Service
 class OfficeEditing {
@@ -44,7 +43,15 @@ class OfficeEditing {
     record Editor(String url, Map<String, Object> config) {
     }
 
+    /** 网盘和频道文件库里的文件，key 前面多这几个字 */
+    private static final String DRIVE = "drive-";
+
+    /** 文档服务器来取的那份文件 */
+    record Source(String key, long size) {
+    }
+
     private final AttachmentVersions versions;
+    private final DriveVersions driveVersions;
     private final AttachmentService service;
     private final AttachmentRepository attachments;
     private final UserDirectory directory;
@@ -52,9 +59,10 @@ class OfficeEditing {
     private final OfficeTokens tokens;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
-    OfficeEditing(AttachmentVersions versions, AttachmentService service, AttachmentRepository attachments,
+    OfficeEditing(AttachmentVersions versions, DriveVersions driveVersions, AttachmentService service, AttachmentRepository attachments,
                   UserDirectory directory, OfficeProperties props, OfficeTokens tokens) {
         this.versions = versions;
+        this.driveVersions = driveVersions;
         this.service = service;
         this.attachments = attachments;
         this.directory = directory;
@@ -64,16 +72,27 @@ class OfficeEditing {
 
     Editor open(UUID attachmentId, UUID userId, EditorRequest request) {
         var row = versions.changeable(attachmentId, userId);
+        return editor("file", "", row.id(), row.version(), row.fileName(), row.size(), userId, request);
+    }
+
+    /** 「文件」页里的（个人网盘、分享给我的、频道文件库）：要能编辑 */
+    Editor openDrive(UUID itemId, UUID userId, EditorRequest request) {
+        var row = driveVersions.changeable(userId, itemId);
+        return editor("drive", DRIVE, row.id(), row.version(), row.name(), row.size(), userId, request);
+    }
+
+    private Editor editor(String use, String prefix, UUID id, int version, String name, long size, UUID userId,
+                          EditorRequest request) {
         if (!props.configured()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "editing_unavailable", "Editing isn't set up");
         }
-        if (row.size() > DocumentPreviews.MAX_SOURCE_BYTES) {
+        if (size > DocumentPreviews.MAX_SOURCE_BYTES) {
             throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "preview_too_large", "Files over 50 MB can't be edited here");
         }
-        var extension = DocumentPreviews.extension(row.fileName());
+        var extension = DocumentPreviews.extension(name);
         var person = directory.findAll(List.of(userId)).get(userId);
         boolean english = request.lang() != null && request.lang().toLowerCase(Locale.ROOT).startsWith("en");
-        var link = tokens.sign(Map.of("use", "file", "id", row.id().toString(), "version", row.version(),
+        var link = tokens.sign(Map.of("use", use, "id", id.toString(), "version", version,
             "exp", Instant.now().plus(FILE_LINK).getEpochSecond()));
         var config = new java.util.LinkedHashMap<String, Object>();
         config.put("type", request.mobile() ? "mobile" : "desktop");
@@ -82,8 +101,8 @@ class OfficeEditing {
         config.put("height", "100%");
         config.put("document", Map.of(
             "fileType", extension,
-            "key", row.id() + "_" + row.version(),
-            "title", row.fileName(),
+            "key", prefix + id + "_" + version,
+            "title", name,
             "url", props.callbackUrl() + "/api/office/file?token=" + link,
             // 编辑器自带的聊天关掉：旁边就是聊天室
             "permissions", Map.of("edit", true, "fillForms", true, "comment", true, "review", true, "download", true,
@@ -109,11 +128,16 @@ class OfficeEditing {
     }
 
     /** 文档服务器来取文件：地址里的签名对、没过期，文件还在 */
-    Optional<AttachmentRow> file(String token) {
-        return tokens.verify(token).filter(c -> "file".equals(c.path("use").asString("")))
-            .flatMap(c -> attachments.find(UUID.fromString(c.path("id").asString()))
+    Optional<Source> file(String token) {
+        return tokens.verify(token).flatMap(c -> switch (c.path("use").asString("")) {
+            case "file" -> attachments.find(UUID.fromString(c.path("id").asString()))
                 .filter(a -> a.messageId() != null)
-                .map(a -> service.atVersion(a, c.path("version").asInt())));
+                .map(a -> service.atVersion(a, c.path("version").asInt()))
+                .map(a -> new Source(a.objectKey(), a.size()));
+            case "drive" -> driveVersions.atVersion(UUID.fromString(c.path("id").asString()), c.path("version").asInt())
+                .map(i -> new Source(i.objectKey(), i.size()));
+            default -> Optional.empty();
+        });
     }
 
     /**
@@ -126,9 +150,10 @@ class OfficeEditing {
             return true;
         }
         var key = body.path("key").asString("");
+        boolean inDrive = key.startsWith(DRIVE);
         UUID id;
         try {
-            id = UUID.fromString(key.substring(0, Math.max(0, key.lastIndexOf('_'))));
+            id = UUID.fromString(key.substring(inDrive ? DRIVE.length() : 0, Math.max(inDrive ? DRIVE.length() : 0, key.lastIndexOf('_'))));
         } catch (IllegalArgumentException e) {
             return false;
         }
@@ -136,14 +161,14 @@ class OfficeEditing {
         try {
             copy = Files.createTempFile("office", ".tmp");
             fetch(body.path("url").asString(""), copy);
-            boolean added = versions.save(id, editor(body), copy);
-            log.info("office.saved attachment={} status={} added={}", id, status, added);
+            boolean added = inDrive ? driveVersions.saveEdited(id, editor(body), copy) : versions.save(id, editor(body), copy);
+            log.info("office.saved drive={} id={} status={} added={}", inDrive, id, status, added);
             return true;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return false;
         } catch (IOException | RuntimeException e) {
-            log.warn("office.save_failed attachment={} status={} error={}", id, status, e.getClass().getSimpleName());
+            log.warn("office.save_failed drive={} id={} status={} error={}", inDrive, id, status, e.getClass().getSimpleName());
             return false;
         } finally {
             if (copy != null) {

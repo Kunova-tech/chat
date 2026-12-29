@@ -3387,6 +3387,28 @@ paths:
         "422": { description: preview_failed（转不了：损坏、加了密码） }
         "503": { description: preview_unavailable（转换服务连不上） }
 
+  /api/editor:
+    get:
+      tags: [files]
+      summary: 在线编辑器在哪个网站（ADR-0039）：前端在后台提前下载它的程序，第一次点「编辑」时不用等。没开在线编辑时 url 是 null
+      responses:
+        "200": { description: 编辑器的网站, content: { application/json: { schema: { type: object, properties: { url: { type: [string, "null"], example: https://office.example.com } } } } } }
+
+  /api/drive/items/{id}/editor:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      tags: [drive]
+      summary: 在「文件」页编辑（ADR-0039）：请求和返回同 /api/files/{attachmentId}/editor。都关掉约 10 秒后存成新的一版，频道里的照样有 file_updated 提醒
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { mobile: { type: boolean }, dark: { type: boolean }, lang: { type: string } } } } }
+      responses:
+        "200": { description: 编辑器, content: { application/json: { schema: { type: object, required: [url, config], properties: { url: { type: string }, config: { type: object, additionalProperties: true } } } } } }
+        "403": { description: 只能看 }
+        "404": { description: drive_item_not_found }
+        "409": { description: 空间放不下新的一版（drive_full / drive_team_full） }
+        "415": { description: not_editable（不是 docx、xlsx、pptx、pdf） }
+
   /api/drive/items/{id}/versions:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     get:
@@ -6025,7 +6047,7 @@ components:
 
     DriveVersionHistory:
       type: object
-      required: [itemId, name, current, versions, bytes, canEdit, keep, keepDays]
+      required: [itemId, name, current, versions, bytes, canEdit, canEditOnline, keep, keepDays]
       properties:
         itemId: { type: string, format: uuid }
         name: { type: string }
@@ -6050,6 +6072,7 @@ components:
               expiresAt: { type: [string, "null"], format: date-time, description: 旧版本哪天删掉 }
         bytes: { type: integer, format: int64, description: 所有版本加起来多大 }
         canEdit: { type: boolean }
+        canEditOnline: { type: boolean, description: 能在线编辑：能编辑、是 docx xlsx pptx pdf、不太大、开了文档服务器（ADR-0039） }
         keep: { type: integer, description: 最多留几个版本（20） }
         keepDays: { type: integer, description: 替换下来几天后删掉（90） }
 

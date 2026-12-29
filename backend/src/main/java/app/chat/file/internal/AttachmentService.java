@@ -314,6 +314,33 @@ class AttachmentService implements MessageAttachments {
                   Integer durationMs, String waveform, Integer videoMs) {
     }
 
+    /** 存着的 key 和本机的 file 是不是一个字节都不差 */
+    boolean sameContent(String key, java.nio.file.Path file) throws IOException {
+        try (var now = storage.open(key); var next = java.nio.file.Files.newInputStream(file)) {
+            var a = new byte[64 * 1024];
+            var b = new byte[64 * 1024];
+            while (true) {
+                int n = now.readNBytes(a, 0, a.length);
+                int m = next.readNBytes(b, 0, b.length);
+                if (n != m || !java.util.Arrays.equals(a, 0, n, b, 0, m)) {
+                    return false;
+                }
+                if (n == 0) {
+                    return true;
+                }
+            }
+        }
+    }
+
+    /** 把本机的 file 存进存储，返回 key */
+    String storeFile(java.nio.file.Path file, long maxBytes) throws IOException {
+        var key = storage.newKey();
+        try (var in = java.nio.file.Files.newInputStream(file)) {
+            storage.store(key, in, maxBytes);
+        }
+        return key;
+    }
+
     /**
      * 把上传的文件存进存储：按文件头认类型（不信扩展名），图片量尺寸、做缩略图。
      * 超过 {@link #MAX_BYTES} 抛 {@link FileTooLargeException}。出错时已经存下的都删掉再抛

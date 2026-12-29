@@ -157,6 +157,8 @@ export interface VersionHistory {
   /** 所有版本加起来多大 */
   bytes: number
   canEdit: boolean
+  /** 能在线编辑：能改、是编辑器认得的格式、开了在线编辑（ADR-0039） */
+  canEditOnline: boolean
   keep: number
   keepDays: number
 }
@@ -404,11 +406,12 @@ export async function uploadToDrive(
 export const versionsKey = (id: string) => ['drive', 'versions', id] as const
 export const commentsKey = (id: string) => ['drive', 'comments', id] as const
 
-export function useVersions(itemId: string | null) {
+export function useVersions(itemId: string | null, pollMs: number | false = false) {
   return useQuery({
     queryKey: versionsKey(itemId ?? ''),
     queryFn: () => api<VersionHistory>(`/api/drive/items/${itemId}/versions`),
     enabled: !!itemId,
+    refetchInterval: pollMs,
   })
 }
 

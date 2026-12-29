@@ -189,6 +189,55 @@ class FileEditTests extends IntegrationTest {
         assertThat(t.amy().get(url + "/versions").json().path("version").asInt()).isEqualTo(1);
     }
 
+    /** 「文件」页里的：同一套编辑器，存成网盘文件的新的一版 */
+    @Test
+    void driveFilesAreEditedByThoseWhoMay() throws Exception {
+        var t = chat();
+        var made = t.amy().upload("/api/drive/files", "补货.xlsx", "application/octet-stream", book("8"));
+        assertThat(made.status()).as(made.body()).isEqualTo(201);
+        var url = "/api/drive/items/" + made.json().path("id").asString();
+        var body = Map.<String, Object>of("mobile", false, "dark", false);
+        var share = "/api/drive/items/" + made.json().path("id").asString() + "/shares";
+        assertThat(t.amy().get("/api/editor").json().path("url").isNull()).isFalse();
+        assertThat(client().get("/api/editor").status()).isEqualTo(401);
+
+        // 看不到 404，只能看 403，给了编辑就能改；不是那几种文件 415
+        assertThat(t.ben().post(url + "/editor", body).status()).isEqualTo(404);
+        t.amy().put(share, Map.of("entries", List.of(Map.of("type", "user", "id", t.benId(), "role", "viewer"))));
+        assertThat(t.ben().post(url + "/editor", body).status()).isEqualTo(403);
+        assertThat(t.ben().get(url + "/versions").json().path("canEditOnline").asBoolean()).isFalse();
+        t.amy().put(share, Map.of("entries", List.of(Map.of("type", "user", "id", t.benId(), "role", "editor"))));
+        assertThat(t.ben().get(url + "/versions").json().path("canEditOnline").asBoolean()).isTrue();
+        var zip = t.amy().upload("/api/drive/files", "a.zip", "application/octet-stream", book("1")).json().path("id").asString();
+        assertThat(t.amy().post("/api/drive/items/" + zip + "/editor", body).status()).isEqualTo(415);
+        assertThat(t.amy().get("/api/drive/items/" + zip + "/versions").json().path("canEditOnline").asBoolean()).isFalse();
+
+        var opened = t.ben().post(url + "/editor", body);
+        assertThat(opened.status()).as(opened.body()).isEqualTo(200);
+        var document = opened.json().path("config").path("document");
+        var key = document.path("key").asString();
+        var link = document.path("url").asString().substring("http://backend.test".length());
+        assertThat(client().get(link).status()).isEqualTo(200);
+
+        var changed = book("12");
+        assertThat(saved(key, t.benId(), changed).json().path("error").asInt()).isZero();
+        assertThat(saved(key, t.benId(), changed).json().path("error").asInt()).isZero();
+        var history = t.amy().get(url + "/versions").json();
+        assertThat(history.path("current").asInt()).isEqualTo(2);
+        assertThat(history.path("versions").get(0).path("byName").asString()).isEqualTo("Ben");
+        assertThat(t.amy().download(url + "/content").body()).isEqualTo(changed);
+        // 那一场的取文件地址还是取当时那一版
+        assertThat(client().get(link).status()).isEqualTo(200);
+
+        // 改到一半进了回收站：照样存，恢复后是改好的
+        var again = t.amy().post(url + "/editor", body).json().path("config").path("document").path("key").asString();
+        assertThat(again).isNotEqualTo(key);
+        assertThat(t.amy().delete(url).status()).isLessThan(300);
+        assertThat(saved(again, t.amyId(), book("30")).json().path("error").asInt()).isZero();
+        assertThat(t.amy().post(url.replace("/items/", "/trash/") + "/restore", Map.of()).status()).isLessThan(300);
+        assertThat(t.amy().get(url + "/versions").json().path("current").asInt()).isEqualTo(3);
+    }
+
     @Test
     void oldVersionsAreClearedExceptTheOriginalAndQuotedOnes() throws Exception {
         var t = chat();

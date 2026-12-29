@@ -199,7 +199,7 @@ describe('preview, recent and search', () => {
     fireEvent.click(within(table).getByRole('button', { name: '打开 需求说明.docx' }))
     const viewer = document.querySelector('dialog.drive-preview') as HTMLElement
     expect(viewer).toHaveAttribute('open')
-    expect(within(viewer).getByText(/只能看不能改/)).toBeInTheDocument()
+    expect(await within(viewer).findByText(/只能看不能改/)).toBeInTheDocument()
     expect(within(viewer).getByText('第 1 / 2 个文件')).toBeInTheDocument()
     await waitFor(() => expect(state.calls).toContain('POST /api/drive/items/f1/opened'))
     // → 下一个文件

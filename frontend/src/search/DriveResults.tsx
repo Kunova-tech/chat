@@ -27,9 +27,11 @@ function Badge({ item }: { item: DriveItem }) {
 export function DriveResults({ q }: { q: string }) {
   const { t } = useTranslation()
   const found = useDriveSearch(q, LIMIT)
-  const [at, setAt] = useState<number | null>(null)
+  // 记的是哪个文件，不是第几个：列表重新拉过顺序会变（「最近打开」）
+  const [openId, setOpenId] = useState<string | null>(null)
   const list = found.data && !found.isPlaceholderData ? found.data : []
   const previewable = list.filter((x) => !x.item.folder && x.item.preview)
+  const at = previewable.findIndex((p) => p.item.id === openId)
   if (list.length === 0) return null
   return (
     <section className="search-people search-drive" aria-labelledby="search-drive-title">
@@ -50,7 +52,7 @@ export function DriveResults({ q }: { q: string }) {
           return (
             <li key={x.item.id}>
               {!x.item.folder && x.item.preview ? (
-                <button type="button" className="search-result search-person" onClick={() => setAt(previewable.findIndex((p) => p.item.id === x.item.id))}>
+                <button type="button" className="search-result search-person" onClick={() => setOpenId(x.item.id)}>
                   {body}
                 </button>
               ) : (
@@ -62,13 +64,13 @@ export function DriveResults({ q }: { q: string }) {
           )
         })}
       </ul>
-      {at !== null && at >= 0 && (
+      {at >= 0 && (
         <DrivePreview
           items={previewable.map((p) => p.item)}
           index={at}
           where={previewable[at] ? placeText(previewable[at], t) : null}
-          onIndex={setAt}
-          onClose={() => setAt(null)}
+          onIndex={(i) => setOpenId(previewable[i].item.id)}
+          onClose={() => setOpenId(null)}
         />
       )}
     </section>

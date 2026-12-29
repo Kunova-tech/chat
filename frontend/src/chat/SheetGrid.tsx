@@ -122,7 +122,7 @@ export function SheetGrid({ sheet, styles, picked, onPick, jump }: {
   return (
     <div className="sheet-scroll" ref={scroller} tabIndex={0} role="group" aria-label={t('openFile.sheetLabel', { name: sheet.name })} onKeyDown={onKeyDown}>
       <div>
-        <div className="sheet" style={{ width: layout.width + HEAD_WIDTH, height: layout.height + ROW_HEIGHT, zoom }}>
+        <div className="sheet-canvas" style={{ width: layout.width + HEAD_WIDTH, height: layout.height + ROW_HEIGHT, zoom }}>
           <div className="sheet-cols" style={{ height: ROW_HEIGHT }} aria-hidden="true">
             <span className="sheet-corner" style={{ width: HEAD_WIDTH }} />
             {cols.map((c) => (

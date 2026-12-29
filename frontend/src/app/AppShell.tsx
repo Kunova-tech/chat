@@ -16,6 +16,7 @@ import { FilesSidebar } from '../files/FilesSidebar'
 import { SidebarHeading } from './SidebarHeading'
 import { NewChatDialog } from '../chat/NewChatDialog'
 import { useRealtime } from '../chat/useRealtime'
+import { useWarmOfficeLater } from '../chat/warmOffice'
 import { useShotSuggestions } from '../chat/useShotSuggestions'
 import { BellIcon, CalendarIcon, ChatIcon, FolderIcon, ShieldIcon, UsersIcon } from '../ui/icons'
 import { setRailInShell, useRailCollapsed } from './railCollapse'
@@ -74,6 +75,7 @@ export function AppShell() {
   useReportTimeZone()
   const navigate = useNavigate()
   const mobile = useMobileShell()
+  useWarmOfficeLater(!mobile)
 
   // 进了应用，整页不滚，只让里面的内容区滚（见 base.css 的 html.app-page）：
   // 电脑上个人资料页不会再被绝对定位的东西撑出一截空白；iPhone 主屏幕版不会整页回弹、抢走内容区的滑动

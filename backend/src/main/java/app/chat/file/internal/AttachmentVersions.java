@@ -126,7 +126,7 @@ class AttachmentVersions {
             return false;
         }
         long size = Files.size(file);
-        if (size == row.size() && same(row, file)) {
+        if (size == row.size() && service.sameContent(row.objectKey(), file)) {
             return false;
         }
         var key = storage.newKey();
@@ -134,23 +134,6 @@ class AttachmentVersions {
             storage.store(key, in, DocumentPreviews.MAX_PDF_BYTES);
         }
         return add(row, editorId, key, size);
-    }
-
-    private boolean same(AttachmentRow row, Path file) throws IOException {
-        try (var now = storage.open(row.objectKey()); var next = Files.newInputStream(file)) {
-            var a = new byte[64 * 1024];
-            var b = new byte[64 * 1024];
-            while (true) {
-                int n = now.readNBytes(a, 0, a.length);
-                int m = next.readNBytes(b, 0, b.length);
-                if (n != m || !java.util.Arrays.equals(a, 0, n, b, 0, m)) {
-                    return false;
-                }
-                if (n == 0) {
-                    return true;
-                }
-            }
-        }
     }
 
     private boolean add(AttachmentRow row, UUID by, String key, long size) {

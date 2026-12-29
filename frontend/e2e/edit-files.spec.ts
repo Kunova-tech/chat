@@ -83,3 +83,33 @@ test('edit a spreadsheet from the chat; everyone gets the new version and an old
   await expect(pane.locator('.sheet-cell', { hasText: /^8$/ })).toBeVisible()
   await expect(a.page.locator('.attachment-file-size')).toContainText('第 3 版')
 })
+
+test('edit a file on the Files page; it becomes the next version', async ({ browser, request }) => {
+  test.setTimeout(150_000)
+  const user = await newEmployee(request, `何敏 ${Date.now()}`)
+  const { page } = await newDevice(browser)
+  await signInThroughUi(page, user.email, user.password)
+  const token = (await page.context().cookies()).find((c) => c.name === 'XSRF-TOKEN')?.value ?? ''
+  const made = await page.request.post('/api/drive/files', { headers: { 'X-XSRF-TOKEN': token }, multipart: { file: {
+    name: '补货.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: xlsx({ 补货明细: [['品项', 'J1'], ['鲜奶', 8]] }) } } })
+  expect(made.status()).toBe(201)
+  await page.goto('/files')
+  await page.getByRole('button', { name: /补货\.xlsx/ }).first().click()
+  const preview = page.locator('dialog.drive-preview')
+  await shot(page, 'drive-preview')
+  await preview.getByRole('button', { name: '编辑', exact: true }).click()
+  const cell = editor(page).locator('#ce-cell-name')
+  await expect(cell).toBeVisible({ timeout: 45_000 })
+  await page.waitForTimeout(3000)
+  await cell.fill('B2')
+  await cell.press('Enter')
+  await page.keyboard.type('99', { delay: 80 })
+  await shot(page, 'drive-editor')
+  await preview.getByRole('button', { name: '完成' }).click()
+  await expect(preview.getByText('正在存成新的一版')).toBeVisible()
+  await expect(preview.getByText('已存成第 2 版')).toBeVisible({ timeout: 40_000 })
+  await shot(page, 'drive-saved')
+  await preview.getByRole('button', { name: '关闭' }).click()
+  await expect(page.getByText('第 2 版').first()).toBeVisible()
+})

@@ -1,0 +1,47 @@
+<!doctype html>
+<!-- 提前下载编辑器（ADR-0039）：编辑器的程序和常用字体有十几 MB，等点了「编辑」才下载，网慢时第一次要等十秒以上。
+     聊天室在后台用看不见的 iframe 打开这一页，把这些文件先放进浏览器缓存（文件名带版本，存一年），点「编辑」时直接用。
+     地址后面 # 写要哪几种：#kinds=cell,word&lang=zh&phone=0&fast=1。少下了、名字变了都不要紧，编辑器自己会再下。
+     改了这个文件要把 frontend/src/chat/warmOffice.ts 里的 ?v= 加一。 -->
+<meta charset="utf-8">
+<title>Preload</title>
+<script src="../../../../../sdkjs/common/AllFonts.js"></script>
+<script>
+  const ROOT = '../../../../../'
+  const want = new URLSearchParams(location.hash.slice(1))
+  const phone = want.get('phone') === '1'
+  const lang = want.get('lang') === 'en' ? 'en' : 'zh'
+  const APPS = { cell: 'spreadsheeteditor', word: 'documenteditor', slide: 'presentationeditor', pdf: 'pdfeditor' }
+  const kinds = (want.get('kinds') || '').split(',').filter((k) => APPS[k])
+  // Arial、Calibri、界面、中文；后面几种是没有微软雅黑、等线时编辑器自己换上的。Word 另外要 Times、Courier、Cambria
+  const FONTS = ['Liberation Sans', 'Carlito', 'Open Sans', 'Droid Sans Fallback', 'TakaoPGothic', 'NanumGothic', 'Caladea', 'Liberation Serif', 'Liberation Mono', 'OpenSymbol']
+  const urls = new Set()
+  for (const kind of kinds) {
+    const sdk = kind === 'pdf' ? 'word' : kind
+    urls.add(`sdkjs/${sdk}/sdk-all-min.js`).add(`sdkjs/${sdk}/sdk-all.js`)
+    if (kind === 'pdf') urls.add('sdkjs/pdf/src/engine/drawingfile.js').add('sdkjs/pdf/src/engine/drawingfile.wasm')
+    const app = `web-apps/apps/${APPS[kind]}/`
+    if (phone) urls.add(`${app}mobile/dist/js/app.js`)
+    else urls.add(`${app}main/app.js`).add(`${app}main/app.css`).add(`${app}main/code.js`).add(`${app}main/locale/${lang}.json`)
+  }
+  if (kinds.length) {
+    urls.add('sdkjs/common/libfont/engine/fonts.js').add('sdkjs/common/libfont/engine/fonts.wasm').add('sdkjs/common/Charts/ChartStyles.js')
+    const files = window.__fonts_files || []
+    for (const name of FONTS) {
+      const font = (window.__fonts_infos || []).find((f) => f[0] === name)
+      for (const at of font ? [1, 3, 5, 7] : []) if (files[font[at]]) urls.add('fonts/' + files[font[at]])
+    }
+  }
+  const queue = [...urls]
+  let missed = 0
+  const next = async () => {
+    for (let url; (url = queue.shift()); ) {
+      try {
+        await (await fetch(ROOT + url, { priority: 'low' })).arrayBuffer()
+      } catch {
+        missed++ // 断网了：下次再来
+      }
+    }
+  }
+  Promise.all(Array.from({ length: want.get('fast') === '1' ? 6 : 2 }, next)).then(() => window.parent.postMessage({ type: 'office:warmed', value: missed === 0 }, '*'))
+</script>
