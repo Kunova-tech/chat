@@ -8,39 +8,43 @@ import { Button } from '../ui/Button'
 import { CloseIcon, DownloadIcon, FolderIcon } from '../ui/icons'
 import { desktop, type DesktopDownload } from './bridge'
 import { DownloadRing } from './DownloadRing'
-import { downloadPercent, progressText, setDownloadsOpen, totalPercent, useDownloads, useFreshDownload } from './downloads'
+import { downloadPercent, onDownloadPop, progressText, totalPercent, useDownloads } from './downloads'
 import '../styles/files.css'
 import '../styles/downloads.css'
 
 /**
  * 桌面版的下载按钮（像 Chrome）：Windows 在标题栏右边、最小化左边，Mac 没有自己画的标题栏，放在竖栏下面。
- * 正在下时外面一圈进度，下完了有个小点，点开是下载列表
+ * 正在下时外面一圈进度，点开是下载列表。
+ * 开始下、下完时列表自己跳出来（auto），不抢光标，过几秒没人碰就收起；自己点开的一直开着
  */
+const AUTO_HIDE_MS = 5000
+
 export function DownloadsButton({ place }: { place: 'titlebar' | 'rail' }) {
   const { t } = useTranslation()
   const downloads = useDownloads()
-  const fresh = useFreshDownload()
   const percent = totalPercent(downloads)
   const button = useRef<HTMLButtonElement>(null)
-  const [open, setOpen] = useState(false)
-  useEffect(() => {
-    setDownloadsOpen(open)
-    return () => setDownloadsOpen(false)
-  }, [open])
-  const label = percent === undefined ? (fresh ? t('downloads.buttonDone') : t('downloads.title'))
+  const [mode, setMode] = useState<'closed' | 'auto' | 'manual'>('closed')
+  // 每跳一次加一：重新数那几秒
+  const [pops, setPops] = useState(0)
+  const open = mode !== 'closed'
+  useEffect(() => onDownloadPop(() => {
+    setMode((m) => (m === 'manual' ? m : 'auto'))
+    setPops((n) => n + 1)
+  }), [])
+  const label = percent === undefined ? t('downloads.title')
     : percent === null ? t('downloads.buttonActive') : t('downloads.buttonPercent', { percent })
   return (
     <>
       <button ref={button} type="button" className={`${place === 'rail' ? 'rail-tile' : 'titlebar-toggle'} downloads-button${open ? ' is-current' : ''}`}
         title={place === 'titlebar' ? label : undefined} data-tip={place === 'rail' ? label : undefined}
-        aria-label={label} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)}>
+        aria-label={label} aria-haspopup="dialog" aria-expanded={open} onClick={() => setMode(open ? 'closed' : 'manual')}>
         {percent === undefined ? <DownloadIcon /> : <DownloadRing percent={percent}><DownloadIcon /></DownloadRing>}
-        {fresh && percent === undefined && <span className="downloads-dot" aria-hidden="true" />}
       </button>
       {open && (
-        <DownloadsPanel place={place} downloads={downloads} button={button}
+        <DownloadsPanel place={place} downloads={downloads} button={button} auto={mode === 'auto'} pops={pops}
           onClose={(refocus) => {
-            setOpen(false)
+            setMode('closed')
             if (refocus) button.current?.focus()
           }} />
       )}
@@ -48,10 +52,13 @@ export function DownloadsButton({ place }: { place: 'titlebar' | 'rail' }) {
   )
 }
 
-function DownloadsPanel({ place, downloads, button, onClose }: {
+function DownloadsPanel({ place, downloads, button, auto, pops, onClose }: {
   place: 'titlebar' | 'rail'
   downloads: DesktopDownload[]
   button: React.RefObject<HTMLButtonElement | null>
+  /** 自己跳出来的 */
+  auto: boolean
+  pops: number
   onClose: (refocus?: boolean) => void
 }) {
   const { t } = useTranslation()
@@ -62,13 +69,26 @@ function DownloadsPanel({ place, downloads, button, onClose }: {
   }, [onClose])
 
   useEffect(() => {
-    panel.current?.focus()
+    if (!auto) return
+    let left = AUTO_HIDE_MS
+    const timer = setInterval(() => {
+      const el = panel.current
+      // 鼠标停在上面、光标在里面、窗口不在前台（人还没看到）时不数
+      if (!el || el.matches(':hover') || el.contains(document.activeElement) || !document.hasFocus()) left = AUTO_HIDE_MS
+      else if ((left -= 250) <= 0) close.current()
+    }, 250)
+    return () => clearInterval(timer)
+  }, [auto, pops])
+
+  useEffect(() => {
+    // 自己跳出来的不抢光标：人可能正在打字
+    if (!auto) panel.current?.focus()
     const down = (e: PointerEvent) => {
       const target = e.target as Node
       if (!panel.current?.contains(target) && !button.current?.contains(target)) close.current()
     }
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      if (e.key !== 'Escape' || (auto && !panel.current?.contains(document.activeElement))) return
       e.stopPropagation()
       close.current(true)
     }
@@ -79,7 +99,7 @@ function DownloadsPanel({ place, downloads, button, onClose }: {
       document.removeEventListener('pointerdown', down)
       document.removeEventListener('keydown', key, true)
     }
-  }, [button])
+  }, [button, auto])
 
   return createPortal(
     <div ref={panel} className={`downloads-panel is-${place}`} role="dialog" aria-label={t('downloads.title')} tabIndex={-1}>

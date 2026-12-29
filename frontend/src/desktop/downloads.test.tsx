@@ -43,6 +43,8 @@ async function setup() {
 describe('desktop downloads', () => {
   afterEach(() => {
     cleanup()
+    vi.useRealTimers()
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
@@ -53,19 +55,17 @@ describe('desktop downloads', () => {
     push([record()])
     expect(screen.getByRole('button', { name: '下载，已下 25%' })).toBeInTheDocument()
     expect(screen.getByText('50 MB / 200 MB')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '取消下载 menu.zip' }))
+    fireEvent.click(screen.getAllByRole('button', { name: '取消下载 menu.zip' })[0])
     expect(bridge.cancelDownload).toHaveBeenCalledWith('d1')
   })
 
   it('marks the finished file and opens its folder from the card and the list', async () => {
     const { bridge, push } = await setup()
-    push([record()])
     push([record({ state: 'done', received: 200 * 1024 * 1024 })])
     expect(screen.getByText('已下载')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '在文件夹中显示 menu.zip' }))
     expect(bridge.showDownload).toHaveBeenCalledTimes(1)
-    // 刚下好的小点，打开列表就没了
-    fireEvent.click(screen.getByRole('button', { name: '下载，有刚下好的' }))
+    fireEvent.click(screen.getByRole('button', { name: '下载' }))
     expect(screen.getByRole('button', { name: '下载' })).toHaveAttribute('aria-expanded', 'true')
     fireEvent.click(screen.getAllByRole('button', { name: '在文件夹中显示 menu.zip' })[1])
     expect(bridge.showDownload).toHaveBeenCalledTimes(2)
@@ -73,6 +73,37 @@ describe('desktop downloads', () => {
     expect(bridge.clearDownloads).toHaveBeenCalled()
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('pops up by itself without taking the cursor, and goes away after a while', async () => {
+    const { push } = await setup()
+    vi.useFakeTimers()
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+    push([record()])
+    const panel = screen.getByRole('dialog', { name: '下载' })
+    expect(panel).not.toHaveFocus()
+    act(() => vi.advanceTimersByTime(4000))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    act(() => vi.advanceTimersByTime(1500))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    // 只是又下了一点，不跳；下完再跳一次
+    push([record({ received: 60 * 1024 * 1024 })])
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    push([record({ state: 'done' })])
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    // 窗口不在前台时等着
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    act(() => vi.advanceTimersByTime(20_000))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('stays open when opened by hand', async () => {
+    const { push } = await setup()
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: '下载' }))
+    push([record()])
+    act(() => vi.advanceTimersByTime(20_000))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
   it('offers to try again after a failure or when the file is gone', async () => {

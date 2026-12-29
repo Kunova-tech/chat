@@ -23,7 +23,6 @@ export const zh = {
     title: '下载',
     buttonActive: '下载，正在下',
     buttonPercent: '下载，已下 {{percent}}%',
-    buttonDone: '下载，有刚下好的',
     empty: '还没有下载过文件',
     done: '已下载',
     failed: '没下完',

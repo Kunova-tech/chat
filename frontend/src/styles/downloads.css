@@ -22,16 +22,6 @@
   background: var(--sel);
 }
 
-.downloads-dot {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--violet);
-}
-
 /* 一圈进度，图标在中间 */
 .download-ring {
   position: relative;
@@ -137,6 +127,14 @@
   box-shadow: var(--shadow-pop);
   overflow: hidden;
   -webkit-app-region: no-drag;
+  animation: downloads-in 0.18s ease-out;
+}
+
+@keyframes downloads-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
 }
 
 .downloads-panel:focus {
@@ -301,6 +299,10 @@ button.downloads-row:hover .downloads-go {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .downloads-panel {
+    animation: none;
+  }
+
   .download-ring-bar,
   .downloads-bar > span {
     transition: none;
