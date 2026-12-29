@@ -441,6 +441,14 @@ class MessageService implements MeetingCards, FileNotices, AttachmentChanges {
                 var result = conversations.get(conversationId, userId);
                 pusher.push(members, RealtimeEvent.of("conversation.changed", conversationId, null,
                     ChannelChanged.of(result)));
+                if (!current.isTopic() && !Objects.equals(result.name(), current.name())) {
+                    // 只在工作组里、不在频道里的人：左栏写着频道的名字，要跟着变。只告诉他们名字，别的设置不给
+                    var outside = conversationRows.onlyInWorkgroups(conversationId);
+                    if (!outside.isEmpty()) {
+                        pusher.push(outside, RealtimeEvent.of("conversation.changed", conversationId, null,
+                            ChannelChanged.nameOnly(result.name())));
+                    }
+                }
                 return result;
             });
         } catch (DuplicateKeyException e) {

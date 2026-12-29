@@ -420,6 +420,17 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
             .param("t", teamId).query(UUID.class).list();
     }
 
+    /** 不在这个频道、但在它的工作组里的人（ADR-0035：工作组能拉团队里的任何人） */
+    List<UUID> onlyInWorkgroups(UUID channelId) {
+        return jdbc.sql("""
+                SELECT DISTINCT m.user_id FROM conversation_members m
+                JOIN conversations w ON w.id = m.conversation_id
+                WHERE w.parent_id = :c AND w.workgroup AND NOT EXISTS (
+                    SELECT 1 FROM conversation_members x WHERE x.conversation_id = :c AND x.user_id = m.user_id)
+                """)
+            .param("c", channelId).query(UUID.class).list();
+    }
+
     /** 这些会话里，是这个频道的话题、他也在里面的有哪些 */
     List<UUID> topicsOfChannelAmong(UUID userId, UUID channelId, List<UUID> ids) {
         return jdbc.sql("""
@@ -594,13 +605,18 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
             .param("c", conversationId).param("user", userId).update() == 1;
     }
 
-    /** 移出团队前先锁住他在的频道（频道在前，话题、工作组在后，和别处的顺序一样）：等正在开的话题开完，不把他漏在里面 */
+    /**
+     * 移出团队前先锁住他在的频道，和这个团队所有选人的频道、工作组（不在频道里也能被拉进工作组，可能正在拉）：
+     * 等正在开的话题、正在拉的人弄完，不把他漏在里面。从上到下锁（频道、话题和工作组、子话题），和别处的顺序一样
+     */
     void lockChannelsOf(UUID teamId, UUID userId) {
         jdbc.sql("""
                 SELECT c.id FROM conversations c
                 WHERE c.id IN (SELECT conversation_id FROM conversation_members WHERE team_id = :team AND user_id = :user)
-                ORDER BY c.parent_id IS NOT NULL, c.id
-                FOR UPDATE
+                   OR (c.team_id = :team AND (c.workgroup OR (c.type = 'channel' AND c.is_private AND c.parent_id IS NULL)))
+                ORDER BY c.parent_id IS NOT NULL,
+                    EXISTS (SELECT 1 FROM conversations p WHERE p.id = c.parent_id AND p.parent_id IS NOT NULL), c.id
+                FOR UPDATE OF c
                 """)
             .param("team", teamId).param("user", userId).query(UUID.class).list();
     }

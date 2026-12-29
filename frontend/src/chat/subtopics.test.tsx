@@ -4,7 +4,7 @@ import type { Conversation, Team } from '../api/types'
 import i18n from '../i18n'
 import { stubViewport } from '../test/media'
 import { renderAt } from '../test/render'
-import { canManageTopic, canOpenSubtopic } from './listRules'
+import { canManageTopic, canOpenSubtopic, outsideChannels } from './listRules'
 import { conversationTitle } from './names'
 
 // 话题、工作组里的子话题（ADR-0037）：列表缩进、收起时未读加到上一级、新建、顶部、谁能开谁能管
@@ -120,24 +120,45 @@ describe('子话题', () => {
     expect(await screen.findByText('「Marketing」已关闭，里面的子话题也不能发言。')).toBeInTheDocument()
   })
 
+  it('只在工作组里、不在频道里：频道是一行点不开的标题，团队负责人也管不了', async () => {
+    open('/t/t1/c/w1', (server) => {
+      // 频道和话题看不到，只剩工作组和里面的子话题
+      server.splice(4, 1)
+      server.splice(0, 1)
+    })
+    const list = await screen.findByRole('list', { name: '只加入了工作组的频道' })
+    expect(list.querySelector('.is-outside')).toHaveTextContent('Report')
+    expect(within(list).queryByRole('link', { name: /^Report/ })).toBeNull()
+    expect(within(list).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/t/t1/c/w1', '/t/t1/c/s1', '/t/t1/c/s2'])
+    fireEvent.click(within(list).getByRole('button', { name: '收起 # Report 的话题' }))
+    expect(within(list).queryAllByRole('link')).toHaveLength(0)
+    expect(list.querySelector('.convo-badge')?.textContent).toMatch(/^5/)
+
+    const [outside] = outsideChannels([marketing, weekly])
+    const leader = { id: 't1', name: 'IT', role: 'admin' } as Team
+    expect(canManageTopic(marketing, outside, leader, { id: 'u1', role: 'superadmin' })).toBe(false)
+    expect(outsideChannels([report, marketing, weekly])).toEqual([])
+  })
+
   it('谁能开、谁能管，和服务器一样；名字三段都写', () => {
     const team = { id: 't1', name: 'IT', role: 'member' } as Team
     const amy = { id: 'amy', role: 'employee' }
     const boss = { id: 'boss', role: 'employee' }
     // 工作组里的人都能开；话题跟频道的设置；关闭了只有能管的人能开；子话题里不能再开
-    const managersOnly = { ...report, topicPolicy: 'managers' as const }
+    const owned = { ...report, memberIds: ['boss', 'amy', 'cara'] }
+    const managersOnly = { ...owned, topicPolicy: 'managers' as const }
     expect(canOpenSubtopic(marketing, managersOnly, team, amy)).toBe(true)
     expect(canOpenSubtopic(event, report, team, amy)).toBe(true)
     expect(canOpenSubtopic(event, managersOnly, team, amy)).toBe(false)
     expect(canOpenSubtopic({ ...marketing, closed: true }, report, team, amy)).toBe(false)
-    expect(canOpenSubtopic({ ...marketing, closed: true }, report, team, boss)).toBe(true)
+    expect(canOpenSubtopic({ ...marketing, closed: true }, owned, team, boss)).toBe(true)
     expect(canOpenSubtopic(weekly, marketing, team, boss)).toBe(false)
     // 开它的人、频道主能管；工作组的开启人转让频道以后不能
     const amys = { ...weekly, createdBy: 'amy' }
     expect(canManageTopic(amys, marketing, team, amy, report)).toBe(true)
-    expect(canManageTopic(amys, marketing, team, boss, report)).toBe(true)
+    expect(canManageTopic(amys, marketing, team, boss, owned)).toBe(true)
     expect(canManageTopic(weekly, marketing, team, amy, report)).toBe(false)
-    expect(canManageTopic(amys, marketing, team, boss, { ...report, createdBy: 'cara' })).toBe(false)
+    expect(canManageTopic(amys, marketing, team, boss, { ...owned, createdBy: 'cara' })).toBe(false)
     // 开上一级话题的人也能管里面的子话题
     const venue = conv('s9', '场地', { ...under, parentId: 'p1', parentName: '活动' })
     expect(canManageTopic(venue, { ...event, createdBy: 'amy' }, team, amy, report)).toBe(true)

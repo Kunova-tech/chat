@@ -338,13 +338,18 @@ final class ConversationDtos {
             return new ChannelChanged(c.name(), c.topic(), c.postPolicy(), c.topicIcon(), c.closed(), c.topicPolicy(),
                 c.createdBy());
         }
+
+        /** 给不在频道里的人：只有名字，别的都是默认值（不把说明、频道主这些告诉他们） */
+        static ChannelChanged nameOnly(String name) {
+            return new ChannelChanged(name, null, "everyone", null, false, "everyone", null);
+        }
     }
 
     /** 在频道下面开话题：名字必填，icon 是一个表情或不带 */
     record CreateTopicRequest(@NotBlank @Size(max = 64) String name, @Size(max = 32) String icon) {
     }
 
-    /** 新建工作组（ADR-0035）：名字、图标和话题一样；memberIds 是除了自己还拉谁（得是频道里的人） */
+    /** 新建工作组（ADR-0035）：名字、图标和话题一样；memberIds 是除了自己还拉谁（得是团队里的人，不用在频道里） */
     record CreateWorkgroupRequest(@NotBlank @Size(max = 64) String name, @Size(max = 32) String icon,
                                   @Size(max = 200) List<UUID> memberIds) {
     }
