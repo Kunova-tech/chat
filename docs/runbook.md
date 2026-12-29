@@ -217,7 +217,7 @@ MAIL_FROM="Chat <你的地址@gmail.com>"
    ```
    再在 `COMPOSE_FILE` 最后加上 `:compose.office.yml`。
 3. **启动**：`docker compose pull office && docker compose up -d`（不写 `-f`）。镜像约 1 GB，第一次启动要一两分钟。
-4. **试一下**：`curl https://office.<域名>/healthcheck` 返回 `true`。然后在聊天里发一个 Excel，点「编辑」改一格，点「完成」，约 10 秒后卡片上写「第 2 版」。
+4. **试一下**：`curl https://office.<域名>/healthcheck` 返回 `true`。然后在聊天里发一个 Excel，点「编辑」改一格，点「完成」，约 10 秒后卡片上写「第 2 版」。「文件」页里的 Excel 点开就直接是编辑器。
 
 ### 平时要知道的
 

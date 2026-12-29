@@ -192,9 +192,82 @@ describe('multi-select', () => {
 })
 
 describe('preview, recent and search', () => {
-  it('opensAnOfficeFileInThePreviewWithTheReadOnlyNote', async () => {
+  it('opensAnOfficeFileStraightInTheEditorAndClosesWithBack', async () => {
     const { handler, state } = backend()
-    renderAt('/files/channel/c1', handler)
+    const h = { hidden: true }
+    let locked: string | null = null
+    let version = 1
+    renderAt('/files/channel/c1', (url, init) => {
+      if (/\/editor$/.test(url)) return { status: 200, body: { url: 'https://office.k.example', config: { token: 'x' }, locked } }
+      if (/\/versions$/.test(url)) {
+        const one = (number: number, current: boolean) => ({ id: current ? null : `v${number}`, number, current, by: null, byName: null, at: '2026-12-01T00:00:00Z', size: 9, mimeType: 'x' })
+        const versions = [one(version, true), ...(version > 1 ? [one(version - 1, false)] : [])]
+        return { status: 200, body: { itemId: 'f1', name: '需求说明.docx', current: version, versions, bytes: 9, canEdit: true, canEditOnline: true, keep: 20, keepDays: 90 } }
+      }
+      if (/\/restore$/.test(url)) {
+        state.calls.push('restore')
+        return { status: 200, body: {} }
+      }
+      return handler(url, init)
+    })
+    const table = await screen.findByRole('table')
+    const open = async () => {
+      fireEvent.click(within(table).getByRole('button', { name: '打开 需求说明.docx', ...h }))
+      const viewer = document.querySelector('dialog.drive-preview') as HTMLElement
+      const frame = await waitFor(() => {
+        const found = viewer.querySelector('iframe')
+        expect(found).not.toBeNull()
+        return found!
+      })
+      const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
+      const say = (type: string, value?: unknown) =>
+        act(() => void window.dispatchEvent(new MessageEvent('message', { data: { type, value }, origin: 'https://office.k.example', source: frame.contentWindow })))
+      say('office:ready')
+      say('office:opened')
+      return { viewer, frame, post, say }
+    }
+
+    // 点开就是编辑器：没有「编辑」「完成」，标题下面写存好了没有
+    let now = await open()
+    expect(within(now.viewer).getByText('已保存')).toBeInTheDocument()
+    expect(within(now.viewer).queryByRole('button', { name: '编辑', ...h })).not.toBeInTheDocument()
+    expect(within(now.viewer).queryByRole('button', { name: '完成', ...h })).not.toBeInTheDocument()
+    now.say('office:dirty', true)
+    expect(within(now.viewer).getByText('正在保存…')).toBeInTheDocument()
+    now.say('office:dirty', false)
+
+    // 恢复旧版本：先关编辑器、等刚改的存成新的一版，再恢复，然后重新打开
+    version = 2
+    fireEvent.click(within(now.viewer).getByRole('button', { name: '版本历史', ...h }))
+    version = 3
+    fireEvent.click(await within(now.viewer).findByRole('button', { name: /恢复成这一版/, ...h }))
+    await waitFor(() => expect(now.post).toHaveBeenLastCalledWith({ type: 'office:finish' }, 'https://office.k.example'))
+    expect(state.calls).not.toContain('restore')
+    now.say('office:finishing')
+    version = 4
+    await waitFor(() => expect(state.calls).toContain('restore'), { timeout: 5000 })
+    await waitFor(() => expect(now.viewer.querySelector('iframe')).not.toBeNull())
+    // 还没读好时点返回：马上关
+    fireEvent.click(within(now.viewer).getByRole('button', { name: '返回', ...h }))
+    expect(document.querySelector('dialog.drive-preview')).toBeNull()
+
+    // 点返回：正在打的先算打完，再关
+    now = await open()
+    fireEvent.click(within(now.viewer).getByRole('button', { name: '返回', ...h }))
+    await waitFor(() => expect(now.post).toHaveBeenLastCalledWith({ type: 'office:finish' }, 'https://office.k.example'))
+    now.say('office:finishing')
+    await waitFor(() => expect(document.querySelector('dialog.drive-preview')).toBeNull())
+
+    // 没有编辑权限：同一个编辑器，写明只能看
+    locked = 'viewer'
+    now = await open()
+    expect(within(now.viewer).getByText('你只能看，不能改')).toBeInTheDocument()
+  }, 15_000)
+
+  it('fallsBackToThePreviewWhenThereIsNoEditor', async () => {
+    const { handler, state } = backend()
+    renderAt('/files/channel/c1', (url, init) =>
+      /\/editor$/.test(url) ? { status: 503, body: { code: 'editing_unavailable' } } : handler(url, init))
     const table = await screen.findByRole('table')
     fireEvent.click(within(table).getByRole('button', { name: '打开 需求说明.docx' }))
     const viewer = document.querySelector('dialog.drive-preview') as HTMLElement

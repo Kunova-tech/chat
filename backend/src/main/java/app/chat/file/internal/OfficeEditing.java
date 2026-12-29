@@ -39,8 +39,8 @@ class OfficeEditing {
     record EditorRequest(boolean mobile, boolean dark, String lang) {
     }
 
-    /** url 是编辑器所在的网站，config 原样交给编辑器（带签名，改了就不认） */
-    record Editor(String url, Map<String, Object> config) {
+    /** url 是编辑器所在的网站，config 原样交给编辑器（带签名，改了就不认）。locked 是为什么只能看（viewer、full），能改是 null */
+    record Editor(String url, Map<String, Object> config, String locked) {
     }
 
     /** 网盘和频道文件库里的文件，key 前面多这几个字 */
@@ -72,17 +72,19 @@ class OfficeEditing {
 
     Editor open(UUID attachmentId, UUID userId, EditorRequest request) {
         var row = versions.changeable(attachmentId, userId);
-        return editor("file", "", row.id(), row.version(), row.fileName(), row.size(), userId, request);
+        return editor("file", "", row.id(), row.version(), row.fileName(), row.size(), userId, request, null);
     }
 
-    /** 「文件」页里的（个人网盘、分享给我的、频道文件库）：要能编辑 */
+    /** 「文件」页里的（个人网盘、分享给我的、频道文件库）：看得到就能打开，不能改的只能看 */
     Editor openDrive(UUID itemId, UUID userId, EditorRequest request) {
-        var row = driveVersions.changeable(userId, itemId);
-        return editor("drive", DRIVE, row.id(), row.version(), row.name(), row.size(), userId, request);
+        var open = driveVersions.openable(userId, itemId);
+        var row = open.row();
+        return editor("drive", DRIVE, row.id(), row.version(), row.name(), row.size(), userId, request, open.locked());
     }
 
     private Editor editor(String use, String prefix, UUID id, int version, String name, long size, UUID userId,
-                          EditorRequest request) {
+                          EditorRequest request, String locked) {
+        boolean edit = locked == null;
         if (!props.configured()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "editing_unavailable", "Editing isn't set up");
         }
@@ -105,17 +107,17 @@ class OfficeEditing {
             "title", name,
             "url", props.callbackUrl() + "/api/office/file?token=" + link,
             // 编辑器自带的聊天关掉：旁边就是聊天室
-            "permissions", Map.of("edit", true, "fillForms", true, "comment", true, "review", true, "download", true,
+            "permissions", Map.of("edit", edit, "fillForms", edit, "comment", edit, "review", edit, "download", true,
                 "print", true, "chat", false)));
         config.put("editorConfig", Map.of(
-            "mode", "edit",
+            "mode", edit ? "edit" : "view",
             "lang", english ? "en" : "zh",
             "region", english ? "en-GB" : "zh-CN",
             "callbackUrl", props.callbackUrl() + "/api/office/callback",
             "user", Map.of("id", userId.toString(), "name", person == null ? "" : person.displayName()),
             "customization", customization(request.dark())));
         config.put("token", tokens.sign(config));
-        return new Editor(props.url(), config);
+        return new Editor(props.url(), config, locked);
     }
 
     private static Map<String, Object> customization(boolean dark) {

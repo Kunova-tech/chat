@@ -269,7 +269,7 @@ export function ShareDialog({ item, onClose, onSendToChat }: { item: DriveItem; 
           ))}
         </ul>
       )}
-      <label className="drive-check">
+      <label className="drive-notify">
         <input type="checkbox" checked={notify} onChange={(e) => setNotify(e.target.checked)} />
         {t('drive.notify')}
       </label>

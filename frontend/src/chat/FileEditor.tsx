@@ -1,5 +1,6 @@
 import { useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ApiError } from '../api/client'
 import { openFileEditor, type FileEditorSetup } from '../api/fileVersions'
 import { EditorTimeout } from './useFileEditing'
 
@@ -20,6 +21,10 @@ interface Props {
   phone: boolean
   /** 有没有还没送到服务器的改动（true / false 轮着来） */
   onDirty: (dirty: boolean) => void
+  /** 文件读好了；locked 是为什么只能看，能改是 null */
+  onOpened?: (locked: 'viewer' | 'full' | null) => void
+  /** 这个文件用不了编辑器（没装、太大、不认得）：外面换别的方式给人看 */
+  onUnavailable?: () => void
   /** 没打开时放什么：正在打开，或者打不开（retry 再试一次） */
   status: (failed: unknown, retry: () => void) => ReactNode
 }
@@ -28,7 +33,7 @@ interface Props {
  * 在线编辑器（ADR-0039）：文档服务器在自己的域名上，这里只放一个 iframe，用 postMessage 把配置交给它、听它说改了没有。
  * 大家都关掉以后约 10 秒，服务器存成新的一版
  */
-export function FileEditor({ ref, url, phone, onDirty, status }: Props) {
+export function FileEditor({ ref, url, phone, onDirty, onOpened, onUnavailable, status }: Props) {
   const { i18n } = useTranslation()
   const frame = useRef<HTMLIFrameElement>(null)
   const [attempt, setAttempt] = useState(0)
@@ -40,8 +45,10 @@ export function FileEditor({ ref, url, phone, onDirty, status }: Props) {
   const step = useRef(1)
   const [error, setError] = useState<unknown>(null)
   const dirty = useRef(onDirty)
+  const tell = useRef({ onOpened, onUnavailable })
   useEffect(() => {
     dirty.current = onDirty
+    tell.current = { onOpened, onUnavailable }
   })
 
   const finished = useRef<(() => void) | null>(null)
@@ -65,7 +72,12 @@ export function FileEditor({ ref, url, phone, onDirty, status }: Props) {
         step.current = 2
         setSetup(made)
       },
-      (e: unknown) => !left && setError(e),
+      (e: unknown) => {
+        if (left) return
+        if (tell.current.onUnavailable && e instanceof ApiError && (e.code === 'editing_unavailable' || e.status === 413 || e.status === 415)) {
+          tell.current.onUnavailable()
+        } else setError(e)
+      },
     )
     const timer = window.setTimeout(() => !left && setShown((ok) => {
       if (!ok) setError((old: unknown) => old ?? new EditorTimeout(step.current))
@@ -99,6 +111,7 @@ export function FileEditor({ ref, url, phone, onDirty, status }: Props) {
       else if (type === 'office:opened' || type === 'office:error') {
         setShown(true)
         setOpened(true)
+        if (type === 'office:opened') tell.current.onOpened?.(setup.locked ?? null)
       } else if (type === 'office:dirty') dirty.current(value === true)
       else if (type === 'office:finishing') finished.current?.()
       else if (type === 'office:outdated') retry()

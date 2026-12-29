@@ -174,19 +174,29 @@ class DriveVersions {
         return AttachmentVersions.EDITABLE.containsKey(DocumentPreviews.extension(row.name()));
     }
 
+    /** 在编辑器里打开的一项。locked 是为什么只能看：viewer 没有编辑权限，full 空间放不下新的一版；能改是 null */
+    record Openable(ItemRow row, String locked) {
+    }
+
     /**
-     * 能在线编辑的一项：看不到 404，只能看 403，不是能编辑的文件 415。空间放不下新的一版 409：
-     * 先在这里说，改完了才说就晚了（存的时候不再拦，见 saveEdited）
+     * 在编辑器里打开（ADR-0039）：看不到 404，不是编辑器认得的文件 415。不能改的人也打开，只是不能改。
+     * 空间放不下新的一版时也只给看：打开时就说，改完了才说就晚了（存的时候不再拦，见 saveEdited）
      */
     @Transactional(readOnly = true)
-    ItemRow changeable(UUID userId, UUID itemId) {
+    Openable openable(UUID userId, UUID itemId) {
         var row = fileRow(itemId, userId);
         if (!editable(row)) {
             throw new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "not_editable", "This kind of file can't be edited here");
         }
-        service.requireRole(itemId, userId, Role.EDITOR);
-        service.checkRoom(Space.of(row), row.size());
-        return row;
+        if (service.roleOf(itemId, userId) == Role.VIEWER) {
+            return new Openable(row, "viewer");
+        }
+        try {
+            service.checkRoom(Space.of(row), row.size());
+        } catch (ApiException e) {
+            return new Openable(row, "full");
+        }
+        return new Openable(row, null);
     }
 
     /** 文档服务器要的那一版：现在的，或者已经换下来的 */

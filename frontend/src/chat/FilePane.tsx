@@ -267,14 +267,24 @@ interface ViewProps {
 }
 
 /** 编辑器打开之前：正在打开，或者为什么打不开 */
-export function EditorStatus({ failed, retry }: { failed: unknown; retry: () => void }) {
+export function EditorStatus({ failed, retry, instead }: {
+  failed: unknown
+  retry: () => void
+  /** 打不开时的另一条路（「文件」页：先看预览） */
+  instead?: ReactNode
+}) {
   const { t } = useTranslation()
   if (!failed) return <Status busy title={t('openFile.opening')} text={t('openFile.openingText')} action={null} />
   const full = failed instanceof ApiError && (failed.code === 'drive_full' || failed.code === 'drive_team_full')
   const text = failed instanceof ApiError && !(failed.status >= 500 || failed.code === 'network') ? errorMessage(failed, t)
     : failed instanceof EditorTimeout ? t('openFile.editorSlowText', { step: failed.step }) : t('openFile.editorFailedText')
   return <Status title={t('openFile.editorFailed')} text={text}
-    action={full ? null : <button type="button" className="btn btn-quiet" onClick={retry}>{t('common.retry')}</button>} />
+    action={full ? null : (
+      <>
+        <button type="button" className="btn btn-quiet" onClick={retry}>{t('common.retry')}</button>
+        {instead}
+      </>
+    )} />
 }
 
 function Status({ title, text, action, busy }: { title: string; text: string; action: ReactNode; busy?: boolean }) {

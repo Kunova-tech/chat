@@ -31,12 +31,18 @@ export function VersionsPanel({
   item,
   viewing,
   onView,
+  onChanging,
+  onChanged,
   onClose,
 }: {
   item: DriveItem
   /** 正在看的旧版本（null 是最新的） */
   viewing: DriveVersion | null
   onView: (v: DriveVersion | null) => void
+  /** 要传新版本、恢复旧版本了：编辑器开着的话先关掉、等改动存好。返回 false 是没等到（别人还开着），就不动 */
+  onChanging?: () => Promise<boolean>
+  /** 换好了（或者没成）：编辑器可以再打开 */
+  onChanged?: () => void
   onClose: () => void
 }) {
   const { t, i18n } = useTranslation()
@@ -48,13 +54,33 @@ export function VersionsPanel({
   const [note, setNote] = useState('')
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<unknown>(null)
+  const [restoring, setRestoring] = useState(false)
   const data = history.data
+  const ready = async () => {
+    if (onChanging && !(await onChanging())) throw new ApiError(409, 'drive_still_open')
+  }
+
+  const restore = async (versionId: string) => {
+    setError(null)
+    setRestoring(true)
+    try {
+      await ready()
+      await restoreVersion.mutateAsync({ id: item.id, versionId })
+      onView(null)
+    } catch (e) {
+      setError(e)
+    } finally {
+      setRestoring(false)
+      onChanged?.()
+    }
+  }
 
   const send = async () => {
     if (!picked) return
     setError(null)
     setProgress(0)
     try {
+      await ready()
       await uploadToDrive(picked, null, null, setProgress, undefined, null, { id: item.id, note })
       setPicked(null)
       setNote('')
@@ -63,6 +89,7 @@ export function VersionsPanel({
       setError(e)
     } finally {
       setProgress(null)
+      onChanged?.()
       void client.invalidateQueries({ queryKey: driveKey })
     }
   }
@@ -136,12 +163,11 @@ export function VersionsPanel({
               setPicked(file)
             }}
           />
-          {error !== null && <ErrorNotice error={error} />}
         </div>
       )}
+      {error !== null && <div className="drive-side-error"><ErrorNotice error={error} /></div>}
 
       {history.isError && <ErrorNotice error={history.error} />}
-      {restoreVersion.isError && <ErrorNotice error={restoreVersion.error} />}
       <ol className="drive-versions">
         {data?.versions.map((v) => {
           const name = v.byName ?? t('chat.formerMember')
@@ -171,10 +197,8 @@ export function VersionsPanel({
                     <button
                       type="button"
                       className="btn btn-quiet btn-small"
-                      disabled={restoreVersion.isPending}
-                      onClick={() =>
-                        restoreVersion.mutate({ id: item.id, versionId: v.id! }, { onSuccess: () => onView(null) })
-                      }
+                      disabled={restoring}
+                      onClick={() => void restore(v.id!)}
                     >
                       <UndoIcon />
                       {t('drive.versions.restore')}

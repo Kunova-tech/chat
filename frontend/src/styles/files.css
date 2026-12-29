@@ -933,14 +933,16 @@ h1.files-heading {
   gap: 8px;
 }
 
-.drive-share-add .field {
+.dialog .drive-share-add .field {
   flex: 1;
+  margin-bottom: 0;
   min-width: 0;
 }
 
 .drive-share-add .drive-role {
-  height: 42px;
-  margin-bottom: 2px;
+  height: 48px;
+  border-color: var(--line-strong);
+  border-radius: var(--r-control);
 }
 
 .drive-share-results {
@@ -982,7 +984,7 @@ h1.files-heading {
   border-radius: 10px;
 }
 
-.drive-check {
+.drive-notify {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -990,7 +992,7 @@ h1.files-heading {
   font-size: var(--text-sm);
 }
 
-.drive-check input {
+.drive-notify input {
   width: 18px;
   height: 18px;
   accent-color: var(--accent);
@@ -1273,8 +1275,19 @@ h1.files-heading {
   gap: 10px;
   flex: none;
   height: 60px;
-  padding: 0 14px 0 18px;
-  border-bottom: 1px solid rgb(255 255 255 / 8%);
+  padding: 0 14px 0 10px;
+  border-bottom: 1px solid color-mix(in srgb, currentcolor 10%, transparent);
+}
+
+/* 桌面版：右上角是 Windows 画的 ─ □ ✕，按钮给它让开；这一条空的地方能拖动窗口，按钮不行 */
+.has-titlebar .drive-preview-head {
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100vw - 140px)) + 10px);
+  -webkit-app-region: drag;
+}
+
+.has-titlebar .drive-preview-head :is(button, a),
+.has-titlebar .drive-preview .convo-menu {
+  -webkit-app-region: no-drag;
 }
 
 .drive-preview-title {
@@ -1289,20 +1302,42 @@ h1.files-heading {
 }
 
 .drive-preview-title .drive-preview-where {
-  color: rgb(230 233 242 / 60%);
+  color: color-mix(in srgb, currentcolor 65%, transparent);
   font-size: var(--text-xs);
   font-weight: 400;
+}
+
+/* 编辑器开着时标题下面写存好了没有，前面一个小圆点 */
+.drive-preview-title .drive-preview-state::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentcolor;
+  vertical-align: 1px;
+}
+
+.drive-preview-title .drive-preview-state.is-ok::before {
+  background: var(--ok);
+}
+
+.drive-preview-title .drive-preview-state.is-warn {
+  color: var(--warn);
 }
 
 .drive-preview-action {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
+  flex: none;
+  height: 40px;
   padding: 0 12px;
   border: 0;
-  border-radius: 9px;
-  background: rgb(255 255 255 / 7%);
+  border-radius: 10px;
+  background: none;
+  white-space: nowrap;
   color: inherit;
   font: inherit;
   font-size: var(--text-sm);
@@ -1311,8 +1346,9 @@ h1.files-heading {
 }
 
 .drive-preview-action:hover,
-.drive-preview-btn:hover {
-  background: rgb(255 255 255 / 14%);
+.drive-preview-btn:hover,
+.drive-preview-btn[aria-expanded='true'] {
+  background: color-mix(in srgb, currentcolor 12%, transparent);
 }
 
 .drive-preview-action svg,
@@ -1324,14 +1360,24 @@ h1.files-heading {
 .drive-preview-btn {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  flex: none;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: 0;
-  border-radius: 9px;
+  border-radius: 10px;
   background: none;
   color: inherit;
   cursor: pointer;
+}
+
+.drive-preview-btn.is-back {
+  width: 48px;
+}
+
+.drive-preview-btn.is-back svg {
+  width: 20px;
+  height: 20px;
 }
 
 .drive-preview-body {
@@ -1633,8 +1679,35 @@ h1.files-heading {
   display: flex;
 }
 
-.drive-preview-main > .drive-preview-body {
+.drive-preview-stage {
+  position: relative;
+  flex: 1;
   min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+.drive-preview-stage > * {
+  min-width: 0;
+}
+
+/* 编辑器跟着应用的深浅色，外面这一圈也跟着（预览图片、视频、PDF 时一直是深色） */
+.drive-preview.is-direct {
+  background: var(--card-solid);
+  color: var(--mist);
+}
+
+/* 看旧版本：盖在编辑器上面，编辑器不关 */
+.is-direct .drive-preview-body {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: #080c1a;
+  color: #e6e9f2;
+}
+
+.drive-side-error {
+  padding: 10px 16px 0;
 }
 
 .drive-preview-note.is-old {
@@ -1648,13 +1721,13 @@ h1.files-heading {
   flex: none;
   width: 360px;
   min-height: 0;
-  border-left: 1px solid rgb(255 255 255 / 8%);
+  border-left: 1px solid color-mix(in srgb, currentcolor 8%, transparent);
   background: #0f1426;
   color: #e6e9f2;
 }
 
 .drive-side .files-meta {
-  color: rgb(230 233 242 / 58%);
+  color: color-mix(in srgb, currentcolor 58%, transparent);
 }
 
 .drive-side .files-act,
@@ -1663,12 +1736,12 @@ h1.files-heading {
 }
 
 .drive-side .btn-quiet {
-  background: rgb(255 255 255 / 7%);
+  background: color-mix(in srgb, currentcolor 7%, transparent);
 }
 
 .drive-side .btn-quiet:hover,
 .drive-side .files-act:hover {
-  background: rgb(255 255 255 / 14%);
+  background: color-mix(in srgb, currentcolor 14%, transparent);
 }
 
 .drive-side-head {
@@ -1676,7 +1749,7 @@ h1.files-heading {
   align-items: flex-start;
   gap: 8px;
   padding: 14px 12px 10px 16px;
-  border-bottom: 1px solid rgb(255 255 255 / 8%);
+  border-bottom: 1px solid color-mix(in srgb, currentcolor 8%, transparent);
 }
 
 .drive-side-head > :first-child {
@@ -1713,7 +1786,7 @@ h1.files-heading {
   display: grid;
   gap: 8px;
   padding: 12px 16px;
-  border-bottom: 1px solid rgb(255 255 255 / 8%);
+  border-bottom: 1px solid color-mix(in srgb, currentcolor 8%, transparent);
 }
 
 .drive-side-upload > .btn {
@@ -1733,9 +1806,9 @@ h1.files-heading {
 .drive-side .input,
 .drive-composer-input {
   width: 100%;
-  border: 1px solid rgb(255 255 255 / 14%);
+  border: 1px solid color-mix(in srgb, currentcolor 14%, transparent);
   border-radius: 9px;
-  background: rgb(255 255 255 / 5%);
+  background: color-mix(in srgb, currentcolor 5%, transparent);
   color: inherit;
   font: inherit;
   font-size: var(--text-sm);
@@ -1794,7 +1867,7 @@ h1.files-heading {
   margin-top: 4px !important;
   padding: 6px 10px;
   border-radius: 8px;
-  background: rgb(255 255 255 / 6%);
+  background: color-mix(in srgb, currentcolor 6%, transparent);
   font-size: var(--text-xs);
 }
 
@@ -1818,7 +1891,7 @@ h1.files-heading {
 .drive-side-foot {
   margin: 0;
   padding: 10px 16px 14px;
-  border-top: 1px solid rgb(255 255 255 / 8%);
+  border-top: 1px solid color-mix(in srgb, currentcolor 8%, transparent);
   font-size: var(--text-xs);
 }
 
@@ -1876,7 +1949,7 @@ h1.files-heading {
   gap: 8px;
   margin-top: 8px;
   padding-left: 10px;
-  border-left: 2px solid rgb(255 255 255 / 10%);
+  border-left: 2px solid color-mix(in srgb, currentcolor 10%, transparent);
 }
 
 .drive-reply {
@@ -1896,7 +1969,7 @@ h1.files-heading {
   padding: 0;
   border: 0;
   background: none;
-  color: rgb(230 233 242 / 70%);
+  color: color-mix(in srgb, currentcolor 70%, transparent);
   font: inherit;
   font-size: var(--text-xs);
   cursor: pointer;
@@ -1912,7 +1985,7 @@ h1.files-heading {
   display: grid;
   gap: 6px;
   padding: 10px 12px 12px;
-  border-top: 1px solid rgb(255 255 255 / 8%);
+  border-top: 1px solid color-mix(in srgb, currentcolor 8%, transparent);
 }
 
 .drive-composer-input {
@@ -1927,7 +2000,7 @@ h1.files-heading {
   align-items: center;
   justify-content: space-between;
   margin: 0;
-  color: rgb(230 233 242 / 70%);
+  color: color-mix(in srgb, currentcolor 70%, transparent);
   font-size: var(--text-xs);
 }
 
@@ -2028,7 +2101,7 @@ h1.files-heading {
 }
 
 .drive-mention-menu button:hover {
-  background: rgb(255 255 255 / 8%);
+  background: color-mix(in srgb, currentcolor 8%, transparent);
 }
 
 /* PDF 页旁边：这一页有几条评论，点了打开评论 */
@@ -2084,6 +2157,17 @@ h1.files-heading {
 .drive-tag svg {
   width: 11px;
   height: 11px;
+}
+
+/* 编辑器旁边的这一栏，浅色时也是浅色 */
+.is-direct .drive-side {
+  background: var(--card-solid);
+  color: var(--mist);
+}
+
+[data-theme='light'] .is-direct :is(.drive-side-link, .drive-page-tag, .drive-page-chip, .drive-comment-body .mention),
+[data-theme='light'] .is-direct .drive-side .drive-tag {
+  color: var(--accent-text);
 }
 
 .drive-star {

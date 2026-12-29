@@ -12,10 +12,11 @@ export class EditorTimeout extends Error {
 
 /**
  * 在线编辑从点「编辑」到出新的一版（ADR-0039），聊天里的文件和「文件」页共用：
- * 点「完成」先等最后几个字送到服务器，关掉编辑器，再隔一会儿问一次新的一版好了没有
+ * 点「完成」先等最后几个字送到服务器，关掉编辑器，再隔一会儿问一次新的一版好了没有。
+ * initially：一上来就开着编辑器（「文件」页点开就能改）
  */
-export function useFileEditing() {
-  const [editing, setEditing] = useState(false)
+export function useFileEditing(initially = false) {
+  const [editing, setEditing] = useState(initially)
   const [finishing, setFinishing] = useState(false)
   /** 改完了在等新的一版：from 是改之前的，slow 是等了很久（多半还有别人开着） */
   const [waiting, setWaiting] = useState<{ from: number; slow: boolean } | null>(null)
@@ -47,17 +48,26 @@ export function useFileEditing() {
       setWaiting(null)
       setEditing(true)
     },
-    /** 关掉编辑器；latest 是现在最新的版本号。返回有没有改过 */
-    finish: async (latest: number): Promise<boolean> => {
+    /** 不改了，也没有要存的：直接关掉编辑器 */
+    stop: () => setEditing(false),
+    /** 关掉编辑器；latest 是现在最新的版本号。leaving 是整个页面跟着关，不用再等新的一版。返回有没有改过 */
+    finish: async (latest: number, leaving = false): Promise<boolean> => {
       setFinishing(true)
       await editor.current?.finish()
       await new Promise((done) => window.setTimeout(done, 300))
       for (let i = 0; i < 25 && dirty.current.now; i++) await new Promise((done) => window.setTimeout(done, 200))
+      if (leaving) return dirty.current.ever
       setFinishing(false)
       setEditing(false)
       if (dirty.current.ever) setWaiting({ from: latest, slow: false })
       return dirty.current.ever
     },
     settled,
+    /** 打开以后改过没有。正在打的那一格先算打完，不然还不知道改了 */
+    changed: async () => {
+      await editor.current?.finish()
+      await new Promise((done) => window.setTimeout(done, 300))
+      return dirty.current.ever
+    },
   }
 }

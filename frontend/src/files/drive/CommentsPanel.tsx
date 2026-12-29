@@ -38,7 +38,8 @@ export function CommentsPanel({
   item: DriveItem
   /** 正在看第几页（PDF、Office 预览才有） */
   page: number | null
-  onJump: (page: number) => void
+  /** 翻到那一页；没有页可翻时（编辑器里）不给 */
+  onJump?: (page: number) => void
   onClose: () => void
 }) {
   const { t, i18n } = useTranslation()
@@ -86,11 +87,11 @@ export function CommentsPanel({
       <p className="drive-comment-head">
         <strong>{name(c.author)}</strong>
         <span className="files-meta">{when(c.createdAt)}</span>
-        {!reply && c.page && (
+        {!reply && c.page && (onJump ? (
           <button type="button" className="drive-page-tag" onClick={() => onJump(c.page!)}>
             {t('drive.comments.page', { n: c.page })}
           </button>
-        )}
+        ) : <span className="files-meta">{t('drive.comments.page', { n: c.page })}</span>)}
       </p>
       <p className="drive-comment-body">
         <Body text={c.body} mentions={c.mentions} />

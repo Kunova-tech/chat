@@ -3399,15 +3399,13 @@ paths:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     post:
       tags: [drive]
-      summary: 在「文件」页编辑（ADR-0039）：请求和返回同 /api/files/{attachmentId}/editor。都关掉约 10 秒后存成新的一版，频道里的照样有 file_updated 提醒
+      summary: 在「文件」页打开编辑器（ADR-0039），请求同 /api/files/{attachmentId}/editor。不能改的人也打开，只是只读（locked）。都关掉约 10 秒后存成新的一版，频道里的照样有 file_updated 提醒
       requestBody:
         required: true
         content: { application/json: { schema: { type: object, properties: { mobile: { type: boolean }, dark: { type: boolean }, lang: { type: string } } } } }
       responses:
-        "200": { description: 编辑器, content: { application/json: { schema: { type: object, required: [url, config], properties: { url: { type: string }, config: { type: object, additionalProperties: true } } } } } }
-        "403": { description: 只能看 }
+        "200": { description: 编辑器, content: { application/json: { schema: { type: object, required: [url, config], properties: { url: { type: string }, config: { type: object, additionalProperties: true }, locked: { type: string, nullable: true, enum: [viewer, full], description: "为什么只能看：viewer 没有编辑权限，full 空间放不下新的一版；能改是 null" } } } } } }
         "404": { description: drive_item_not_found }
-        "409": { description: 空间放不下新的一版（drive_full / drive_team_full） }
         "415": { description: not_editable（不是 docx、xlsx、pptx、pdf） }
 
   /api/drive/items/{id}/versions:

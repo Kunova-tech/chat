@@ -201,10 +201,15 @@ class FileEditTests extends IntegrationTest {
         assertThat(t.amy().get("/api/editor").json().path("url").isNull()).isFalse();
         assertThat(client().get("/api/editor").status()).isEqualTo(401);
 
-        // 看不到 404，只能看 403，给了编辑就能改；不是那几种文件 415
+        // 看不到 404，只能看的打开是只读的，给了编辑就能改；不是那几种文件 415
         assertThat(t.ben().post(url + "/editor", body).status()).isEqualTo(404);
         t.amy().put(share, Map.of("entries", List.of(Map.of("type", "user", "id", t.benId(), "role", "viewer"))));
-        assertThat(t.ben().post(url + "/editor", body).status()).isEqualTo(403);
+        var looking = t.ben().post(url + "/editor", body).json();
+        assertThat(looking.path("locked").asString()).isEqualTo("viewer");
+        assertThat(looking.path("config").path("editorConfig").path("mode").asString()).isEqualTo("view");
+        for (var right : List.of("edit", "fillForms", "comment", "review")) {
+            assertThat(looking.path("config").path("document").path("permissions").path(right).asBoolean(true)).as(right).isFalse();
+        }
         assertThat(t.ben().get(url + "/versions").json().path("canEditOnline").asBoolean()).isFalse();
         t.amy().put(share, Map.of("entries", List.of(Map.of("type", "user", "id", t.benId(), "role", "editor"))));
         assertThat(t.ben().get(url + "/versions").json().path("canEditOnline").asBoolean()).isTrue();
@@ -214,6 +219,8 @@ class FileEditTests extends IntegrationTest {
 
         var opened = t.ben().post(url + "/editor", body);
         assertThat(opened.status()).as(opened.body()).isEqualTo(200);
+        assertThat(opened.json().path("locked").isNull()).isTrue();
+        assertThat(opened.json().path("config").path("editorConfig").path("mode").asString()).isEqualTo("edit");
         var document = opened.json().path("config").path("document");
         var key = document.path("key").asString();
         var link = document.path("url").asString().substring("http://backend.test".length());

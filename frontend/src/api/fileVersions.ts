@@ -44,6 +44,8 @@ export function useRestoreVersion(attachmentId: string) {
 export interface FileEditorSetup {
   url: string
   config: Record<string, unknown>
+  /** 为什么只能看：viewer 没有编辑权限，full 空间放不下新的一版；能改是 null */
+  locked?: 'viewer' | 'full' | null
 }
 
 /** url 是 /api/files/<id>/editor（聊天里的）或 /api/drive/items/<id>/editor（「文件」页的） */
