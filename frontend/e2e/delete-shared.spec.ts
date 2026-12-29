@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { newDevice, newEmployee, signInThroughUi, startChatThroughUi } from './helpers'
+import { newDevice, newEmployee, signInThroughUi, startChatThroughUi, openFilePicker } from './helpers'
 
 // 从聊天的「文件」里删除：甲发一张图加一份文档（同一条消息），再发一份文档。
 // 乙删掉第一条（只是乙没了，甲还在）；甲为所有人撤回第二条，乙开着的「文件」里跟着消失。
@@ -23,7 +23,7 @@ const shot = async (page: Page, name: string) => {
 
 async function pick(page: Page, files: { name: string; mimeType: string; buffer: Buffer }[]) {
   const chooser = page.waitForEvent('filechooser')
-  await page.getByRole('button', { name: '添加文件' }).click()
+  await openFilePicker(page)
   await (await chooser).setFiles(files)
 }
 

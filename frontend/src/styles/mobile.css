@@ -557,6 +557,32 @@ html[data-keyboard] .app-mobile .m-tabs {
 .attach-tile-icon.is-files {
   --tile: var(--tile-files);
 }
+.attach-tile-icon.is-xlsx {
+  --tile: var(--tile-files);
+}
+
+.attach-tile-icon.is-docx {
+  --tile: var(--tile-camera);
+}
+
+.attach-tile-icon.is-pptx {
+  --tile: var(--tile-paste);
+}
+
+/* 「+」菜单第二组：新建表格、文档、演示（ADR-0041）。和上面一排一样大，靠左排 */
+.attach-section {
+  margin: 14px 8px 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.attach-grid.is-new {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: row;
+}
+
 /* 两行的一行：上面名字，下面一行小字（「更多」里的下载安卓 App） */
 .me-row-text {
   display: grid;

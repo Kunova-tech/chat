@@ -255,3 +255,10 @@ export async function pickFromMoreMenu(page: Page, name: string) {
   await item.click()
   await expect(page.getByRole('menu')).toBeHidden()
 }
+
+/** 点输入框的「添加文件」选文件。有在线编辑器时先出菜单（里面能新建文件，ADR-0041），没有时直接选。先等着 filechooser 再调 */
+export async function openFilePicker(page: Page) {
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: '添加文件' }).click()
+  await Promise.race([chooser, page.getByRole('menuitem', { name: '上传文件' }).click().catch(() => undefined)])
+}

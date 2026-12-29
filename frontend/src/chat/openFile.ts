@@ -25,13 +25,15 @@ export interface OpenedFile {
   file: Attachment
   source: FileSource
   place?: FilePlace
+  /** 刚新建的：一打开就是编辑器（ADR-0041） */
+  edit?: boolean
   /** 每点一次都不一样：同一个文件再点一次引用，也要再跳一次 */
   at: number
 }
 
 export interface FileOpening {
   openId: string | null
-  open: (file: Attachment, source: FileSource, place?: FilePlace) => void
+  open: (file: Attachment, source: FileSource, place?: FilePlace, edit?: boolean) => void
 }
 
 export const FileOpener = createContext<FileOpening | null>(null)

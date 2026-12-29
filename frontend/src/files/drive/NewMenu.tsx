@@ -3,11 +3,14 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMatch, useNavigate } from 'react-router'
 import { useNow } from '../../calendar/useNow'
-import { channelLibraryKey, type DriveFolder, driveFolderKey, driveKey, useDriveActions, useDriveFolder } from '../../api/drive'
+import { channelLibraryKey, type DriveFolder, driveFolderKey, driveKey, uploadToDrive, useDriveActions, useDriveFolder } from '../../api/drive'
 import { formatSize } from '../../api/files'
 import { ConvoMenu } from '../../chat/ConvoMenu'
 import { CheckIcon, ChevronDownIcon, CloseIcon, FolderIcon, PlusIcon, UndoIcon, UploadIcon } from '../../ui/icons'
+import { NEW_FILE_KINDS, NEW_FILE_TYPE, useCanCreateFiles, type NewFileKind } from '../newFile'
+import { NewFileDialog } from '../NewFileDialog'
 import { FileBadgeIcon } from '../parts'
+import { DriveItemPreview } from './DriveItemPreview'
 import { NameDialog } from './DriveDialogs'
 import { clearFinishedUploads, enqueueUploads, fromInput, retryUpload, useUploads } from './uploads'
 
@@ -36,6 +39,10 @@ export function NewMenu({ floating = false }: { floating?: boolean }) {
   const { createFolder } = useDriveActions()
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const [naming, setNaming] = useState(false)
+  // 新建表格、文档、演示（ADR-0041）：放进现在的文件夹，建好就打开编辑器
+  const canCreate = useCanCreateFiles()
+  const [newFile, setNewFile] = useState<NewFileKind | null>(null)
+  const [created, setCreated] = useState<string | null>(null)
   const files = useRef<HTMLInputElement>(null)
   const folder = useRef<HTMLInputElement>(null)
 
@@ -59,7 +66,7 @@ export function NewMenu({ floating = false }: { floating?: boolean }) {
         aria-expanded={menu !== null}
         onClick={(e) => {
           const box = e.currentTarget.getBoundingClientRect()
-          setMenu(floating ? { x: box.right, y: box.top - 190 } : { x: box.left, y: box.bottom + 6 })
+          setMenu(floating ? { x: box.right, y: box.top - 10 } : { x: box.left, y: box.bottom + 6 })
         }}
       >
         <PlusIcon />
@@ -70,11 +77,16 @@ export function NewMenu({ floating = false }: { floating?: boolean }) {
           x={menu.x}
           y={menu.y}
           alignRight={floating}
+          above={floating}
           label={t('drive.new')}
-          className="drive-new-menu"
+          className="new-file-menu"
           onClose={() => setMenu(null)}
           items={[
-            { key: 'folder', label: t('drive.newFolder'), icon: <FolderIcon />, onSelect: () => setNaming(true) },
+            ...(canCreate ? NEW_FILE_KINDS.map((kind) => ({
+              key: kind, label: t(`newFile.title.${kind}`), icon: <FileBadgeIcon file={{ fileName: `a.${kind}`, mimeType: NEW_FILE_TYPE[kind] }} />,
+              onSelect: () => setNewFile(kind),
+            })) : []),
+            { key: 'folder', label: t('drive.newFolder'), icon: <FolderIcon />, separated: canCreate, onSelect: () => setNaming(true) },
             { key: 'files', label: t('drive.uploadFiles'), icon: <UploadIcon />, separated: true, onSelect: () => files.current?.click() },
             { key: 'dir', label: t('drive.uploadFolder'), icon: <UploadIcon />, onSelect: () => folder.current?.click() },
           ]}
@@ -102,6 +114,16 @@ export function NewMenu({ floating = false }: { floating?: boolean }) {
           e.target.value = ''
         }}
       />
+      {newFile && (
+        <NewFileDialog kind={newFile} submitLabel={t('newFile.create')} onClose={() => setNewFile(null)}
+          onCreate={async (file) => {
+            const item = await uploadToDrive(file, target.parentId, null, () => undefined, undefined, target.channelId)
+            void client.invalidateQueries({ queryKey: driveKey })
+            if (!inDrive) navigate('/files/drive')
+            setCreated(item.id)
+          }} />
+      )}
+      {created && <DriveItemPreview itemId={created} onClose={() => setCreated(null)} />}
       {naming && (
         <NameDialog
           title={t('drive.newFolder')}

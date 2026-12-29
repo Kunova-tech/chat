@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { newDevice, newEmployee, signInThroughUi, startChatThroughUi } from './helpers'
+import { newDevice, newEmployee, signInThroughUi, startChatThroughUi, openFilePicker } from './helpers'
 import { docx, pdf, xlsx } from './officeFiles'
 
 // 在聊天里打开文件、引用到聊天（ADR-0038）。Word 要有 docs 容器才能转：设 E2E_DOCS=1 才测
@@ -29,7 +29,7 @@ test('open a spreadsheet and a PDF beside the chat, quote a cell, and jump back 
     ...(process.env.E2E_DOCS ? [{ name: '收货指引.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: docx(['第一页的内容', '第二页的内容']) }] : []),
   ]
   const chooser = a.page.waitForEvent('filechooser')
-  await a.page.getByRole('button', { name: '添加文件' }).click()
+  await openFilePicker(a.page)
   await (await chooser).setFiles(files)
   await expect(a.page.locator('.composer-file.is-done')).toHaveCount(files.length)
   await a.page.getByRole('combobox', { name: `发消息给 ${nameB}` }).press('Enter')

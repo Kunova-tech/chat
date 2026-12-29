@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { newDevice, newEmployee, signInThroughUi, startChatThroughUi } from './helpers'
+import { newDevice, newEmployee, signInThroughUi, startChatThroughUi, openFilePicker } from './helpers'
 
 // 1×1 的 PNG
 const PIXEL = Buffer.from(
@@ -27,7 +27,7 @@ test('send a picture and a file, then find them with search', async ({ browser, 
 
   // 赵磊选两个文件：一张图、一份文档。选好马上开始传（传完前也能点发送，传完自动发；这里等传完再发）
   const chooser = a.page.waitForEvent('filechooser')
-  await a.page.getByRole('button', { name: '添加文件' }).click()
+  await openFilePicker(a.page)
   await (await chooser).setFiles([
     { name: 'pixel.png', mimeType: 'image/png', buffer: PIXEL },
     { name: '季度计划.txt', mimeType: 'text/plain', buffer: Buffer.from('Q4 plan') },
@@ -86,7 +86,7 @@ test('right-click a picture: copy it, paste it, type and press Enter once', asyn
 
   // 选一张图：预览一打开光标就在说明框里，直接打字、回车一次就发出去
   const chooser = page.waitForEvent('filechooser')
-  await page.getByRole('button', { name: '添加文件' }).click()
+  await openFilePicker(page)
   await (await chooser).setFiles({ name: 'pixel.png', mimeType: 'image/png', buffer: PIXEL })
   await expect(page.getByRole('textbox', { name: '添加说明…' })).toBeFocused()
   await page.keyboard.type('第一张')
@@ -141,7 +141,7 @@ test('a big video goes up in parts and the other person gets all of it', async (
     if (r.method() === 'PUT' && r.url().includes('/api/uploads/')) parts.push(r.url())
   })
   const chooser = a.page.waitForEvent('filechooser')
-  await a.page.getByRole('button', { name: '添加文件' }).click()
+  await openFilePicker(a.page)
   await (await chooser).setFiles([{ name: 'KH总结1.0.mp4', mimeType: 'video/mp4', buffer: video }])
   await expect(a.page.locator('.composer-file.is-done, .composer-inline.is-done')).toHaveCount(1, { timeout: 30_000 })
   expect(parts.length).toBeGreaterThan(1)
@@ -178,7 +178,7 @@ test('a file sent in a chat only shows up under Files after saving it', async ({
   await expect(page.getByRole('heading', { name: nameB, level: 1 })).toBeVisible()
 
   const chooser = page.waitForEvent('filechooser')
-  await page.getByRole('button', { name: '添加文件' }).click()
+  await openFilePicker(page)
   await (await chooser).setFiles({ name: '合同.txt', mimeType: 'text/plain', buffer: Buffer.from('contract') })
   await expect(page.locator('.composer-file.is-done')).toHaveCount(1)
   await page.getByPlaceholder(`发消息给 ${nameB}`).click()

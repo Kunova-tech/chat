@@ -57,7 +57,7 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
   const versioned = editableKind(file)
   const [shown, setShown] = useState({ at: opened.at, version: opened.place?.version ?? file.version ?? 1 })
   if (shown.at !== opened.at) setShown({ at: opened.at, version: opened.place?.version ?? file.version ?? 1 })
-  const work = useFileEditing()
+  const work = useFileEditing(opened.edit)
   const { editing, finishing, waiting } = work
   const [historyOpen, setHistoryOpen] = useState(false)
   const [touch, setTouch] = useState<PhoneState>({ undo: false, editing: false })

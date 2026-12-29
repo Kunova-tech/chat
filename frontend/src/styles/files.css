@@ -2391,3 +2391,52 @@ h1.files-heading {
     white-space: nowrap;
   }
 }
+
+/* ---- 新建表格、文档、演示（ADR-0041）：菜单里的小方块，填名字的框 ---- */
+.new-file-menu .file-badge {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 7px;
+}
+
+.new-file-name .file-badge {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 9px;
+}
+
+.new-file-name .input {
+  padding-right: 58px;
+  padding-left: 50px;
+}
+
+.new-file-ext {
+  position: absolute;
+  top: 0;
+  right: 14px;
+  color: var(--slate);
+  line-height: 48px;
+  pointer-events: none;
+}
+
+@media (max-width: 760px) {
+  /* 手机上贴着屏幕下边，键盘出来时跟着上去 */
+  .dialog.new-file-dialog {
+    top: auto;
+    bottom: calc(100% - var(--vvt, 0px) - var(--vvh, 100%));
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    border-radius: 22px 22px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .new-file-dialog .dialog-actions .btn {
+    flex: 1;
+  }
+}

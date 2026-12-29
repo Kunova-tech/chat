@@ -374,6 +374,27 @@ export const DownloadIcon = (p: SVGProps<SVGSVGElement>) => (
 )
 
 /** 「我发的」：往上的箭头 */
+/** 表格（新建） */
+export const TableIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM4 10h16M4 15h16M10 4v16" />
+  </svg>
+)
+
+/** 文档（新建） */
+export const FileTextIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M6 3h8l4 4v14H6zM9 11h6M9 15h6" />
+  </svg>
+)
+
+/** 演示（新建） */
+export const SlidesIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M4 4h16v12H4zM12 16v4M8 20h8M10.5 7.5v5l4-2.500z" />
+  </svg>
+)
+
 export const UploadIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <path d="M12 20V9m0 0-4 4m4-4 4 4M5 4h14" />

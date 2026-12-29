@@ -29,6 +29,8 @@ interface Props {
   x: number
   y: number
   alignRight?: boolean
+  /** y 是菜单的下边缘：从按钮往上弹 */
+  above?: boolean
   label: string
   /** 给菜单加个样式名（比如定宽） */
   className?: string
@@ -48,7 +50,7 @@ const SETTLE_MS = 200
  * 会话列表项的右键菜单（role="menu"）。上下键移动（跳过灰的）、Home / End 到头尾、Esc 关掉并让焦点回到那一项。
  * 放在 body 下面，免得被列表的滚动区域裁掉，也不受拖动时的 transform 影响。
  */
-export function ConvoMenu({ x, y, alignRight = false, label, className, items, header, container, onClose }: Props) {
+export function ConvoMenu({ x, y, alignRight = false, above = false, label, className, items, header, container, onClose }: Props) {
   const menu = useRef<HTMLDivElement>(null)
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
   const [style, setStyle] = useState<CSSProperties>({ left: x, top: y, opacity: 0 })
@@ -65,9 +67,9 @@ export function ConvoMenu({ x, y, alignRight = false, label, className, items, h
     const left = alignRight ? x - width : x
     setStyle({
       left: Math.max(8, Math.min(left, window.innerWidth - width - 8)),
-      top: Math.max(8, Math.min(y, window.innerHeight - height - 8)),
+      top: Math.max(8, Math.min(above ? y - height : y, window.innerHeight - height - 8)),
     })
-  }, [x, y, alignRight])
+  }, [x, y, alignRight, above])
 
   const focusAt = (i: number) => buttons.current[i]?.focus({ preventScroll: true })
   const step = (from: number, dir: 1 | -1) => {

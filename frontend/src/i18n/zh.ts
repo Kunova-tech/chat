@@ -750,6 +750,18 @@ export const zh = {
     pinned: '置顶消息',
     download: '下载 {{name}}',
   },
+  newFile: {
+    kind: { xlsx: '表格', docx: '文档', pptx: '演示' },
+    title: { xlsx: '新建表格', docx: '新建文档', pptx: '新建演示' },
+    defaultName: '{{kind}} {{date}}',
+    name: '文件名',
+    create: '新建',
+    send: '新建并发送',
+    section: '新建并发到聊天',
+    hintSelf: '会放进「我的笔记」，只有你看得到。',
+    hintDirect: '会马上发给{{name}}，你们可以一起改。',
+    hintGroup: '会马上发到「{{name}}」，能在这里发消息的人都可以一起改。',
+  },
   openFile: {
     page: '第 {{n}} 页',
     slide: '第 {{n}} 张',

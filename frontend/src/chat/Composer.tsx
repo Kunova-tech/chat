@@ -1,6 +1,6 @@
 import {
   Fragment, Suspense, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type CSSProperties,
-  type KeyboardEvent,
+  type KeyboardEvent, type ReactNode,
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { UNSAFE_LocationContext, UNSAFE_NavigationContext } from 'react-router'
@@ -13,7 +13,7 @@ import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import {
   AtIcon, BackspaceIcon, MaximizeIcon, MinimizeIcon, ChevronLeftIcon, ChevronUpIcon, LockOpenIcon, CalendarPlusIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
-  SearchIcon, ArrowUpIcon, SmileIcon, StickerIcon, KeyboardIcon, TrashIcon, UndoIcon, VideoIcon, CopyIcon,
+  SearchIcon, ArrowUpIcon, SmileIcon, StickerIcon, KeyboardIcon, TrashIcon, UndoIcon, VideoIcon, CopyIcon, FileTextIcon, SlidesIcon, TableIcon, UploadIcon,
 } from '../ui/icons'
 import { canReadImage, readImage } from '../snip/imageClipboard'
 import { Sheet } from '../ui/Sheet'
@@ -55,12 +55,15 @@ import { PasteCopiedImage } from './PasteCopiedImage'
 import { ComposerLinkPreview } from './LinkCard'
 import { useLinkPreviewDraft } from './linkPreviewDraft'
 import { currentPlatform } from '../calls/mediaErrors'
-import { avatarOf, displayName, type MemberMap } from './names'
+import { avatarOf, conversationTitle, displayName, type MemberMap } from './names'
 import { useMessageStore } from './messageStore'
 import { useReplyDraft } from './replyDraft'
 import { useFileQuoteDraft } from './fileQuoteDraft'
-import { quotePlace } from './openFile'
+import { FileOpener, quotePlace } from './openFile'
+import { ConvoMenu } from './ConvoMenu'
 import { FileBadgeIcon } from '../files/parts'
+import { NEW_FILE_KINDS, NEW_FILE_TYPE, useCanCreateFiles, type NewFileKind } from '../files/newFile'
+import { NewFileDialog } from '../files/NewFileDialog'
 import { edit, send } from './sync'
 import { textDrafts as drafts } from './textDrafts'
 import { reportTyping } from './typing'
@@ -76,6 +79,8 @@ import {
 const ImageEditor = lazyPanel(() => import('../snip/ImageEditor').then((m) => m.ImageEditor))
 // 发之前剪视频，也是用到时才下载
 const VideoEditor = lazyPanel(() => import('./VideoEditor').then((m) => m.VideoEditor))
+
+const NEW_FILE_ICONS: Record<NewFileKind, ReactNode> = { xlsx: <TableIcon />, docx: <FileTextIcon />, pptx: <SlidesIcon /> }
 
 const MAX = 4000
 const MAX_SUGGESTIONS = 8
@@ -276,7 +281,35 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const [galleryOpen, setGalleryOpen] = useState(false)
   const [attachMenu, setAttachMenu] = useState(false)
   const mediaInput = useRef<HTMLInputElement>(null)
+  // 新建表格、文档、演示（ADR-0041）：建好马上发出去，发到了就打开编辑器。电脑上回形针先出菜单；没有在线编辑器时还是直接选文件
+  const canCreate = useCanCreateFiles()
+  const plus = useRef<HTMLButtonElement>(null)
+  const [plusMenu, setPlusMenu] = useState<{ x: number; y: number } | null>(null)
+  const [newFile, setNewFile] = useState<NewFileKind | null>(null)
+  const opener = useContext(FileOpener)
+  // 等新建的那条发到：换了会话就不等了，也不会在别的会话里突然打开
+  const stopWaiting = useRef<(() => void) | null>(null)
+  useEffect(() => () => stopWaiting.current?.(), [])
+  const createFile = async (file: File) => {
+    const attachment = await uploadFile(c.id, file, () => undefined)
+    stopWaiting.current?.()
+    const stop = useMessageStore.subscribe((s) => {
+      const message = s.byConversation[c.id]?.messages.find((m) => m.attachments.some((a) => a.id === attachment.id))
+      if (!message) return
+      stop()
+      opener?.open(message.attachments.find((a) => a.id === attachment.id)!,
+        { messageId: message.id, seq: message.seq, senderId: message.senderId, sentAt: message.createdAt }, undefined, true)
+    })
+    stopWaiting.current = stop
+    send(c.id, { body: '', attachments: [attachment] })
+  }
+  const newFileHint = () => t(c.type === 'self' ? 'newFile.hintSelf' : c.type === 'dm' ? 'newFile.hintDirect' : 'newFile.hintGroup',
+    { name: conversationTitle(c, members, me.id, t) })
   const onPlus = () => {
+    if (!mobile && canCreate) {
+      const box = plus.current!.getBoundingClientRect()
+      return setPlusMenu({ x: box.left, y: box.top - 8 })
+    }
     if (!mobile) return picker.current?.click()
     if (!native || !hasGallery()) return setAttachMenu(true)
     void nativeInfo().then((info) => {
@@ -1355,17 +1388,37 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           )
         })()}
         <button
+          ref={plus}
           type="button"
-          className={`composer-attach${mobile ? ' composer-plus' : ''}`}
+          className={`composer-attach${mobile ? ' composer-plus' : ''}${plusMenu ? ' is-open' : ''}`}
           hidden={recording || !!editingMsg}
           aria-label={t('chat.attach')}
           title={t('chat.attach')}
-          aria-haspopup={mobile ? 'dialog' : undefined}
+          aria-haspopup={mobile ? 'dialog' : canCreate ? 'menu' : undefined}
+          aria-expanded={!mobile && canCreate ? plusMenu !== null : undefined}
           onClick={onPlus}
         >
           {/* 手机上是圆形的「+」（2026-12 改版草图），电脑上是回形针 */}
           {mobile ? <PlusIcon /> : <PaperclipIcon />}
         </button>
+        {plusMenu && (
+          <ConvoMenu x={plusMenu.x} y={plusMenu.y} above label={t('chat.attach')} className="new-file-menu"
+            items={[
+              { key: 'upload', label: t('drive.uploadFiles'), icon: <UploadIcon />, onSelect: () => picker.current?.click() },
+              ...NEW_FILE_KINDS.map((kind, i) => ({
+                key: kind, label: t(`newFile.title.${kind}`), separated: i === 0,
+                icon: <FileBadgeIcon file={{ fileName: `a.${kind}`, mimeType: NEW_FILE_TYPE[kind] }} />, onSelect: () => setNewFile(kind),
+              })),
+            ]}
+            onClose={(back) => {
+              setPlusMenu(null)
+              if (back) plus.current?.focus()
+            }} />
+        )}
+        {newFile && (
+          <NewFileDialog kind={newFile} hint={newFileHint()} submitLabel={t(c.type === 'self' ? 'newFile.create' : 'newFile.send')}
+            onCreate={createFile} onClose={() => setNewFile(null)} />
+        )}
         {/* 手机上「+」里已经能拍照、录像（原生相册面板前两格，或者「+」菜单的圆形图标），不再单放相机按钮 */}
         {!mobile && (
           <button
@@ -1472,6 +1525,19 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
                   </button>
                 )}
               </div>
+              {canCreate && (
+                <>
+                  <p className="attach-section">{t(c.type === 'self' ? 'newFile.create' : 'newFile.section')}</p>
+                  <div className="attach-grid is-new">
+                    {NEW_FILE_KINDS.map((kind) => (
+                      <button key={kind} type="button" className="attach-tile" onClick={(e) => pickFromSheet(e.currentTarget, () => setNewFile(kind))}>
+                        <span className={`attach-tile-icon is-${kind}`}>{NEW_FILE_ICONS[kind]}</span>
+                        <span className="attach-tile-label">{t(`newFile.kind.${kind}`)}</span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
             </Sheet>
             <input
               ref={mediaInput}

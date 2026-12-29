@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { newDevice, newEmployee, signInThroughUi } from './helpers'
+import { newDevice, newEmployee, signInThroughUi, openFilePicker } from './helpers'
 
 // 「我的笔记」：跟自己聊天。电脑上点列表里的那一行建好、发一句话和一张图；另一台设备（手机宽度）上马上看得到，
 // 没有未读数；别人看不到。
@@ -57,7 +57,7 @@ test('notes to self: create from the list, send text and a photo, see it on anot
 
   // 发一张图给自己：电脑上选好图先打开发图预览（像 WhatsApp 网页版），在说明框里回车发出去
   const chooser = a.waitForEvent('filechooser')
-  await a.getByRole('button', { name: '添加文件' }).click()
+  await openFilePicker(a)
   await (await chooser).setFiles({ name: `photo-${stamp}.png`, mimeType: 'image/png', buffer: PNG })
   await expect(a.locator('.composer-inline.is-done')).toHaveCount(1)
   await a.getByRole('textbox', { name: '添加说明…' }).press('Enter')

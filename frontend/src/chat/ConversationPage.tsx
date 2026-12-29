@@ -111,8 +111,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   // 在旁边打开的文件（ADR-0038）：离开这个会话就关了。电脑上左边的会话列表收起来（styles/chat.css 的 .file-pane）
   const [opened, setOpened] = useState<OpenedFile | null>(null)
   const [wide, setWide] = useState(false)
-  const openFile = useCallback<FileOpening['open']>((file, source, place) =>
-    setOpened((old) => ({ file, source, place, at: (old?.at ?? 0) + 1 })), [])
+  const openFile = useCallback<FileOpening['open']>((file, source, place, edit) =>
+    setOpened((old) => ({ file, source, place, edit, at: (old?.at ?? 0) + 1 })), [])
   const openId = opened?.file.id ?? null
   const opener = useMemo(() => ({ openId, open: openFile }), [openId, openFile])
   // 放不下两栏：文件盖住聊天
@@ -455,7 +455,8 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
     </div>
     {detailsOpen && !opened && <DetailsPanel conversation={c} title={title} members={members} infoPath={infoPath} />}
     {opened && (
-      <FilePane conversationId={c.id} opened={opened} members={members} phone={mobile} wide={wide} alone={alone}
+      // 新建的一上来就是编辑器：不接着用上一个文件的那一块
+      <FilePane key={opened.edit ? opened.at : 'pane'} conversationId={c.id} opened={opened} members={members} phone={mobile} wide={wide} alone={alone}
         canQuote={!inactive && !announcementOnly} onWide={setWide} onClose={() => {
           setOpened(null)
           setWide(false)

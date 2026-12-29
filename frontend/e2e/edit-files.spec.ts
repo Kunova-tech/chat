@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { newDevice, newEmployee, signInThroughUi, startChatThroughUi } from './helpers'
+import { newDevice, newEmployee, signInThroughUi, startChatThroughUi, openFilePicker } from './helpers'
 import { xlsx } from './officeFiles'
 
 // 在聊天里编辑文件（ADR-0039）。要有文档服务器：docker compose -f deploy/compose.dev.yml up -d office，设 E2E_OFFICE=1 才测
@@ -24,7 +24,7 @@ test('edit a spreadsheet from the chat; everyone gets the new version and an old
   await signInThroughUi(b.page, userB.email, userB.password)
   await startChatThroughUi(a.page, [userB.email])
   const chooser = a.page.waitForEvent('filechooser')
-  await a.page.getByRole('button', { name: '添加文件' }).click()
+  await openFilePicker(a.page)
   await (await chooser).setFiles([{ name: '补货.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer: xlsx({ 补货明细: [['品项', 'J1'], ['鲜奶', 8], ['白糖', 5]] }) }])
   await expect(a.page.locator('.composer-file.is-done')).toHaveCount(1)

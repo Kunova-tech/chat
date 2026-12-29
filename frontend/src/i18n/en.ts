@@ -762,6 +762,18 @@ export const en: Messages = {
     pinned: 'Pinned messages',
     download: 'Download {{name}}',
   },
+  newFile: {
+    kind: { xlsx: 'Spreadsheet', docx: 'Document', pptx: 'Presentation' },
+    title: { xlsx: 'New spreadsheet', docx: 'New document', pptx: 'New presentation' },
+    defaultName: '{{kind}} {{date}}',
+    name: 'File name',
+    create: 'Create',
+    send: 'Create and send',
+    section: 'Create and send to this chat',
+    hintSelf: 'It goes into your notes. Only you can see it.',
+    hintDirect: 'It is sent to {{name}} right away, and you can both edit it.',
+    hintGroup: 'It is sent to “{{name}}” right away. Anyone who can post here can edit it.',
+  },
   openFile: {
     page: 'Page {{n}}',
     slide: 'Slide {{n}}',
