@@ -8,7 +8,6 @@ const ink = $('ink')
 const shade = $('shade')
 const box = $('box')
 const size = $('size')
-const hint = $('hint')
 const bar = $('bar')
 const opts = $('opts')
 const tip = $('tip')
@@ -19,7 +18,7 @@ const magc = $('magc')
 
 const LABELS = {
   'zh-CN': {
-    hint: '单击选中窗口，或按住鼠标拖出要截的区域 · Esc 退出',
+    pos: '坐标', hex: '色值', copyHex: '按 Ctrl+C 复制色值',
     rect: '矩形', ellipse: '椭圆', arrow: '箭头', pen: '画笔', mosaic: '马赛克', text: '文字',
     undo: '撤销 (Ctrl+Z)', save: '保存为图片 (Ctrl+S)', pin: '钉在桌面（图片浮在最上面，双击关掉）', scroll: '长截图（框好后滚动往下截）', ocr: '提取文字', cancel: '退出截图 (Esc)',
     chat: '发到聊天', chatTip: '在聊天输入框里打开，可以再写几句一起发',
@@ -27,7 +26,7 @@ const LABELS = {
     sizes: ['细', '中', '粗'], color: '颜色',
   },
   en: {
-    hint: 'Click a window, or drag to select an area · Esc to quit',
+    pos: 'LOC', hex: 'HEX', copyHex: 'Press Ctrl+C to copy color value',
     rect: 'Rectangle', ellipse: 'Ellipse', arrow: 'Arrow', pen: 'Pen', mosaic: 'Mosaic', text: 'Text',
     undo: 'Undo (Ctrl+Z)', save: 'Save as image (Ctrl+S)', pin: 'Pin to screen (stays on top, double-click to close)', scroll: 'Scrolling screenshot (scroll down to extend)', ocr: 'Extract text', cancel: 'Quit (Esc)',
     chat: 'Send to chat', chatTip: 'Open it in the chat box to add a message',
@@ -37,7 +36,7 @@ const LABELS = {
 }
 // Mac 上快捷键是 ⌘Z、⌘S（按键本来就认 ⌘，这里只改提示）
 if (window.snip.mac) {
-  for (const labels of Object.values(LABELS)) for (const key of ['undo', 'save']) labels[key] = labels[key].replace('Ctrl+', '⌘')
+  for (const labels of Object.values(LABELS)) for (const key of ['undo', 'save', 'copyHex']) labels[key] = labels[key].replace('Ctrl+', '⌘')
 }
 const COLORS = ['#f2384a', '#ffc53d', '#30a46c', '#3e8ef7', '#ffffff', '#1c2024'] // 和网页的图片编辑器一样
 // 三档粗细（屏幕上看起来的 CSS 像素）：线宽、马赛克笔刷、字号
@@ -46,7 +45,9 @@ const BRUSH = [16, 22, 32] // 和微信一样（在微信 4.2.1 上量的），�
 const BLOCK = 9 // 马赛克一格多大，不跟着笔刷变
 const FONT = [16, 22, 30]
 const FONT_FAMILY = '"Microsoft YaHei", "Segoe UI", sans-serif'
-const MAG_SRC = 20 // 放大镜看鼠标周围多大一块（CSS 像素）
+const MAG = 130 // 放大镜多大（CSS 像素）
+const MAG_ZOOM = 5 // 放大几倍
+const EDGE = 3 // 选区边框多粗，和 snip.html 的 #box 一样
 
 let L = LABELS['zh-CN']
 let fromChat = false
@@ -62,6 +63,7 @@ let tool = null // 选中的标注工具，null 是没选（可以移动选区�
 let color = COLORS[0]
 let sizeIdx = 1
 let brushIdx = 1 // 马赛克笔刷是哪一档，自己记自己的，不跟着画笔的粗细变
+let hex = null // 放大镜正中那个像素的颜色（#RRGGBB），还没框选时按 Ctrl+C 复制它
 let at = null // 鼠标现在在哪（CSS 像素），在工具条、手柄上时是 null
 let shapes = [] // 画好的标注（真实像素）。不直接改，每次换一份新的，旧的留在 past 里
 let past = [] // 每画一个、挪一次之前的 shapes，撤销时一步步退回去
@@ -410,11 +412,16 @@ function render() {
   // 选区框、手柄（画了标注后选区就固定了，和微信一样）、像素大小
   box.style.display = shown ? 'block' : 'none'
   size.style.display = shown ? 'block' : 'none'
-  hint.style.display = sel || drag ? 'none' : 'block'
   if (!shown) return
-  Object.assign(box.style, { left: `${shown.x}px`, top: `${shown.y}px`, width: `${shown.w}px`, height: `${shown.h}px` })
-  // 只是高亮着的窗口没有手柄；画了标注后选区固定，也没有
-  box.classList.toggle('locked', !sel || shapes.length > 0 || editing !== null || drag?.kind === 'new')
+  // 边框画在选区外面；贴着屏幕边的那一面没地方，收到里面
+  const x0 = Math.max(0, shown.x - EDGE)
+  const y0 = Math.max(0, shown.y - EDGE)
+  const x1 = Math.min(W(), shown.x + shown.w + EDGE)
+  const y1 = Math.min(H(), shown.y + shown.h + EDGE)
+  Object.assign(box.style, { left: `${x0}px`, top: `${y0}px`, width: `${x1 - x0}px`, height: `${y1 - y0}px` })
+  // 只是高亮着的窗口也有手柄（和微信一样），但拖不了；画了标注后选区固定，没有手柄
+  box.classList.toggle('idle', !sel || drag?.kind === 'new')
+  box.classList.toggle('locked', shapes.length > 0 || editing !== null)
   size.textContent = `${Math.round(shown.w * ratio)} × ${Math.round(shown.h * ratio)}`
   const above = shown.y >= 26
   Object.assign(size.style, { left: `${shown.x}px`, top: `${above ? shown.y - 24 : shown.y + 4}px` })
@@ -426,11 +433,15 @@ function render() {
 function showMag(p) {
   const ix = clamp(Math.floor(p.x * ratio), 0, shot.width - 1)
   const iy = clamp(Math.floor(p.y * ratio), 0, shot.height - 1)
-  const n = Math.max(8, Math.round(MAG_SRC * ratio))
-  const cell = 120 / n
+  // 画布用屏幕的真实像素，放大后的格子和十字线才清楚
+  const side = Math.round(MAG * devicePixelRatio)
+  if (magc.width !== side) magc.width = magc.height = side
+  // 看多少个像素：单数，正中才刚好是鼠标下的那一个
+  const n = Math.round((MAG * ratio) / MAG_ZOOM / 2) * 2 + 1
+  const cell = side / n
   const ctx = magc.getContext('2d')
   ctx.fillStyle = '#000'
-  ctx.fillRect(0, 0, 120, 120)
+  ctx.fillRect(0, 0, side, side)
   ctx.imageSmoothingEnabled = false
   // 靠近屏幕边上时只有一部分在画面里：按比例画那一部分，其余留黑
   const sx = ix - Math.floor(n / 2)
@@ -440,25 +451,25 @@ function showMag(p) {
   const x1 = Math.min(shot.width, sx + n)
   const y1 = Math.min(shot.height, sy + n)
   if (x1 > x0 && y1 > y0) ctx.drawImage(shot, x0, y0, x1 - x0, y1 - y0, (x0 - sx) * cell, (y0 - sy) * cell, (x1 - x0) * cell, (y1 - y0) * cell)
-  // 十字线，正中那一格是鼠标下的像素
-  const c = Math.floor(n / 2) * cell
-  ctx.fillStyle = 'rgba(138, 105, 232, 0.45)'
-  ctx.fillRect(c, 0, cell, 120)
-  ctx.fillRect(0, c, 120, cell)
-  ctx.strokeStyle = '#fff'
-  ctx.lineWidth = 1
-  ctx.strokeRect(c + 0.5, c + 0.5, cell - 1, cell - 1)
-  const [r, g, b] = shotCtx().getImageData(ix, iy, 1, 1).data
+  // 细十字线，正中是鼠标下的像素
+  const line = Math.round(2 * devicePixelRatio)
+  const mid = Math.round((side - line) / 2)
+  ctx.fillStyle = '#8a69e8'
+  ctx.fillRect(mid, 0, line, side)
+  ctx.fillRect(0, mid, side, line)
+  const rgb = shotCtx().getImageData(ix, iy, 1, 1).data
+  hex = `#${[rgb[0], rgb[1], rgb[2]].map((v) => v.toString(16).padStart(2, '0')).join('').toUpperCase()}`
   $('magpos').textContent = `${ix}, ${iy}`
-  $('magrgb').textContent = `RGB(${r}, ${g}, ${b})`
-  $('magswatch').style.background = `rgb(${r}, ${g}, ${b})`
+  $('maghex').textContent = hex
+  // 有选区时 Ctrl+C 复制的是截图，不写这一句
+  $('magtip').style.display = sel ? 'none' : ''
   mag.style.display = 'block'
   const mw = mag.offsetWidth
   const mh = mag.offsetHeight
-  let left = p.x + 20
-  let top = p.y + 20
-  if (left + mw > W() - 4) left = p.x - 20 - mw
-  if (top + mh > H() - 4) top = p.y - 20 - mh
+  let left = p.x + 16
+  let top = p.y + 16
+  if (left + mw > W() - 4) left = p.x - 16 - mw
+  if (top + mh > H() - 4) top = p.y - 16 - mh
   Object.assign(mag.style, { left: `${Math.max(4, left)}px`, top: `${Math.max(4, top)}px` })
 }
 const hideMag = () => (mag.style.display = 'none')
@@ -836,7 +847,12 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault()
     finish('copy')
   } else if (ctrl && key === 'c' && sel) finish('copy')
-  else if (ctrl && key === 's' && sel) {
+  else if (ctrl && key === 'c' && hex && !busy) {
+    // 还没框选：复制鼠标下的色值，截图就退出（和微信一样）
+    e.preventDefault()
+    busy = true
+    window.snip.copyColor(hex)
+  } else if (ctrl && key === 's' && sel) {
     e.preventDefault()
     finish('save')
   } else if (ctrl && key === 'z') undo()
@@ -918,7 +934,9 @@ $('done').addEventListener('click', () => finish('copy'))
 
 function applyLabels() {
   document.documentElement.lang = L === LABELS.en ? 'en' : 'zh-CN'
-  hint.textContent = L.hint
+  $('magposLabel').textContent = L.pos
+  $('maghexLabel').textContent = L.hex
+  $('magtip').textContent = L.copyHex
   const label = (el, text) => {
     el.setAttribute('aria-label', text)
     el.dataset.tip = text

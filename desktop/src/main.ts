@@ -43,6 +43,7 @@ import {
   isPngBytes,
   MAX_SHOT_BYTES,
   parsePinRect,
+  parseHexColor,
   parseSnipAction,
   parseWindowList,
   parseSnipShortcut,
@@ -1317,6 +1318,46 @@ function deliverShot(buffer: Buffer, toChat: boolean) {
   }
 }
 
+let colorToast: BrowserWindow | null = null
+
+/** 屏幕中间弹一下「色值已复制」，一秒半后自己没有。不抢焦点、点得穿 */
+function showColorCopied(display: Electron.Display, lang: SnipLang) {
+  colorToast?.destroy()
+  const width = 170
+  const height = 124
+  const area = display.workArea
+  const toast = new BrowserWindow({
+    x: Math.round(area.x + (area.width - width) / 2),
+    y: Math.round(area.y + (area.height - height) / 2),
+    width,
+    height,
+    frame: false,
+    transparent: true,
+    resizable: false,
+    focusable: false,
+    skipTaskbar: true,
+    hasShadow: false,
+    show: false,
+    ...(IS_MAC ? { type: 'panel' as const } : {}),
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, javascript: false },
+  })
+  colorToast = toast
+  toast.setAlwaysOnTop(true, 'screen-saver')
+  toast.setIgnoreMouseEvents(true)
+  // 显示出来才开始算时间：第一次载入可能要一秒多。一直载入不好也不留着
+  let timer = setTimeout(() => toast.destroy(), 10_000)
+  toast.once('ready-to-show', () => {
+    toast.showInactive()
+    clearTimeout(timer)
+    timer = setTimeout(() => toast.destroy(), 1500)
+  })
+  toast.once('closed', () => {
+    clearTimeout(timer)
+    if (colorToast === toast) colorToast = null
+  })
+  void toast.loadFile(path.join(ASSETS, 'toast.html'), { hash: lang }).catch(() => undefined)
+}
+
 /** dist 里截图用的小程序（windows.exe、ocr.exe）；打包后在 app.asar 外面才能运行 */
 function helperExe(name: string): string {
   return path.join(__dirname, IS_MAC ? name : `${name}.exe`).replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`)
@@ -1905,6 +1946,7 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
     if (revealTimer) clearTimeout(revealTimer)
     ipcMain.removeListener('snip:finish', onFinish)
     ipcMain.removeListener('snip:cancel', onCancel)
+    ipcMain.removeListener('snip:color', onColor)
     overlay.removeListener('closed', close)
     if (overlay.isDestroyed()) return
     // 先完全透明再藏：下次显示时不会先闪出这一次的画面。藏好以后重新加载页面，下一次是干净的
@@ -1999,11 +2041,20 @@ function openSnipOverlay(display: Electron.Display, initialLang: SnipLang, fromC
   const onCancel = (event: IpcMainEvent) => {
     if (event.sender === overlay.webContents) close()
   }
+  const onColor = (event: IpcMainEvent, value: unknown) => {
+    if (event.sender !== overlay.webContents) return
+    close()
+    const hex = parseHexColor(value)
+    if (!hex) return
+    clipboard.writeText(hex)
+    showColorCopied(display, lang)
+  }
   ipcMain.on('snip:ready', onReady)
   ipcMain.on('snip:drawn', onDrawn)
   ipcMain.on('snip:painted', onPainted)
   ipcMain.on('snip:finish', onFinish)
   ipcMain.on('snip:cancel', onCancel)
+  ipcMain.on('snip:color', onColor)
   overlay.on('closed', close)
   return {
     window: overlay,

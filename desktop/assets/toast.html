@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'" />
+    <title>Chat</title>
+    <style>
+      /* 屏幕中间弹一下的「色值已复制」。没有脚本：外壳用地址里的 #zh-CN、#en 选语言 */
+      html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none;
+        font-family: system-ui, 'Segoe UI', 'Microsoft YaHei', sans-serif; }
+      div { display: none; box-sizing: border-box; height: 100%; flex-direction: column; align-items: center; justify-content: center;
+        gap: 12px; border-radius: 10px; background: rgb(27 34 54 / 0.94); color: #fff; font-size: 14px; }
+      div:target { display: flex; }
+      svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    </style>
+  </head>
+  <body>
+    <div id="zh-CN"><svg viewBox="0 0 24 24"><path d="M4 12.5l5.5 5.5L20 6.5" /></svg>色值已复制</div>
+    <div id="en"><svg viewBox="0 0 24 24"><path d="M4 12.5l5.5 5.5L20 6.5" /></svg>Color value copied</div>
+  </body>
+</html>

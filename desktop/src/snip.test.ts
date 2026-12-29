@@ -4,6 +4,7 @@ import {
   capturePixels,
   isPngBytes,
   parsePinRect,
+  parseHexColor,
   parseSnipAction,
   parseWindowList,
   parseSnipShortcut,
@@ -73,6 +74,11 @@ test('the overlay can only ask for the known actions', () => {
   assert.equal(parseSnipAction('ocr'), 'ocr')
   assert.equal(parseSnipAction('scroll'), 'scroll')
   assert.equal(parseSnipAction('delete'), null)
+})
+
+test('only a plain colour value goes to the clipboard', () => {
+  assert.equal(parseHexColor('#1E1E1F'), '#1E1E1F')
+  for (const bad of ['#1e1e1f', '1E1E1F', '#1E1E1F\n', '#1E1E1F0', '', null, 5]) assert.equal(parseHexColor(bad), null)
 })
 
 test('the snip overlay speaks the language picked in the chat page, else the Windows language', () => {

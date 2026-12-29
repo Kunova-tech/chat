@@ -84,6 +84,11 @@ export function parseSnipAction(value: unknown): SnipAction | null {
   return typeof value === 'string' && SNIP_ACTIONS.includes(value) ? (value as SnipAction) : null
 }
 
+/** 页面交来的色值，只认 #RRGGBB */
+export function parseHexColor(value: unknown): string | null {
+  return typeof value === 'string' && /^#[0-9A-F]{6}$/.test(value) ? value : null
+}
+
 export interface Rect {
   x: number
   y: number
