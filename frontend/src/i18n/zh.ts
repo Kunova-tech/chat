@@ -1235,6 +1235,7 @@ export const zh = {
     mentionSomeone: '@ 某人',
     mentionAllName: '全部',
     mentionAllHint: '通知频道里的所有人',
+    mentionAllGroupHint: '通知群里的所有人',
     composerHintChannel: '回车发送，Shift + 回车换行，输入 @ 提到某人',
     attach: '添加文件',
     voiceRecord: '录语音',
