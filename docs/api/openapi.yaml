@@ -3984,6 +3984,33 @@ paths:
         "404": { description: "not_found：消息不存在、不是会话成员，或自己删掉 / 清空掉了这条（只对自己删除）" }
         "409": { description: "message_deleted：消息已撤回" }
 
+  /api/messages/{messageId}/reads:
+    parameters: [{ $ref: "#/components/parameters/MessageId" }]
+    get:
+      tags: [messages]
+      summary: 这条消息谁读了、几点读的
+      description: |
+        列出除我以外、在职的现任成员里读到了这条的人，会话成员都能看。readAt 是第一次读到这条（或更后面）时服务器记的时间，
+        标为未读再读一遍不变；断网时读的按补报上来的时间算。这个功能上线前读的不知道几点，readAt 是 null。
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reads]
+                properties:
+                  reads:
+                    type: array
+                    items:
+                      type: object
+                      required: [userId, readAt]
+                      properties:
+                        userId: { type: string, format: uuid }
+                        readAt: { type: [string, "null"], format: date-time }
+        "404": { description: "not_found：消息不存在、不是会话成员，或自己删掉 / 清空掉了这条（只对自己删除）" }
+
   /api/messages/{messageId}/reactions:
     parameters: [{ $ref: "#/components/parameters/MessageId" }]
     post:

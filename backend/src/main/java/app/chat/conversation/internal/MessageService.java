@@ -647,6 +647,16 @@ class MessageService implements MeetingCards, FileNotices, AttachmentChanges {
         return new ConversationDtos.EditHistory(messageId, versions, complete);
     }
 
+    /** 一条消息谁读了、几点读的：除我以外、在职的现任成员。会话成员都能看；不是成员、自己删掉或清空掉的消息 404 */
+    ConversationDtos.MessageReads reads(UUID messageId, UUID userId) {
+        var row = messages.findById(messageId).orElseThrow(MessageService::notFound);
+        var conversation = conversations.requireMember(row.conversationId(), userId);
+        if (!messages.visibleTo(messageId, userId, conversation.clearedSeq())) {
+            throw notFound();
+        }
+        return conversations.messageReads(row.conversationId(), row.seq(), userId);
+    }
+
     /**
      * 撤回自己的消息：正文、表情、提及都清掉，行留着。引用它的回复以后只显示「已撤回」。
      * 发出超过 chat.messages.recall-window（默认 24 小时）不能撤回，409 recall_expired；已经撤回的再撤回照常成功。

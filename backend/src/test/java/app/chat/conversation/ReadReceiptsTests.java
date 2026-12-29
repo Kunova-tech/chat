@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import app.chat.support.ApiClient;
 import app.chat.support.IntegrationTest;
 import app.chat.support.StompTestClient;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -220,6 +221,78 @@ class ReadReceiptsTests extends IntegrationTest {
             .status()).isEqualTo(204);
         read(b, dm, m3.path("seq").asLong());
         assertThat(unread(b, dm)).isZero();
+    }
+
+    /** 几点读的：每条消息记的是第一次读到它的时间，标为未读再读一遍不变 */
+    @Test
+    void messageReadsTellWhenEachMessageWasFirstRead() {
+        var a = employee("Alice");
+        var b = employee("Bob");
+        var dm = dm(a, b);
+        var m1 = send(a, dm, "一");
+        assertThat(messageReads(a, m1)).isEmpty();
+        read(b, dm, m1.path("seq").asLong());
+        var firstRead = readAt(a, m1);
+        assertThat(Instant.parse(firstRead)).isAfterOrEqualTo(Instant.parse(m1.path("createdAt").asString()));
+
+        var m2 = send(a, dm, "二");
+        assertThat(messageReads(a, m2)).isEmpty();
+        read(b, dm, m2.path("seq").asLong());
+        var secondRead = readAt(a, m2);
+        assertThat(Instant.parse(secondRead)).isAfter(Instant.parse(firstRead));
+        assertThat(readAt(a, m1)).isEqualTo(firstRead);
+
+        assertThat(b.post("/api/conversations/" + dm + "/unread", Map.of("messageId", m1.path("id").asString()))
+            .status()).isEqualTo(204);
+        assertThat(readAt(a, m2)).isEqualTo(secondRead);
+        read(b, dm, m1.path("seq").asLong());
+        read(b, dm, m2.path("seq").asLong());
+        assertThat(readAt(a, m1)).isEqualTo(firstRead);
+        assertThat(readAt(a, m2)).isEqualTo(secondRead);
+    }
+
+    /** 上线前读的只有位置、没有时间（V85 垫的那一行）：算读了，时间是空的，不会变成以后读新消息的时间 */
+    @Test
+    void messagesReadBeforeTimesWereKeptHaveNoTime() {
+        var a = employee("Alice");
+        var b = employee("Bob");
+        var dm = dm(a, b);
+        var old = send(a, dm, "旧的");
+        read(b, dm, old.path("seq").asLong());
+        jdbc.sql("UPDATE read_marks SET read_at = NULL WHERE conversation_id = :c").param("c", UUID.fromString(dm)).update();
+        var fresh = send(a, dm, "新的");
+        read(b, dm, fresh.path("seq").asLong());
+        assertThat(messageReads(a, old)).hasSize(1);
+        assertThat(messageReads(a, old).get(0).path("readAt").isNull()).isTrue();
+        assertThat(messageReads(a, fresh).get(0).path("readAt").isNull()).isFalse();
+    }
+
+    @Test
+    void messageReadsListOnlyThoseWhoReadItAndOnlyForMembers() {
+        var a = employee("Alice");
+        var b = employee("Bob");
+        var c = employee("Carol");
+        var outsider = employee("Dave");
+        var group = a.post("/api/chats", Map.of("userIds", List.of(idOf(b), idOf(c)))).json().path("id").asString();
+        var m = send(a, group, "开会");
+        read(b, group, m.path("seq").asLong());
+        assertThat(messageReads(a, m)).hasSize(1);
+        assertThat(messageReads(a, m).get(0).path("userId").asString()).isEqualTo(idOf(b));
+        assertThat(outsider.get("/api/messages/" + m.path("id").asString() + "/reads").status()).isEqualTo(404);
+        // 退群的人不列，记录也跟着删（成员行没了）
+        assertThat(b.post("/api/conversations/" + group + "/leave", Map.of()).status()).isEqualTo(204);
+        assertThat(messageReads(a, m)).isEmpty();
+    }
+
+    private static JsonNode messageReads(ApiClient viewer, JsonNode message) {
+        var res = viewer.get("/api/messages/" + message.path("id").asString() + "/reads");
+        assertThat(res.status()).as(res.body()).isEqualTo(200);
+        return res.json().path("reads");
+    }
+
+    private static String readAt(ApiClient viewer, JsonNode message) {
+        assertThat(messageReads(viewer, message)).hasSize(1);
+        return messageReads(viewer, message).get(0).path("readAt").asString();
     }
 
     private static void readLate(ApiClient client, String conversation, long seq) {

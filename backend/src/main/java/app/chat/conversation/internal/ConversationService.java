@@ -167,6 +167,13 @@ class ConversationService implements ChannelPosting {
             .toList());
     }
 
+    /** 谁读到了第 seq 条、几点读的，和 reads 一样只列在职的其他成员。看不看得到这条由调用的地方查（MessageService.reads） */
+    ConversationDtos.MessageReads messageReads(UUID conversationId, long seq, UUID userId) {
+        var reads = conversations.messageReads(conversationId, seq, userId);
+        var active = users.activeAmong(reads.stream().map(ConversationDtos.MessageRead::userId).toList());
+        return new ConversationDtos.MessageReads(reads.stream().filter(r -> active.contains(r.userId())).toList());
+    }
+
     /** 两个相邻置顶的位置比这个还近，就先把这一批重新编号。 */
     private static final double MIN_PIN_GAP = 1e-9;
 

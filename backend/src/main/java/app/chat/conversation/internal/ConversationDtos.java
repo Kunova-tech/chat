@@ -572,6 +572,14 @@ final class ConversationDtos {
     record ReadEntry(UUID userId, long lastReadSeq) {
     }
 
+    /** 一条消息谁读了、几点读的（只有读了的人） */
+    record MessageReads(List<MessageRead> reads) {
+    }
+
+    /** readAt 为空：记时间的功能上线前读的，不知道几点 */
+    record MessageRead(UUID userId, Instant readAt) {
+    }
+
     record MembersChanged(List<UUID> memberIds) {
     }
 }
