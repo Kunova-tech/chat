@@ -24,7 +24,6 @@ export const en: Messages = {
     title: 'Downloads',
     buttonActive: 'Downloads, in progress',
     buttonPercent: 'Downloads, {{percent}}% done',
-    buttonDone: 'Downloads, new file ready',
     empty: 'No downloads yet',
     done: 'Downloaded',
     failed: 'Didn’t finish',

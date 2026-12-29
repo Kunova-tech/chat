@@ -11,9 +11,17 @@ const listeners = new Set<() => void>()
 let list: DesktopDownload[] = []
 /** 地址 → 最近一次下它的那条 */
 let byUrl = new Map<string, DesktopDownload>()
-/** 有刚下完、还没打开列表看过的 */
-let fresh = false
-let panelOpen = false
+/** 外壳给过列表了：刚打开页面时原来就有的不算新下的 */
+let loaded = false
+const popListeners = new Set<() => void>()
+
+/** 有新开始下的、刚下完的：列表该自己跳出来了。返回取消监听的函数 */
+export function onDownloadPop(listener: () => void): () => void {
+  popListeners.add(listener)
+  return () => {
+    popListeners.delete(listener)
+  }
+}
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
@@ -29,15 +37,18 @@ const same = (a: DesktopDownload, b: DesktopDownload) =>
 /** 外壳给的新列表。没变的那几条用原来的对象：下载时一秒来几次，只有正在下的那张卡片要重画 */
 export function putDownloads(next: DesktopDownload[]) {
   const old = new Map(list.map((d) => [d.id, d]))
+  let pop = false
   list = next.map((d) => {
     const before = old.get(d.id)
-    if (before?.state === 'active' && d.state === 'done' && !panelOpen) fresh = true
+    // 新开始下（重试也算），或者下完、没下完
+    if (loaded && (d.state === 'active') !== (before?.state === 'active')) pop = true
     return before && same(before, d) ? before : d
   })
   byUrl = new Map()
   for (const d of list) if (d.url && !byUrl.has(d.url)) byUrl.set(d.url, d)
-  if (list.length === 0) fresh = false
+  loaded = true
   notify()
+  if (pop) popListeners.forEach((l) => l())
 }
 
 /** 登录以后接上外壳，换人时换成那个人的 */
@@ -54,20 +65,14 @@ export function useDownloadsSync(ownerId: string | undefined) {
       gone = true
       stop?.()
       putDownloads([])
+      loaded = false
     }
   }, [ownerId])
 }
 
 export const useDownloads = () => useSyncExternalStore(subscribe, () => list)
-export const useFreshDownload = () => useSyncExternalStore(subscribe, () => fresh)
 /** 这个文件（下载地址）在这台电脑上下得怎么样了；没下过是 undefined */
 export const useDownloadOf = (url: string | undefined) => useSyncExternalStore(subscribe, () => (url ? byUrl.get(url) : undefined))
-
-export function setDownloadsOpen(open: boolean) {
-  panelOpen = open
-  if (open) fresh = false
-  notify()
-}
 
 /** 0–100；不知道一共多大是 null */
 export const downloadPercent = (d: Pick<DesktopDownload, 'size' | 'received'>) =>
