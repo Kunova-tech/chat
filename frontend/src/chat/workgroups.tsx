@@ -11,19 +11,21 @@ import { ErrorNotice } from '../ui/ErrorNotice'
 import { UserPlusIcon } from '../ui/icons'
 
 /*
- * 频道里的工作组（ADR-0035）：和话题一样挂在频道下面，但成员由频道主单独选，只能从频道成员里选。
- * 员工只看得到自己在的工作组；频道主在每个工作组里，移不掉。
+ * 频道里的工作组（ADR-0035）：和话题一样挂在频道下面，但成员由频道主单独选，团队里的人都能选，不用先在频道里。
+ * 员工只看得到自己在的工作组；不在频道的人看不到频道本身（左栏 OutsideChannels 只写个名字）；频道主在每个工作组里，移不掉。
  */
 
-/** 频道里的人（不含自己），按名字排，带部门（「按部门选」用） */
-function useChannelPeople(channel: Conversation) {
+/** 能选的人（不含自己）：频道里的在前，团队里别的人在后，各自按名字排 */
+function useTeamPeople(channel: Conversation) {
   const me = useMe().data
   const members = useMembers(channel.teamId ?? '')
   const inChannel = new Set(channel.memberIds)
   const people = (members.data ?? [])
-    .filter((m) => m.userId !== me?.id && inChannel.has(m.userId))
-    .sort((a, b) => a.displayName.localeCompare(b.displayName))
-  return { people, members }
+    .filter((m) => m.userId !== me?.id)
+    .sort((a, b) =>
+      Number(inChannel.has(b.userId)) - Number(inChannel.has(a.userId)) || a.displayName.localeCompare(b.displayName),
+    )
+  return { people, inChannel, members }
 }
 
 /** 部门快捷按钮：频道里有人的部门各一个，点了把这个部门的人都勾上（已经勾上的不动） */
@@ -39,15 +41,21 @@ function departmentsOf(people: Member[], language: string) {
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
-/** 新建工作组时选人：频道里的人一个个勾，或者「按部门选」一次勾上一个部门 */
+/** 不在频道里的人名字后面的小标记：免得拉错人 */
+function OutsideBadge() {
+  const { t } = useTranslation()
+  return <span className="group-member-badge is-outside">{t('workgroups.notInChannel')}</span>
+}
+
+/** 新建工作组时选人：团队里的人一个个勾，或者「按部门选」一次勾上频道里的一个部门 */
 export function WorkgroupPeoplePicker({ channel, picked, onChange }: {
   channel: Conversation
   picked: string[]
   onChange: (picked: string[]) => void
 }) {
   const { t, i18n } = useTranslation()
-  const { people, members } = useChannelPeople(channel)
-  const departments = departmentsOf(people, i18n.language)
+  const { people, inChannel, members } = useTeamPeople(channel)
+  const departments = departmentsOf(people.filter((p) => inChannel.has(p.userId)), i18n.language)
   const chosen = new Set(picked)
   const toggle = (id: string) => onChange(chosen.has(id) ? picked.filter((x) => x !== id) : [...picked, id])
 
@@ -84,6 +92,7 @@ export function WorkgroupPeoplePicker({ channel, picked, onChange }: {
                 {p.displayName}
               </span>
               {p.department && <span className="group-member-badge">{departmentLabel(p.department, i18n.language)}</span>}
+              {!inChannel.has(p.userId) && <OutsideBadge />}
             </label>
           </li>
         ))}
@@ -94,7 +103,7 @@ export function WorkgroupPeoplePicker({ channel, picked, onChange }: {
 }
 
 /**
- * 工作组成员：谁在里面，频道主能移人（自己和频道主那一行不能移），下面列频道里还没进来的人，点「添加」直接加。
+ * 工作组成员：谁在里面，频道主能移人（自己和频道主那一行不能移），下面列团队里还没进来的人（频道里的在前），点「添加」直接加。
  * 不是频道主只看名单
  */
 export function WorkgroupMembersDialog({ workgroup, channel, canManage, open, onClose }: {
@@ -117,8 +126,13 @@ export function WorkgroupMembersDialog({ workgroup, channel, canManage, open, on
     a === me?.id ? -1 : b === me?.id ? 1 : nameOf(a).localeCompare(nameOf(b)),
   )
   const owner = channel?.createdBy ?? null
+  const inChannel = new Set(channel?.memberIds)
+  // 看得到频道的人才标「不在频道」；自己就不在频道里的人分不出来，不标
+  const isOutside = (id: string) => !!channel && byId.has(id) && !inChannel.has(id)
   const candidates = canManage && channel
-    ? channel.memberIds.filter((id) => !inside.has(id) && byId.has(id)).sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
+    ? [...byId.keys()]
+        .filter((id) => !inside.has(id))
+        .sort((a, b) => Number(isOutside(a)) - Number(isOutside(b)) || nameOf(a).localeCompare(nameOf(b)))
     : []
   const close = () => {
     add.reset()
@@ -142,6 +156,7 @@ export function WorkgroupMembersDialog({ workgroup, channel, canManage, open, on
         ) : (
           m?.department && <span className="group-member-badge">{departmentLabel(m.department, i18n.language)}</span>
         )}
+        {isOutside(id) && <OutsideBadge />}
       </div>
     )
   }

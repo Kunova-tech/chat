@@ -44,6 +44,8 @@ test('read receipts: dm sent/read, read n/m in the menu, group list', async ({ b
   await expect(b.locator('.msg', { hasText: first })).toBeVisible()
   await expect(firstRow.getByText('已读', { exact: true })).toBeVisible({ timeout: 15_000 })
   await expect(firstRow.getByText('已发送', { exact: true })).toBeHidden()
+  // 后面写着几点读的
+  await expect(firstRow.locator('.msg-receipt time')).toHaveText(/^\d{2}:\d{2}$/)
   await shot(a, '1-dm-read')
 
   // 2. 乙开着这个私聊、往上翻着看旧消息，甲再发一条：打开着会话就算读了（不用滚到底）
@@ -70,7 +72,8 @@ test('read receipts: dm sent/read, read n/m in the menu, group list', async ({ b
 
   await startChatThroughUi(a, [userB.email, userC.email])
   const groupText = `群消息 ${stamp}`
-  await a.getByPlaceholder(/^发消息给/).fill(groupText)
+  // 等群打开了再打字：太快会打进刚才那个私聊的输入框
+  await a.getByPlaceholder(new RegExp(`^发消息给.*${nameC}`)).fill(groupText)
   await a.keyboard.press('Enter')
   const groupRow = a.locator('.msg', { hasText: groupText })
   await expect(groupRow).toBeVisible()
@@ -83,10 +86,11 @@ test('read receipts: dm sent/read, read n/m in the menu, group list', async ({ b
   await count.click()
   const dialog = a.getByRole('dialog', { name: '已读 1/2' })
   await expect(dialog.getByRole('list', { name: '已读' }).getByText(nameB)).toBeVisible()
+  await expect(dialog.locator('.readby-person', { hasText: nameB }).locator('time')).toHaveText(/^\d{2}:\d{2}$/)
+  await shot(a, '2-group-readby')
   // 「已读 / 未读」是分段按钮：圆点藏起来了，点的是字
   await dialog.locator('.readby-tabs label', { hasText: '未读' }).click()
   await expect(dialog.getByRole('list', { name: '未读' }).getByText(nameC)).toBeVisible()
-  await shot(a, '2-group-readby')
   await dialog.getByRole('button', { name: '关闭' }).click()
   await expect(dialog).toBeHidden()
 })

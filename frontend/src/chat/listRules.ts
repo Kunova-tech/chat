@@ -52,7 +52,8 @@ export const canCreateChannel = (team: Team, meRole: string | undefined) =>
  * 别的负责人被拉进来也只是普通成员。建的人已经不在频道里了，频道里的负责人接手
  */
 export const canManageChannel = (c: Conversation, team: Team | undefined, me: { id: string; role: string } | undefined) => {
-  if (c.type !== 'channel' || !me) return false
+  // 不在频道里（只在它的工作组里）的人管不了，是团队负责人也一样
+  if (c.type !== 'channel' || !me || !c.memberIds.includes(me.id)) return false
   const leader = !!team && team.id === c.teamId && canCreateChannel(team, me.role)
   if (c.isDefault || !c.isPrivate) return leader
   if (c.createdBy === me.id) return true
@@ -126,6 +127,23 @@ export const canOpenSubtopic = (
   !isSubtopic(topic) &&
   (!topic.closed || canManageTopic(topic, channel, team, me)) &&
   (!!topic.workgroup || (!!channel && canOpenTopic(channel, team, me)))
+
+/**
+ * 我不在、但在它的工作组里的频道（工作组能拉团队里的任何人，ADR-0035）：左栏里只当一行标题，点不开，下面挂着我的工作组。
+ * 频道本身服务器不会给，这里照工作组上写的 id 和名字拼一个，memberIds 是空的（所以什么都管不了）。按名字排
+ */
+export const outsideChannels = (all: Conversation[]): Conversation[] => {
+  const known = new Set(all.map((c) => c.id))
+  const found = new Map<string, Conversation>()
+  for (const w of all) {
+    if (!w.workgroup || !w.parentId || known.has(w.parentId) || found.has(w.parentId)) continue
+    found.set(w.parentId, {
+      ...w, id: w.parentId, name: w.parentName ?? '', parentId: null, parentName: null, workgroup: false, createdBy: null, memberIds: [],
+      topic: null, topicIcon: null, iconUrl: null, unreadCount: 0, mentionCount: 0, pinned: false,
+    })
+  }
+  return [...found.values()].sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))
+}
 
 /** 频道下面的全部：话题、工作组和它们的子话题（收起频道时未读数加在一起） */
 export const allUnder = (all: Conversation[], channelId: string) =>

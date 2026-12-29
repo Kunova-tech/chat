@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { meKey } from '../api/account'
-import { readsKey, type ReadEntry } from '../api/conversations'
+import { readsKey, type MessageRead, type ReadEntry } from '../api/conversations'
 import type { Conversation, Message } from '../api/types'
 import i18n from '../i18n'
 import { stubViewport } from '../test/media'
@@ -173,11 +173,14 @@ function conversation(type: Conversation['type']): Conversation {
   }
 }
 
-function show(type: Conversation['type'], reads: ReadEntry[], hold = async () => {}) {
+/** times：消息 id → 谁几点读的（GET /api/messages/{id}/reads） */
+function show(type: Conversation['type'], reads: ReadEntry[], hold = async () => {}, times: Record<string, MessageRead[]> = {}) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
+      const timed = times[/^\/api\/messages\/(\w+)\/reads$/.exec(url)?.[1] ?? '']
+      if (timed) return new Response(JSON.stringify({ reads: timed }), { status: 200 })
       if (url !== '/api/conversations/c1/reads') return new Response(null, { status: 404 })
       await hold()
       return new Response(JSON.stringify({ reads }), { status: 200 })
@@ -218,6 +221,31 @@ describe('read receipts in the message list', () => {
     expect(within(document.getElementById('msg-m1')!).queryByText('已读')).not.toBeInTheDocument()
     expect(within(document.getElementById('msg-m2')!).getByText('已读')).toBeInTheDocument()
     expect(within(document.getElementById('msg-m3')!).getByText('已发送')).toBeInTheDocument()
+  })
+
+  // 几点读的：今天的只写钟点；以前读的服务器不知道几点，只写「已读」
+  it('dm: says when the partner read it', async () => {
+    load([msg(1), msg(2)])
+    const at = new Date()
+    at.setHours(9, 18, 0, 0)
+    show('dm', [read('u2', 2)], undefined, { m2: [{ userId: 'u2', readAt: at.toISOString() }] })
+    expect(await within(document.getElementById('msg-m2')!).findByText('09:18')).toBeInTheDocument()
+    expect(document.querySelector('#msg-m2 .msg-receipt')).toHaveTextContent(/^已读 09:18$/)
+  })
+
+  it('group: the list says when each person read it, and leaves unknown times out', async () => {
+    load([msg(1)])
+    const at = new Date()
+    at.setHours(9, 18, 0, 0)
+    show('group', [read('u2', 1), read('u3', 1), read('u4', 0)], undefined, {
+      m1: [{ userId: 'u2', readAt: at.toISOString() }, { userId: 'u3', readAt: null }],
+    })
+    fireEvent.click(await screen.findByRole('button', { name: '已读 2/3' }))
+    const list = within(await screen.findByRole('dialog')).getByRole('list', { name: '已读' })
+    await within(list).findByText('09:18')
+    const rows = within(list).getAllByRole('listitem')
+    expect(rows[0]).toHaveTextContent('王芳09:18')
+    expect(rows[1].querySelector('time')).toBeNull()
   })
 
   it('dm: draws nothing when reads is empty', async () => {

@@ -441,6 +441,14 @@ class MessageService implements MeetingCards, FileNotices, AttachmentChanges {
                 var result = conversations.get(conversationId, userId);
                 pusher.push(members, RealtimeEvent.of("conversation.changed", conversationId, null,
                     ChannelChanged.of(result)));
+                if (!current.isTopic() && !Objects.equals(result.name(), current.name())) {
+                    // 只在工作组里、不在频道里的人：左栏写着频道的名字，要跟着变。只告诉他们名字，别的设置不给
+                    var outside = conversationRows.onlyInWorkgroups(conversationId);
+                    if (!outside.isEmpty()) {
+                        pusher.push(outside, RealtimeEvent.of("conversation.changed", conversationId, null,
+                            ChannelChanged.nameOnly(result.name())));
+                    }
+                }
                 return result;
             });
         } catch (DuplicateKeyException e) {
@@ -645,6 +653,16 @@ class MessageService implements MeetingCards, FileNotices, AttachmentChanges {
         boolean complete = row.editedAt() == null
             || (!older.isEmpty() && older.getLast().writtenAt().equals(row.createdAt()));
         return new ConversationDtos.EditHistory(messageId, versions, complete);
+    }
+
+    /** 一条消息谁读了、几点读的：除我以外、在职的现任成员。会话成员都能看；不是成员、自己删掉或清空掉的消息 404 */
+    ConversationDtos.MessageReads reads(UUID messageId, UUID userId) {
+        var row = messages.findById(messageId).orElseThrow(MessageService::notFound);
+        var conversation = conversations.requireMember(row.conversationId(), userId);
+        if (!messages.visibleTo(messageId, userId, conversation.clearedSeq())) {
+            throw notFound();
+        }
+        return conversations.messageReads(row.conversationId(), row.seq(), userId);
     }
 
     /**

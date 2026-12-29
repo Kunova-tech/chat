@@ -1,18 +1,41 @@
 import { useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useReadTimes } from '../api/conversations'
 import { Avatar } from '../ui/Avatar'
 import { Dialog } from '../ui/Dialog'
 import { CloseIcon } from '../ui/icons'
+import { editedTime, fullTime } from './messageFormat'
 import { avatarOf, displayName, type MemberMap } from './names'
 import type { Receipt } from './readReceipts'
 
-/** 我发的消息下面那一行小字：私聊「已读」「已发送」，小群、频道、话题「已读 2/3」（点开看谁读了） */
+/** 几点读的：今天的只写钟点，更早的带日期；鼠标停上去是完整的时间 */
+function ReadTime({ at }: { at: string }) {
+  const lang = useTranslation().i18n.language
+  return (
+    <time className="read-time" dateTime={at} title={fullTime(at, lang)}>
+      {editedTime(at, lang, undefined, true)}
+    </time>
+  )
+}
+
+/** 私聊「已读 09:18」。以前读的不知道几点，只写「已读」 */
+function DmRead({ messageId }: { messageId: string }) {
+  const { t } = useTranslation()
+  const at = useReadTimes(messageId, 1)?.values().next().value
+  return (
+    <p className="msg-receipt">
+      <span>{t('chat.receipt.read')}</span>
+      {at && <> <ReadTime at={at} /></>}
+    </p>
+  )
+}
+
+/** 我发的消息下面那一行小字：私聊「已读 09:18」「已发送」，小群、频道、话题「已读 2/3」（点开看谁读了） */
 export function ReceiptLine({ receipt, members }: { receipt: Receipt; members: MemberMap }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  if (receipt.kind !== 'group') {
-    return <p className="msg-receipt">{receipt.kind === 'read' ? t('chat.receipt.read') : t('chat.receipt.sent')}</p>
-  }
+  if (receipt.kind === 'read') return <DmRead messageId={receipt.messageId} />
+  if (receipt.kind === 'sent') return <p className="msg-receipt">{t('chat.receipt.sent')}</p>
   const all = receipt.unreaders.length === 0
   return (
     <>
@@ -26,7 +49,7 @@ export function ReceiptLine({ receipt, members }: { receipt: Receipt; members: M
   )
 }
 
-/** 谁读了、谁没读：顶上一条进度，「已读 / 未读」分段切换，一次看一张名单（名字长也不会被挤断） */
+/** 谁读了、谁没读：顶上一条进度，「已读 / 未读」分段切换，一次看一张名单（名字长也不会被挤断）；读了的人右边写几点读的 */
 export function ReadByDialog({ open, onClose, receipt, members }: {
   open: boolean
   onClose: () => void
@@ -34,6 +57,7 @@ export function ReadByDialog({ open, onClose, receipt, members }: {
   members: MemberMap
 }) {
   const { t } = useTranslation()
+  const times = useReadTimes(receipt.messageId, receipt.readers.length)
   // 还没人读时先看未读的；都读了只有一张名单，不用切换
   const [tab, setTab] = useState<'read' | 'unread'>(receipt.readers.length > 0 ? 'read' : 'unread')
   const all = receipt.unreaders.length === 0
@@ -72,14 +96,18 @@ export function ReadByDialog({ open, onClose, receipt, members }: {
         <p className="readby-empty" style={rows}>{t('chat.receipt.nobodyRead')}</p>
       ) : (
         <ul className="readby-list" style={rows} aria-label={tabName(shown)}>
-          {ids.map((id) => (
-            <li key={id} className="readby-person">
-              <Avatar name={displayName(members, id, t)} seed={id} size={32} src={avatarOf(members, id)} />
-              <span className="name-clip" title={displayName(members, id, t)}>
-                {displayName(members, id, t)}
-              </span>
-            </li>
-          ))}
+          {ids.map((id) => {
+            const at = shown === 'read' ? times?.get(id) : undefined
+            return (
+              <li key={id} className="readby-person">
+                <Avatar name={displayName(members, id, t)} seed={id} size={32} src={avatarOf(members, id)} />
+                <span className="name-clip" title={displayName(members, id, t)}>
+                  {displayName(members, id, t)}
+                </span>
+                {at && <ReadTime at={at} />}
+              </li>
+            )
+          })}
         </ul>
       )}
     </Dialog>

@@ -1808,8 +1808,15 @@ dt.settings-row-label {
   container-type: inline-size;
 }
 
-.settings-overview > .settings-title {
+.settings-overview-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-bottom: 16px;
+}
+
+.settings-overview-head > .settings-title {
+  margin: 0;
   font-size: 20px;
   font-weight: 700;
   letter-spacing: normal;

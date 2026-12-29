@@ -6,6 +6,7 @@ import { NotificationSettings, QuietHoursSettings } from '../notifications/Notif
 import { SoundSettings } from '../notifications/SoundSettings'
 import { ProfileSettings } from '../profile/ProfilePage'
 import { BellIcon, InfoIcon, SunIcon, UserIcon } from '../ui/icons'
+import { PageBack } from '../ui/PageBack'
 import { AboutSettings } from './AboutSettings'
 import { AppearanceSettings } from './AppearanceSettings'
 
@@ -75,7 +76,10 @@ function SettingsOverview({ focus }: { focus?: SettingsPart }) {
 
   return (
     <div className="page settings-page settings-overview" ref={page}>
-      <h1 className="page-title settings-title">{t('settings.title')}</h1>
+      <header className="settings-overview-head">
+        <PageBack />
+        <h1 className="page-title settings-title">{t('settings.title')}</h1>
+      </header>
       <div className="settings-grid">
         {PARTS.map((part) => (
           <section key={part} className="settings-tile" id={`settings-${part}`} aria-labelledby={`settings-${part}-title`}>
