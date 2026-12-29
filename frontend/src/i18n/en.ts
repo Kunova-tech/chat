@@ -1086,6 +1086,13 @@ export const en: Messages = {
     cancelReply: 'Cancel reply',
     removeLinkPreview: 'Remove link preview',
     linkPreviewLoading: 'Loading link preview',
+    google: {
+      sheet: 'Google Sheets',
+      doc: 'Google Docs',
+      slide: 'Google Slides',
+      locked: 'Opens only for people with access',
+      open: 'Open in Google',
+    },
     quoteOf: 'Reply to {{name}}',
     quoteDeleted: 'Original message was recalled',
     quotePhoto: 'Photo',

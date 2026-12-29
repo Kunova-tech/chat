@@ -159,6 +159,11 @@ class LinkPreviewTests extends IntegrationTest {
         // 带了：马上有卡片（输入框里已经抓过了）
         var card = send(a, dm, url, true);
         assertThat(card.path("linkPreview").path("url").asString()).isEqualTo(url);
+        // 「链接」分页也有标题；没抓到过的是 null
+        send(a, dm, base + "/none", true);
+        var links = b.get("/api/conversations/" + dm + "/links").json().path("links");
+        assertThat(links.get(0).path("title").isNull()).isTrue();
+        assertThat(links.get(1).path("title").asString()).endsWith("/look");
 
         // 编辑点了 × 的那条也不会加回来
         var edited = a.patch("/api/messages/" + plain.path("id").asString(), Map.of("body", url + " 改了"));

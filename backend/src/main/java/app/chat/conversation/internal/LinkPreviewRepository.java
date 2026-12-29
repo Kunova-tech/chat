@@ -81,6 +81,18 @@ class LinkPreviewRepository {
             .query((rs, n) -> new StoredImage(rs.getBytes(1), rs.getString(2))).optional();
     }
 
+    /** 这些网址里抓到过标题的：网址 → 标题 */
+    Map<String, String> titles(Collection<String> urls) {
+        var result = new HashMap<String, String>();
+        if (!urls.isEmpty()) {
+            jdbc.sql("SELECT url, title FROM link_previews WHERE url IN (:urls) AND ok AND title IS NOT NULL")
+                .param("urls", urls).query(rs -> {
+                    result.put(rs.getString(1), rs.getString(2));
+                });
+        }
+        return result;
+    }
+
     // ---- 消息上的卡片 ----
 
     void setForMessage(UUID messageId, boolean wanted, String url) {

@@ -92,7 +92,7 @@ final class ConversationDtos {
 
     /**
      * 链接卡片（消息里的 linkPreview，也是 GET /api/link-previews 的结果）：服务器从网页上读到的标题、简介、网站名和一张图。
-     * title、description 至少有一个；siteName、image 可能是 null。image.url 是缩小过的图（最长边 720）
+     * title、description 至少有一个，只有没开放的 Google 文件两个都没有；siteName、image 可能是 null。image.url 是缩小过的图（最长边 720）
      */
     record LinkPreview(String url, String title, String description, String siteName, Image image) {
 
@@ -510,9 +510,10 @@ final class ConversationDtos {
 
     /**
      * 会话的「链接」分页里的一行：消息里发过的一个网址。excerpt 是那条消息的开头一段（和置顶横幅一样截断）。
-     * 一条消息里有几个网址就有几行，同一页里挨着
+     * 一条消息里有几个网址就有几行，同一页里挨着。title 是抓到过的网页标题（Google 文件就是文件名），没有是 null
      */
-    record SharedLink(String url, UUID messageId, long seq, UUID senderId, Instant createdAt, String excerpt) {
+    record SharedLink(String url, UUID messageId, long seq, UUID senderId, Instant createdAt, String excerpt,
+                      String title) {
     }
 
     /** 一页链接，新的在前。翻页：before 填这一页最后一个的 seq */

@@ -95,6 +95,13 @@ export const LinkIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+/** 在别的地方打开（卡片右边） */
+export const OpenOutIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M14 5h5v5M19 5l-8 8M17 14v5H5V7h5" />
+  </svg>
+)
+
 export const CopyIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <rect width="14" height="14" x="8" y="8" rx="2" />

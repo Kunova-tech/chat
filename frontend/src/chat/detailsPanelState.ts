@@ -87,6 +87,8 @@ export interface SharedLink {
   createdAt: string
   /** 那条消息的开头 */
   excerpt: string
+  /** 抓到过的网页标题（Google 文件是文件名） */
+  title?: string | null
 }
 
 interface LinksPage extends Pick<SharedPage, 'total' | 'days' | 'senders'> {

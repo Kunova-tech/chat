@@ -176,4 +176,46 @@ class LinkPreviewFetcherTest {
         assertThat(noImage.title()).isEqualTo("有图吗");
         assertThat(noImage.image()).isNull();
     }
+
+    @Test
+    void googleFilesThatNeedSignInHaveACardWithoutAName() throws Exception {
+        var google = new LinkPreviewFetcher(true) {
+            @Override
+            boolean isGoogleFile(java.net.URI uri) {
+                return true;
+            }
+        };
+        page("/open", "text/html; charset=utf-8", ("<head><meta property=\"og:title\" content=\"第一季销售\">"
+            + "<title>第一季销售 - Google Sheets</title></head>").getBytes(StandardCharsets.UTF_8));
+        page("/login", "text/html", "<head><title>Google Sheets: Sign-in</title></head>".getBytes(StandardCharsets.UTF_8));
+        redirect("/private", "https://accounts.google.com/ServiceLogin?continue=x");
+        for (int status : new int[] {401, 403, 404}) {
+            server.createContext("/" + status, ex -> {
+                ex.sendResponseHeaders(status, -1);
+                ex.close();
+            });
+        }
+
+        assertThat(google.fetch(base + "/open").title()).isEqualTo("第一季销售");
+        for (var path : new String[] {"/login", "/private", "/401", "/403"}) {
+            assertThat(google.fetch(base + path)).as(path).isSameAs(LinkPreviewFetcher.LOCKED);
+        }
+        // 删掉了、网址不对：没有卡片
+        assertThat(google.fetch(base + "/404")).isNull();
+        // 别的网站要登录：照旧没有卡片
+        assertThat(new LinkPreviewFetcher(true).fetch(base + "/private")).isNull();
+        assertThat(new LinkPreviewFetcher(true).fetch(base + "/403")).isNull();
+    }
+
+    @Test
+    void knowsGoogleFileAddresses() {
+        for (var url : new String[] {"https://docs.google.com/spreadsheets/d/1Bx/edit?gid=0#gid=0",
+            "https://docs.google.com/document/u/1/d/1Qe/edit", "https://docs.google.com/a/kunzz.test/presentation/d/1Zk"}) {
+            assertThat(GoogleFiles.isFile(java.net.URI.create(url))).as(url).isTrue();
+        }
+        for (var url : new String[] {"https://docs.google.com/spreadsheets/u/0/", "https://docs.google.com/forms/d/e/1/viewform",
+            "https://docs.google.com.evil.test/document/d/1/edit", "https://example.com/document/d/1/edit"}) {
+            assertThat(GoogleFiles.isFile(java.net.URI.create(url))).as(url).isFalse();
+        }
+    }
 }

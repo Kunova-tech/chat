@@ -2673,7 +2673,7 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [url, messageId, seq, senderId, createdAt, excerpt]
+                      required: [url, messageId, seq, senderId, createdAt, excerpt, title]
                       properties:
                         url: { type: string }
                         messageId: { type: string, format: uuid }
@@ -2681,6 +2681,7 @@ paths:
                         senderId: { type: string, format: uuid }
                         createdAt: { type: string, format: date-time }
                         excerpt: { type: string, description: 那条消息的开头（最多 100 个字） }
+                        title: { type: [string, "null"], description: 抓到过的网页标题（Google 文件是文件名），没有是 null }
         "400": { description: validation_failed（order 不认识） }
         "404": { description: conversation_not_found }
 
@@ -5887,7 +5888,9 @@ components:
 
     LinkPreview:
       type: object
-      description: 链接卡片：服务器从网页上读到的东西。title、description 至少有一个
+      description: >-
+        链接卡片：服务器从网页上读到的东西。title、description 至少有一个；只有没开放给「知道链接的人」的
+        Google 表格、文档、幻灯片两个都是 null（知道是哪种文件，看不到名字）
       required: [url, title, description, siteName, image]
       properties:
         url: { type: string, description: 卡片对应的网址（正文里出现的原样） }

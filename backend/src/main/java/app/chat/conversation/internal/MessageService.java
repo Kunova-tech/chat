@@ -752,14 +752,17 @@ class MessageService implements MeetingCards, FileNotices, AttachmentChanges {
         long cleared = conversations.requireMember(conversationId, userId).clearedSeq();
         int size = limit == null ? LINKS_DEFAULT : Math.clamp(limit, 1, LINKS_MAX);
         var rows = messages.withLinks(conversationId, userId, cleared, query, size + 1);
+        var page = rows.subList(0, Math.min(size, rows.size()));
+        var titles = previewRows.titles(page.stream().flatMap(r -> Links.find(r.body()).stream()).distinct().toList());
         var links = new ArrayList<ConversationDtos.SharedLink>();
-        for (var row : rows.subList(0, Math.min(size, rows.size()))) {
+        for (var row : page) {
             var text = InlineImages.plain(row.body()).strip().replaceAll("\\s+", " ");
             if (text.codePointCount(0, text.length()) > ConversationService.EXCERPT_MAX) {
                 text = text.substring(0, text.offsetByCodePoints(0, ConversationService.EXCERPT_MAX)) + "…";
             }
             for (var url : Links.find(row.body())) {
-                links.add(new ConversationDtos.SharedLink(url, row.id(), row.seq(), row.senderId(), row.createdAt(), text));
+                links.add(new ConversationDtos.SharedLink(url, row.id(), row.seq(), row.senderId(), row.createdAt(), text,
+                    titles.get(url)));
             }
         }
         boolean hasMore = rows.size() > size;

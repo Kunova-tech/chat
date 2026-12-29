@@ -1074,6 +1074,13 @@ export const zh = {
     cancelReply: '取消回复',
     removeLinkPreview: '不要预览',
     linkPreviewLoading: '正在获取链接预览',
+    google: {
+      sheet: 'Google 表格',
+      doc: 'Google 文档',
+      slide: 'Google 幻灯片',
+      locked: '有权限的人才打得开',
+      open: '在 Google 里打开',
+    },
     quoteOf: '回复 {{name}}',
     quoteDeleted: '原消息已撤回',
     quotePhoto: '图片',

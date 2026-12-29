@@ -8,6 +8,7 @@ import type { Conversation, LinkPreview, Message } from '../api/types'
 import i18n from '../i18n'
 import { stubViewport } from '../test/media'
 import { useAttachmentDrafts } from './attachmentDrafts'
+import { googleKind } from './googleFile'
 import { forgetLinkPreviews } from './linkPreviewDraft'
 import { useMessageStore } from './messageStore'
 import type { MemberMap } from './names'
@@ -24,6 +25,14 @@ const logo: LinkPreview = {
   image: { url: '/api/link-previews/images/i2', width: 200, height: 200 },
 }
 const textOnly: LinkPreview = { url: 'https://www.gov.my/holidays', title: 'Public holidays', description: null, siteName: null, image: null }
+
+const sheet: LinkPreview = {
+  url: 'https://docs.google.com/spreadsheets/d/1Bx/edit?gid=0#gid=0', title: 'Q1 sales', description: null, siteName: 'Google Docs',
+  image: { url: '/api/link-previews/images/i3', width: 720, height: 378 },
+}
+const lockedDoc: LinkPreview = {
+  url: 'https://docs.google.com/document/u/1/d/1Qe/edit', title: null, description: null, siteName: null, image: null,
+}
 
 const lookups = vi.hoisted(() => new Map<string, LinkPreview | null>())
 const posts = vi.hoisted(() => [] as { message: Outgoing; reject: (e: unknown) => void }[])
@@ -131,6 +140,41 @@ describe('link preview in the composer', () => {
     type('see https://nothing.example/b')
     await act(() => new Promise((r) => setTimeout(r, 400)))
     expect(document.querySelector('.composer-link')).toBeNull()
+  })
+})
+
+describe('Google files', () => {
+  it('knows sheets, docs and slides from other addresses', () => {
+    expect(googleKind(sheet.url)).toBe('sheet')
+    expect(googleKind(lockedDoc.url)).toBe('doc')
+    expect(googleKind('https://docs.google.com/a/kunzz.test/presentation/d/1Zk')).toBe('slide')
+    for (const url of ['https://docs.google.com/spreadsheets/u/0/', 'https://docs.google.com/forms/d/e/1/viewform',
+      'https://docs.google.com.evil.test/document/d/1/edit', 'not a url']) expect(googleKind(url)).toBeNull()
+  })
+
+  it('shows the kind above the box, and can be sent without the card', async () => {
+    lookups.set(lockedDoc.url, lockedDoc)
+    setup()
+    type(`notes ${lockedDoc.url}`)
+    expect(await screen.findByText('Google Docs')).toBeInTheDocument()
+    expect(screen.getByText('Opens only for people with access')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove link preview' }))
+    await send()
+    expect(posts[0].message.linkPreview).toBe(false)
+  })
+
+  it('shows the name and the picture, or only the kind when it is not shared by link', async () => {
+    listed.messages = [message(sheet.url, sheet), message(lockedDoc.url, lockedDoc, 'u1')]
+    setup()
+    const log = await screen.findByRole('log')
+    const open = (await within(log).findByText('Q1 sales')).closest('a')!
+    expect(open).toHaveAttribute('href', sheet.url)
+    expect(open).toHaveAttribute('target', '_blank')
+    expect(within(open).getByText('Google Sheets')).toBeInTheDocument()
+    expect(open.querySelector('img')).toHaveAttribute('src', sheet.image!.url)
+    const locked = within(log).getByText('Google Docs').closest('a')!
+    expect(within(locked).getByText('Opens only for people with access')).toBeInTheDocument()
+    expect(locked.querySelector('img')).toBeNull()
   })
 })
 

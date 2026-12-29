@@ -45,6 +45,9 @@ class LinkPreviewFetcher {
     record Fetched(String title, String description, String siteName, Image image) {
     }
 
+    /** Google 文件没开放：知道是什么，看不到名字 */
+    static final Fetched LOCKED = new Fetched(null, null, null, null);
+
     record Page(String title, String description, String siteName, String imageUrl) {
     }
 
@@ -70,14 +73,27 @@ class LinkPreviewFetcher {
         this.allowPrivate = allowPrivate;
     }
 
-    /** 拿不到能用的标题或简介时返回 null（网站不让抓、超时、不是网页、内网地址……） */
+    /**
+     * 拿不到能用的标题或简介时返回 null（网站不让抓、超时、不是网页、内网地址……）。
+     * 要登录才看得到的 Google 文件是 {@link #LOCKED}：有卡片，没有名字
+     */
     Fetched fetch(String url) {
         try {
-            var page = get(URI.create(url), "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5", MAX_HTML);
+            var uri = URI.create(url);
+            boolean google = isGoogleFile(uri);
+            var page = get(uri, "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5", MAX_HTML);
+            if (page == SIGN_IN) {
+                return google ? LOCKED : null;
+            }
             if (page == null || !isHtml(page.type())) {
                 return null;
             }
-            var info = parse(decode(page.body(), page.type()), page.uri().getHost());
+            var html = decode(page.body(), page.type());
+            // 看得到的文件一定写了 og:title；没写的是登录页，它的标题不是文件名
+            if (google && !html.contains("og:title")) {
+                return LOCKED;
+            }
+            var info = parse(html, page.uri().getHost());
             if (info.title() == null && info.description() == null) {
                 return null;
             }
@@ -95,6 +111,11 @@ class LinkPreviewFetcher {
         }
     }
 
+    /** 测试里换成本机的假网站 */
+    boolean isGoogleFile(URI uri) {
+        return GoogleFiles.isFile(uri);
+    }
+
     private Image image(URI base, String ref) throws IOException, InterruptedException {
         URI uri;
         try {
@@ -103,7 +124,7 @@ class LinkPreviewFetcher {
             return null;
         }
         var res = get(uri, "image/avif;q=0.1,image/webp;q=0.5,image/png,image/jpeg,image/gif,*/*;q=0.1", MAX_IMAGE);
-        if (res == null) {
+        if (res == null || res == SIGN_IN) {
             return null;
         }
         var bytes = res.body();
@@ -129,9 +150,15 @@ class LinkPreviewFetcher {
     private record Response(URI uri, String type, byte[] body) {
     }
 
-    /** GET，自己跟着跳转走（每一跳都查地址）。不是 200、太大、地址不让抓都返回 null */
+    /** 要登录或没有权限：跳到了 Google 的登录页，或者 401、403 */
+    private static final Response SIGN_IN = new Response(null, "", new byte[0]);
+
+    /** GET，自己跟着跳转走（每一跳都查地址）。要登录返回 SIGN_IN；别的不是 200、太大、地址不让抓都返回 null */
     private Response get(URI uri, String accept, int maxBytes) throws IOException, InterruptedException {
         for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
+            if (GoogleFiles.isSignIn(uri)) {
+                return SIGN_IN;
+            }
             if (!allowed(uri)) {
                 return null;
             }
@@ -152,6 +179,9 @@ class LinkPreviewFetcher {
                 continue;
             }
             try (var in = res.body()) {
+                if (status == 401 || status == 403) {
+                    return SIGN_IN;
+                }
                 if (status != 200) {
                     return null;
                 }

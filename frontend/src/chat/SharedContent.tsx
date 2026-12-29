@@ -19,6 +19,8 @@ import { ChatPeople, isAudioFile, isVideoAttachment } from './imageGallery'
 import { filePicture } from './imageMenu'
 import { messageWithAttachment, type MediaSource } from './mediaSource'
 import { MenuImage } from './MenuImage'
+import { GoogleBadge } from './GoogleBadge'
+import { googleKind } from './googleFile'
 import { FileOpener, openedAs } from './openFile'
 import { PdfViewer } from './PdfViewer'
 import { NO_FILTER, useSharedFiles, useSharedLinks, type SharedFile, type SharedFilter } from './detailsPanelState'
@@ -520,21 +522,26 @@ function LinkCards({ conversation: c, members, filter }: ListProps) {
           <ul className="shared-cards">
             {group.map((l) => {
               const { host, rest } = shortUrl(l.url)
+              // Google 文件写名字和种类，不写一长串网址
+              const google = googleKind(l.url)
+              const kindName = google && t(`chat.google.${google}`)
               return (
                 // 一条消息里重复的网址服务器只留一个
                 <li key={`${l.messageId}:${l.url}`} className="shared-link">
-                  <span className="convo-tab-icon">
-                    <LinkIcon />
-                  </span>
+                  {google ? <GoogleBadge kind={google} /> : (
+                    <span className="convo-tab-icon">
+                      <LinkIcon />
+                    </span>
+                  )}
                   <span className="convo-tab-text">
                     <a className="shared-link-url name-clip" href={l.url} target="_blank" rel="noopener noreferrer" title={l.url}>
-                      <strong>{host}</strong>
-                      {rest}
+                      <strong>{kindName ? (l.title ?? kindName) : host}</strong>
+                      {!kindName && rest}
                     </a>
                     <button type="button" className="shared-link-jump" onClick={() => jump(l.messageId, l.seq)}
                       aria-label={t('shared.jumpTo', { name: displayName(members, l.senderId, t) })}>
                       <span className="shared-card-meta">
-                        <span className="name-clip">{senderName(members, l.senderId, meId, t)}</span>
+                        <span className="name-clip">{kindName && l.title ? `${kindName} · ` : ''}{senderName(members, l.senderId, meId, t)}</span>
                         <time dateTime={l.createdAt}>{time(l.createdAt, i18n.language)}</time>
                       </span>
                       {l.excerpt && l.excerpt !== l.url && (

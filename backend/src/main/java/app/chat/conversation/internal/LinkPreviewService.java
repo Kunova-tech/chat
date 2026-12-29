@@ -21,7 +21,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 /**
  * 链接预览：发链接时气泡里的卡片。服务器去抓网页（{@link LinkPreviewFetcher}），结果按网址缓存在 link_previews，
- * 拿到的 7 天内、拿不到的 1 天内不再抓。同一个网址同时只抓一次。
+ * 拿到的 7 天内、拿不到的 1 天内不再抓；没开放的 Google 文件只有 10 分钟，改了分享设置再贴就有名字。同一个网址同时只抓一次。
  *
  * <p>输入框里贴了链接，前端先问 {@link #lookup}（会等抓完），发消息时按 {@link #choose} 定这条消息用哪个网址；
  * 发的时候还没抓完的，在后台接着抓，抓到了发 {@link Ready}，由 MessageService 把这些消息推给会话成员（message.updated）。
@@ -35,6 +35,7 @@ class LinkPreviewService {
 
     static final Duration FRESH_OK = Duration.ofDays(7);
     static final Duration FRESH_NONE = Duration.ofDays(1);
+    static final Duration FRESH_LOCKED = Duration.ofMinutes(10);
     /** 发消息后多久内抓到的还补上卡片 */
     static final Duration LATE_WINDOW = Duration.ofMinutes(10);
     /** 一条消息最多看前几个网址 */
@@ -137,7 +138,14 @@ class LinkPreviewService {
     /** 缓存里还没过期的结果 */
     private Optional<LinkPreviewRepository.Cached> fresh(String url) {
         return rows.find(url).filter(c -> c.fetchedAt() != null
-            && c.fetchedAt().plus(c.ok() ? FRESH_OK : FRESH_NONE).isAfter(Instant.now()));
+            && c.fetchedAt().plus(freshFor(c)).isAfter(Instant.now()));
+    }
+
+    private static Duration freshFor(LinkPreviewRepository.Cached c) {
+        if (!c.ok()) {
+            return FRESH_NONE;
+        }
+        return c.preview().title() == null && c.preview().description() == null ? FRESH_LOCKED : FRESH_OK;
     }
 
     /** 同一个网址同时只抓一次；抓完存进缓存。拿不到时结果是 null */

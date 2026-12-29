@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="zh" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Google 链接卡片：设计稿</title>
+<style>
+/*
+ * 汉字直接用本机的苹方、雅黑（和原来排到最后用的是同一个字体，样子不变），不下载东西。
+ * 不这样写的话，每段汉字都要先试 DM Sans、Segoe UI、苹方，都没有才轮到雅黑：Windows 上第一次排版因此慢近一倍（docs/perf「第五步」）。
+ * 本机没有这些字体（安卓）时这几条不起作用，照 --font 后面的走。空格、英文、数字不在范围里，行高还是按 DM Sans 算。
+ */
+@font-face {
+  font-family: 'Chat CJK';
+  font-weight: 100 400;
+  src: local('PingFangSC-Regular'), local('Microsoft YaHei'), local('MicrosoftYaHei');
+  unicode-range: U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+@font-face {
+  font-family: 'Chat CJK';
+  font-weight: 500;
+  src: local('PingFangSC-Medium'), local('Microsoft YaHei'), local('MicrosoftYaHei');
+  unicode-range: U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+@font-face {
+  font-family: 'Chat CJK';
+  font-weight: 600 900;
+  src: local('PingFangSC-Semibold'), local('Microsoft YaHei Bold'), local('MicrosoftYaHei-Bold');
+  unicode-range: U+2E80-2FDF, U+3000-303F, U+3400-4DBF, U+4E00-9FFF, U+F900-FAFF, U+FF00-FFEF;
+}
+
+/* 设计规范见 docs/design.md。组件里只用这些变量，不写死颜色。 */
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --night: #0c1628;
+  --deep: #141e38;
+  --deep-2: #1b2646;
+  --violet: #8a69e8;
+  --iris: #6650cb;
+  --mist: #f5f7fa;
+  --slate: #8c94a8;
+  --line: rgb(255 255 255 / 0.08);
+  --line-strong: rgb(255 255 255 / 0.14);
+  --field: rgb(6 12 26 / 0.55);
+  --panel: rgb(20 30 56 / 0.62);
+  --danger: #f0718a;
+  --ok: #4fd1a5;
+  --warn: #f2b65a;
+  --away: #f5c451;
+  --violet-soft: rgb(138 105 232 / 0.16);
+  --scroll-thumb: rgb(255 255 255 / 0.14);
+  --scroll-thumb-hover: rgb(255 255 255 / 0.26);
+  --on-accent: #ffffff;
+  /* 「+」菜单圆形图标的颜色（相册、拍照、录像、文件、粘贴图片）：图标用这个色，底是它的淡色 */
+  --tile-photos: #a88ef6;
+  --tile-camera: #7fa7ff;
+  --tile-video: #f283a8;
+  --tile-files: #5fd6ad;
+  --tile-paste: #f2b45c;
+  --glow:
+    radial-gradient(38% 34% at 43% 18%, rgb(20 18 68), transparent 76%),
+    radial-gradient(52% 58% at 18% 78%, rgb(47 20 124), transparent 65%),
+    radial-gradient(48% 56% at 72% 30%, rgb(117 77 204 / 0.28), transparent 72%),
+    radial-gradient(34% 30% at 94% 88%, rgb(37 23 99), transparent 70%);
+
+  --font: 'Chat CJK', 'DM Sans Variable', 'DM Sans', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --text-xs: 12px;
+  --text-sm: 13.5px;
+  --text-md: 15px;
+  --text-lg: 18px;
+  --text-xl: 24px;
+  --text-2xl: 32px;
+  --text-3xl: 52px;
+
+  --r-panel: 22px;
+  --r-control: 14px;
+  --r-tile: 12px;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /*
+   * 2026-12 改版（设计稿「新布局」）用的一套：整个应用铺在带一点紫光的深蓝底（--shell）上，
+   * 内容区是一张圆角卡片（--card），浮在内容上面的条（顶栏、输入框、手机底栏、菜单）是毛玻璃（--glass）。
+   * 新写的样式用这些；旧变量还在，慢慢换过来
+   */
+  --shell:
+    radial-gradient(820px 560px at 92% -14%, rgb(115 87 220 / 0.34), transparent 70%),
+    radial-gradient(700px 560px at 18% 114%, rgb(56 84 196 / 0.24), transparent 70%),
+    #0a1222;
+  --card: rgb(255 255 255 / 0.045);
+  /* 竖栏图标的悬浮提示 */
+  --tip-bg: #2a3247;
+  --tip-fg: #f5f7fa;
+  --card-solid: #111a31;
+  --glass: rgb(18 27 52 / 0.58);
+  --glass-strong: rgb(20 29 56 / 0.86);
+  --glass-blur: blur(24px) saturate(170%);
+  --sel: rgb(138 105 232 / 0.22);
+  --hover: rgb(255 255 255 / 0.045);
+  --accent: #7357dc;
+  --accent-text: #b9a6f7;
+  --bubble-in: rgb(255 255 255 / 0.07);
+  --bubble-mine: #5a45bd;
+  --on-bubble-mine: #ffffff;
+  --tag: rgb(255 255 255 / 0.09);
+
+  /* 按键（2026-12 按 Harbor 设计包改）：图标平时、移上去、按下、选中（开着）各是什么颜色 */
+  --key-icon: #b4bdd2;
+  --key-hover: rgb(170 150 250 / 0.12);
+  --key-press: rgb(150 122 240 / 0.34);
+  --key-on: #3d3470;
+  --key-on-icon: #c6b6ff;
+  /* 用不了的按键：实在的灰，不是把原来的颜色变淡 */
+  --key-off: #29324e;
+  --key-off-text: #8b95ae;
+  /* 描边按钮（次要的）的边和底；卡片里的小圆键的底 */
+  --key-line: rgb(255 255 255 / 0.2);
+  --key-panel: rgb(255 255 255 / 0.05);
+  --key-quiet: #263050;
+  --key-ring: #b9a6f7;
+  /* 实色按钮移上去、按下、正在做；红色和绿色的实色按钮上面是白字，不能用 --danger、--ok（夜间太浅，看不清） */
+  --accent-hover: #6347cd;
+  --accent-press: #4f37ad;
+  --accent-busy: #6a57b4;
+  --danger-solid: #d03a50;
+  --danger-solid-hover: #b52c41;
+  --danger-solid-press: #972236;
+  --ok-solid: #178a63;
+  --switch-off: #626d88;
+  /* 压在气泡下边上的表情回应：底色，和一圈与背景同色的边 */
+  --chip: #252f50;
+  --chip-edge: #161d2e;
+  --av-s: 36%;
+  --av-l: 30%;
+  --av-text-l: 84%;
+
+  --r-card: 16px;
+  --r-bubble: 14px;
+  --r-sm: 10px;
+
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 20px;
+  --s-6: 24px;
+  --s-8: 32px;
+
+  /* 频道、话题右边红色的「@2」：上面是白字，比 --danger 深一点才看得清 */
+  --mention: #cf3f5c;
+
+  --shadow-float: 0 8px 24px rgb(4 8 26 / 0.22);
+  --shadow-pop: 0 18px 48px rgb(4 6 20 / 0.42);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --tile-photos: #6a4fd6;
+  --tile-camera: #2f6fe0;
+  --tile-video: #cc3f6e;
+  --tile-files: #15876a;
+  --tile-paste: #a8660f;
+  --night: #f4f5fa;
+  --deep: #ffffff;
+  --deep-2: #eef0f7;
+  --violet: #6e4fd8;
+  --iris: #5a3fc4;
+  --mist: #141a2e;
+  --slate: #5b6378;
+  --line: rgb(20 26 46 / 0.09);
+  --line-strong: rgb(20 26 46 / 0.16);
+  --field: #ffffff;
+  --panel: rgb(255 255 255 / 0.78);
+  --danger: #c2334f;
+  --ok: #13805c;
+  --warn: #965a00;
+  --away: #c98a00;
+  --violet-soft: rgb(110 79 216 / 0.1);
+  --scroll-thumb: rgb(20 26 46 / 0.18);
+  --scroll-thumb-hover: rgb(20 26 46 / 0.32);
+  --glow:
+    radial-gradient(40% 36% at 40% 16%, rgb(214 206 255), transparent 76%),
+    radial-gradient(52% 58% at 16% 80%, rgb(200 184 255 / 0.8), transparent 65%),
+    radial-gradient(48% 56% at 74% 30%, rgb(170 140 240 / 0.25), transparent 72%);
+
+  /* 浅色：从深色推出来，底色带一点紫调，不是灰白 */
+  --shell:
+    radial-gradient(820px 560px at 92% -14%, rgb(138 105 232 / 0.3), transparent 70%),
+    radial-gradient(700px 560px at 18% 114%, rgb(92 120 232 / 0.2), transparent 70%),
+    #e7e9f6;
+  --card: rgb(255 255 255 / 0.62);
+  --tip-bg: #1f2536;
+  --tip-fg: #ffffff;
+  --card-solid: #f7f7fd;
+  --glass: rgb(250 250 255 / 0.62);
+  --glass-strong: rgb(252 252 255 / 0.92);
+  --sel: rgb(102 80 203 / 0.15);
+  --hover: rgb(40 40 110 / 0.045);
+  --accent: #6650cb;
+  --accent-text: #5740c0;
+  --bubble-in: rgb(255 255 255 / 0.9);
+  --bubble-mine: #6650cb;
+  --tag: rgb(102 80 203 / 0.11);
+  --key-icon: #4b556b;
+  --key-hover: rgb(110 79 216 / 0.085);
+  --key-press: rgb(110 79 216 / 0.22);
+  --key-on: #dcd3fa;
+  --key-on-icon: #5438bd;
+  --key-off: #e2e5ef;
+  --key-off-text: #7a8398;
+  --key-line: rgb(20 26 46 / 0.18);
+  --key-panel: #ffffff;
+  --key-quiet: #e9ebf5;
+  --key-ring: #7357dc;
+  --accent-hover: #563fbb;
+  --accent-press: #45309f;
+  --accent-busy: #8474d3;
+  --danger-solid: #c2334f;
+  --danger-solid-hover: #a92741;
+  --danger-solid-press: #8c1c34;
+  --ok-solid: #13805c;
+  --switch-off: #a7afc0;
+  --chip: #ffffff;
+  --chip-edge: #f1f3fb;
+  --av-s: 70%;
+  --av-l: 90%;
+  --av-text-l: 38%;
+  --mention: #c2334f;
+  --shadow-float: 0 8px 24px rgb(40 40 110 / 0.1);
+  --shadow-pop: 0 18px 48px rgb(40 40 110 / 0.18);
+}
+
+</style>
+<style>
+* { box-sizing: border-box }
+body { margin: 0; background: var(--shell) fixed; color: var(--mist); font: 15px/1.5 var(--font) }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; padding: 0 }
+a { color: inherit }
+:focus-visible { outline: 2px solid var(--key-ring); outline-offset: 2px }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 28px 20px 64px }
+.top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between }
+h1 { font-size: 24px; margin: 0; text-wrap: balance }
+h2 { font-size: 18px; margin: 44px 0 4px }
+.lead { color: var(--slate); margin: 4px 0 16px; max-width: 46em }
+.toggle { padding: 7px 14px; border-radius: 12px; background: var(--key-quiet); font-size: 13.5px }
+.stage { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); overflow: hidden }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; align-items: start }
+@media (max-width: 820px) { .two { grid-template-columns: minmax(0, 1fr) } }
+.head { padding: 12px 20px; border-bottom: 1px solid var(--line); font-weight: 700 }
+.col { padding: 8px 20px 20px }
+.msg { display: flex; gap: 12px; margin-top: 16px }
+.msg.mine { justify-content: flex-end }
+.av { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: 13px; font-weight: 700; background: hsl(200 36% 30%); color: hsl(200 60% 84%) }
+.meta { font-size: 12px; color: var(--slate); margin-bottom: 4px }
+.meta b { font-size: 13.5px; color: var(--mist); margin-right: 8px }
+.main { min-width: 0; width: min(360px, 100%) }
+.mine .main { width: min(360px, 88%) }
+.body { padding: 6px; border-radius: 14px; background: var(--bubble-in); border: 1px solid var(--line) }
+.mine .body { background: var(--bubble-mine); color: #fff; border-color: transparent }
+.said { padding: 6px 8px 3px; overflow-wrap: anywhere }
+.said a { color: var(--accent-text); text-underline-offset: 3px }
+.mine .said a { color: #fff }
+.g { display: block; border-radius: 10px; overflow: hidden; background: rgb(255 255 255 / .06); text-decoration: none }
+:root[data-theme=light] .g { background: rgb(20 26 46 / .05) }
+.mine .g { background: rgb(10 6 40 / .3) }
+:root[data-theme=light] .mine .g { background: rgb(20 10 70 / .24) }
+.g:hover .g-name { text-decoration: underline; text-underline-offset: 2px }
+.g-pic { display: block; width: 100%; aspect-ratio: 1200 / 630; background: #fff }
+.g-row { display: flex; align-items: center; gap: 10px; padding: 10px }
+.g-badge { width: 40px; height: 40px; flex: none; border-radius: 10px; display: grid; place-items: center; color: #fff }
+.g-badge svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linejoin: round; stroke-linecap: round }
+.sheet { background: #17804a } .doc { background: #2f66d0 } .slide { background: #a86400 }
+.g-text { flex: 1; min-width: 0; display: flex; flex-direction: column }
+.g-name { font-weight: 600; font-size: 14px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere }
+.g-sub { font-size: 12px; color: var(--slate) }
+.mine .g-sub { color: rgb(255 255 255 / .8) }
+.g-out { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--slate); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+.mine .g-out { stroke: rgb(255 255 255 / .8) }
+.old { padding: 9px 11px 10px; border-radius: 10px; background: rgb(255 255 255 / .06) }
+:root[data-theme=light] .old { background: rgb(20 26 46 / .05) }
+.dock { border-top: 1px solid var(--line); padding: 12px 20px 16px }
+.tries { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px }
+.tries button { padding: 6px 12px; border-radius: 10px; border: 1px solid var(--key-line); background: var(--key-panel); font-size: 13.5px }
+.tries button:hover { background: var(--key-hover) }
+.box { border: 1px solid var(--line-strong); border-radius: 14px; background: var(--field); padding: 6px }
+.draft { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 12px; background: var(--deep); margin-bottom: 6px }
+.draft[hidden] { display: none }
+.x { width: 32px; height: 32px; border-radius: 9px; color: var(--key-icon); font-size: 18px }
+.x:hover { background: var(--key-hover) }
+.line { display: flex; align-items: center; gap: 8px }
+.line input { flex: 1; min-width: 0; background: none; border: 0; color: inherit; font: inherit; padding: 6px 8px; outline: 0 }
+.send { padding: 7px 16px; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600 }
+.send:hover { background: var(--accent-hover) }
+.phone { width: 300px; margin: 0 auto; border: 8px solid var(--deep-2); border-radius: 34px; overflow: hidden; background: var(--card-solid) }
+.phone .col { padding: 4px 12px 24px }
+.phone .av { display: none }
+.list { list-style: none; margin: 0; padding: 6px 12px }
+.list li { display: flex; gap: 12px; align-items: center; padding: 10px 8px; border-bottom: 1px solid var(--line) }
+.list li:last-child { border: 0 }
+.states { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 24px }
+.states h3 { font-size: 14px; margin: 0 0 8px }
+.states .body { max-width: 360px }
+.states p { color: var(--slate); font-size: 13.5px; margin: 8px 0 0 }
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="top"><h1>Google 表格、文档、幻灯片的链接卡片</h1><button class="toggle" id="theme">换成白天</button></div>
+<p class="lead">贴上链接，卡片就显示它是什么文件、叫什么名字。点卡片在 Google 里打开，直接在那边改。</p>
+
+<div class="two">
+  <section class="stage" aria-label="电脑上的聊天">
+    <div class="head">市场部</div>
+    <div class="col" id="chat"></div>
+    <div class="dock">
+      <div class="tries"><button data-try="sheet">贴一个表格链接</button><button data-try="doc">贴一个没开放的文档链接</button><button data-try="slide">贴一个幻灯片链接</button></div>
+      <div class="box">
+        <div class="draft" id="draft" hidden></div>
+        <div class="line"><input id="input" aria-label="输入消息" placeholder="输入消息"><button class="send" id="send">发送</button></div>
+      </div>
+    </div>
+  </section>
+  <section aria-label="手机上的聊天"><div class="phone"><div class="head">市场部</div><div class="col" id="phone"></div></div></section>
+</div>
+
+<h2>看得到名字和看不到名字</h2>
+<p class="lead">Chat 没有登录谁的 Google 账号，只看得到开放给「知道链接的人」的文件。</p>
+<div class="states" id="states"></div>
+
+<h2>会话「文件」分页里的「链接」</h2>
+<p class="lead">Google 文件用同样的图标和名字，不再只是一长串网址。</p>
+<div class="stage"><ul class="list" id="list"></ul></div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id)
+const ICON = {
+  sheet: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16"/>',
+  doc: '<path d="M6 3h8l4 4v14H6z"/><path d="M9 11h6M9 14.5h6M9 18h4"/>',
+  slide: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M12 17v3M8.5 20h7M8 13v-2M12 13V9M16 13v-3"/>',
+}
+const KIND = { sheet: 'Google 表格', doc: 'Google 文档', slide: 'Google 幻灯片' }
+const cells = () => { let s = ''
+  const rows = [['区域', '一月', '二月', '三月'], ['吉隆坡', '42,300', '45,100', '47,800'], ['槟城', '28,900', '27,400', '31,200'], ['新山', '19,600', '22,000', '24,500'], ['怡保', '11,200', '12,800', '12,100']]
+  rows.forEach((r, y) => r.forEach((v, x) => { s += `<rect x="${x * 90}" y="${y * 37.8}" width="90" height="37.8" fill="${y ? '#fff' : '#d9efe2'}" stroke="#d5d9de"/><text x="${x * 90 + 9}" y="${y * 37.8 + 24}" font-size="13" fill="#1d2430" font-weight="${y ? 400 : 700}">${v}</text>` })); return s }
+const PIC = {
+  sheet: () => `<svg class="g-pic" viewBox="0 0 360 189" role="img" aria-label="表格开头的样子">${cells()}</svg>`,
+  slide: () => `<svg class="g-pic" viewBox="0 0 360 189" role="img" aria-label="第一张幻灯片"><rect width="360" height="189" fill="#fdf6e8"/><rect width="10" height="189" fill="#d98a12"/><text x="34" y="88" font-size="24" font-weight="700" fill="#33260c">新品发布计划</text><text x="34" y="116" font-size="14" fill="#6b5426">市场部，一月</text></svg>`,
+}
+const FILES = {
+  sheet: { k: 'sheet', name: '第一季销售数字', pic: true, url: 'docs.google.com/spreadsheets/d/1Bx…/edit' },
+  doc: { k: 'doc', url: 'docs.google.com/document/d/1Qe…/edit' },
+  slide: { k: 'slide', name: '新品发布计划', pic: true, url: 'docs.google.com/presentation/d/1Zk…/edit' },
+}
+const badge = (k) => `<span class="g-badge ${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg></span>`
+const text = (f) => `<span class="g-text"><span class="g-name">${f.name ?? KIND[f.k]}</span><span class="g-sub">${f.name ? KIND[f.k] : '有权限的人才打得开'}</span></span>`
+const card = (f) => `<a class="g" href="#" title="在 Google 里打开">${f.pic ? PIC[f.k]() : ''}<span class="g-row">${badge(f.k)}${text(f)}<svg class="g-out" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M17 14v5H5V7h5"/></svg></span></a>`
+const esc = (s) => s.replace(/[&<]/g, (c) => ({ '&': '&amp;', '<': '&lt;' })[c])
+const msg = (f, words, who) => `<div class="msg${who ? '' : ' mine'}">${who ? `<span class="av">${who[0]}</span>` : ''}<div class="main">${who ? `<div class="meta"><b>${who}</b>10:24</div>` : ''}<div class="body">${f ? card(f) : ''}<div class="said">${esc(words)}${f ? `${words ? ' ' : ''}<a href="#">${f.url}</a>` : ''}</div></div></div></div>`
+$('chat').innerHTML = msg(FILES.sheet, '数字更新了，大家核对一下自己的区域', '林静') + msg(FILES.doc, '会议记录在这里')
+$('phone').innerHTML = msg(FILES.slide, '开会用这份', '林静') + msg(FILES.doc, '会议记录在这里')
+$('states').innerHTML = [
+  ['开放给知道链接的人', FILES.sheet, '有文件名和开头的样子。图是发出来那时候的，点开才是最新的。'],
+  ['只给指定的人', FILES.doc, '拿不到名字，只写是哪种文件。点开后由 Google 决定谁能看。'],
+].map(([h, f, p]) => `<div><h3>${h}</h3><div class="body">${card(f)}</div><p>${p}</p></div>`).join('')
+$('list').innerHTML = [[FILES.sheet, '林静 10:24'], [FILES.doc, '你 10:26'], [FILES.slide, '林静 10:31']]
+  .map(([f, m]) => `<li>${badge(f.k)}<span class="g-text"><span class="g-name">${f.name ?? KIND[f.k]}</span><span class="g-sub">${f.name ? KIND[f.k] + '，' : ''}${m}</span></span></li>`).join('')
+let draft = null
+const show = () => { $('draft').hidden = !draft; if (draft) $('draft').innerHTML = badge(draft.k) + text(draft) + '<button class="x" aria-label="不带卡片">×</button>' }
+document.addEventListener('click', (e) => {
+  if (e.target.closest('a')) e.preventDefault()
+  const b = e.target.closest('[data-try]')
+  if (b) { draft = FILES[b.dataset.try]; $('input').value = 'https://' + draft.url; show(); $('input').focus() }
+  if (e.target.closest('.x')) { draft = null; show() }
+})
+const send = () => { const v = $('input').value.trim(); if (!v) return
+  $('chat').insertAdjacentHTML('beforeend', msg(draft, draft ? v.replace('https://' + draft.url, '').trim() : v)); draft = null; $('input').value = ''; show() }
+$('send').onclick = send
+$('input').onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) send() }
+$('theme').onclick = () => { const r = document.documentElement, l = r.dataset.theme !== 'light'; r.dataset.theme = l ? 'light' : 'dark'; $('theme').textContent = l ? '换成夜间' : '换成白天' }
+</script>
+</body>
+</html>

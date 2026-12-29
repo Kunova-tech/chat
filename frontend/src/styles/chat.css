@@ -936,6 +936,59 @@
   -webkit-line-clamp: 1;
 }
 
+/* Google 表格、文档、幻灯片：上面是开头的样子（没开放的没有），下面一行图标、名字、打开的箭头 */
+.google-badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  color: #fff;
+}
+
+.google-badge.is-sheet { background: #17804a; }
+.google-badge.is-doc { background: #2f66d0; }
+.google-badge.is-slide { background: #a86400; }
+
+.google-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+}
+
+.google-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.google-sub {
+  font-size: var(--text-xs);
+  color: var(--slate);
+}
+
+.google-out {
+  flex: none;
+  color: var(--slate);
+}
+
+.msg.is-mine .google-sub,
+.msg.is-mine .google-out {
+  color: rgb(255 255 255 / 0.8);
+}
+
+/* 白底的表格、文档从上往下看：裁掉的是下面，不是标题行 */
+.link-card.is-google .link-card-image {
+  background: #fff;
+}
+
+.link-card.is-google .link-card-image img {
+  object-position: top;
+}
+
 .msg.is-pending .msg-body {
   opacity: 0.62;
 }
