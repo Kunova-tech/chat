@@ -182,8 +182,10 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   // 从候选里选过的人：发送时正文里还有「@名字」的才算 @ 了他
   const picked = useRef(new Map<string, string>())
   const pickedAll = useRef<string | null>(null)
-  /** 这段话 @ 了所有人吗（只有频道里有）：选的、手打的 @全部、@all 都算 */
-  const allIn = (body: string) => (c.type === 'channel' ? mentionAllIn(body, picked.current.values(), pickedAll.current) : null)
+  /** 能 @全部的：频道、话题、工作组和小群；私聊只有一个人，不用 */
+  const hasMentionAll = c.type === 'channel' || c.type === 'group'
+  /** 这段话 @ 了所有人吗：选的、手打的 @全部、@all 都算 */
+  const allIn = (body: string) => (hasMentionAll ? mentionAllIn(body, picked.current.values(), pickedAll.current) : null)
   // 图片夹在字中间（像 Teams）：输入框按图片分成几段，每段一个 textarea，图片的预览排在段和段之间。
   // text 是整段话，图片的位置是 IMAGE_MARK；caret 也按整段话算
   const segments = text.split(IMAGE_MARK)
@@ -607,10 +609,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     if (!query) return []
     const q = query.query.toLowerCase()
     const list: Suggestion[] = []
-    if (c.type === 'channel') {
-      if (MENTION_ALL_MATCH.some((word) => word.startsWith(q))) {
-        list.push({ key: 'all', label: `@${t('chat.mentionAllName')}`, name: t('chat.mentionAllName'), hint: t('chat.mentionAllHint') })
-      }
+    if (hasMentionAll && MENTION_ALL_MATCH.some((word) => word.startsWith(q))) {
+      const hint = t(c.type === 'group' ? 'chat.mentionAllGroupHint' : 'chat.mentionAllHint')
+      list.push({ key: 'all', label: `@${t('chat.mentionAllName')}`, name: t('chat.mentionAllName'), hint })
     }
     for (const userId of c.memberIds) {
       if (userId === me.id) continue
@@ -619,7 +620,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       list.push({ key: userId, label: `@${name}`, name, userId, avatarUrl: avatarOf(members, userId) })
     }
     return list.slice(0, MAX_SUGGESTIONS)
-  }, [query, c.type, c.memberIds, me.id, members, t])
+  }, [query, hasMentionAll, c.type, c.memberIds, me.id, members, t])
 
   // 点了某条消息的「回复」：光标放进输入框
   useEffect(() => {

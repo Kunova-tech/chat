@@ -18,7 +18,7 @@ const members: MemberMap = new Map([
   ['u2', { displayName: 'Allen', avatarUrl: null }],
 ])
 
-function setup(type: 'channel' | 'group') {
+function setup(type: 'channel' | 'group' | 'dm') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(meKey, me)
   const conversation = { id: 'c1', teamId: null, type, memberIds: ['u1', 'u2'], postPolicy: 'everyone' } as unknown as Conversation
@@ -86,8 +86,21 @@ describe('@all in a channel', () => {
     expect(await sent()).toMatchObject({ mentionsAll: false, mentionIds: ['u2'] })
   })
 
-  it('does nothing outside channels', async () => {
+  it('works in a group chat, with its own hint', async () => {
     setup('group')
+    type('@')
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent('通知群里的所有人')
+    enter()
+    expect(input().value).toBe('@全部 ')
+    type('@全部 开会')
+    enter()
+    expect(await sent()).toMatchObject({ body: '@全部 开会', mentionsAll: true, mentionIds: [] })
+  })
+
+  it('does nothing in a direct message', async () => {
+    setup('dm')
+    type('@')
+    expect(screen.queryByText('全部')).not.toBeInTheDocument()
     type('@all 开会')
     enter()
     expect(await sent()).toMatchObject({ mentionsAll: false })

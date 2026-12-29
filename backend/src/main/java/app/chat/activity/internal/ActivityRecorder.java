@@ -96,7 +96,7 @@ class ActivityRecorder {
         for (var id : event.mentionIds()) {
             kinds.put(id, ActivityRepository.MENTION);
         }
-        if (event.mentionsAll() && "channel".equals(event.conversationType())) {
+        if (event.mentionsAll()) {
             members.forEach(id -> kinds.put(id, ActivityRepository.MENTION));
         }
         if (event.replyToSenderId() != null) {

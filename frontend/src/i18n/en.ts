@@ -1289,6 +1289,7 @@ export const en: Messages = {
     mentionSomeone: 'Mention someone',
     mentionAllName: 'all',
     mentionAllHint: 'Notify everyone in this channel',
+    mentionAllGroupHint: 'Notify everyone in this group',
     composerHintChannel: 'Enter to send, Shift + Enter for a new line, @ to mention someone',
     attach: 'Add files',
     voiceRecord: 'Record a voice message',

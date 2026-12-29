@@ -51,6 +51,9 @@
       #opts button.color { min-width: 26px; height: 26px; padding: 0; margin: 0 1px; }
       #opts button.color i { display: block; width: 16px; height: 16px; border-radius: 4px; border: 1px solid rgb(255 255 255 / 0.35); }
       #opts button.color.active { background: transparent; box-shadow: 0 0 0 2px #fff inset; }
+      /* 马赛克的笔刷圆圈，代替鼠标箭头：半透明的灰圆，边上亮一点（和微信一样） */
+      #ring { position: fixed; display: none; translate: -50% -50%; box-sizing: border-box; border: 1.5px solid rgb(224 224 227 / 0.75);
+        border-radius: 50%; background: rgb(205 205 205 / 0.5); background-clip: padding-box; pointer-events: none; }
       #tip { position: fixed; display: none; padding: 4px 8px; border-radius: 6px; background: #000; color: #fff; font-size: 12px;
         pointer-events: none; white-space: nowrap; }
       /* 正在输入的文字：直接写在截图上，虚线框只是提示位置，不会画进图里 */
@@ -71,6 +74,7 @@
     <div id="hint"></div>
     <div id="mag"><canvas id="magc" width="120" height="120"></canvas><div id="maginfo"><div id="magpos"></div><div><span id="magswatch"></span><span id="magrgb"></span></div></div></div>
     <textarea id="text" spellcheck="false" rows="1"></textarea>
+    <div id="ring"></div>
     <div id="bar" class="panel" role="toolbar">
       <button type="button" data-tool="rect"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1.5" /></svg></button>
       <button type="button" data-tool="ellipse"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="7" /></svg></button>

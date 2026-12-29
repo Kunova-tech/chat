@@ -138,6 +138,22 @@ class ActivityFlowTests extends IntegrationTest {
         assertThat(list(t.ann())).isEmpty();
     }
 
+    /** 小群里也能 @全部：标成 @ 了所有人，每个人的动态和未读的 @ 都有 */
+    @Test
+    void mentionAllInAGroupReachesEveryoneButTheSender() {
+        var t = team();
+        var group = t.ann().client().post("/api/chats", Map.of("userIds", List.of(t.bob().id(), t.cat().id())))
+            .json().path("id").asString();
+        var sent = send(t.ann(), group, "@全部 开会了", List.of(), true, null);
+        assertThat(sent.path("mentionsAll").asBoolean()).isTrue();
+        for (var other : List.of(t.bob(), t.cat())) {
+            assertThat(list(other)).as("items of %s", other.id()).hasSize(1);
+            assertThat(list(other).getFirst().path("kind").asString()).isEqualTo("mention");
+            assertThat(other.client().get("/api/conversations/" + group).json().path("mentionCount").asLong()).isEqualTo(1);
+        }
+        assertThat(list(t.ann())).isEmpty();
+    }
+
     @Test
     void aReplyBecomesAnItemButMentionWinsWhenBoth() {
         var t = team();

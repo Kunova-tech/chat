@@ -2,7 +2,7 @@ import type { TFunction } from 'i18next'
 import type { Message } from '../api/types'
 import { displayName, type MemberMap } from './names'
 
-/** 提醒频道里所有人的写法。从候选里选时中文界面写 @全部、英文写 @all（i18n 的 mentionAllName），手打哪个都算 */
+/** 提醒频道、小群里所有人的写法。从候选里选时中文界面写 @全部、英文写 @all（i18n 的 mentionAllName），手打哪个都算 */
 export const MENTION_ALL = '@all'
 const MENTION_ALL_ZH = ['@全部', '@所有人']
 

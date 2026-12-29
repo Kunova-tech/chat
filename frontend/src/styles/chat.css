@@ -8117,6 +8117,38 @@ button.camera-glass:disabled {
   height: 18px;
 }
 
+/* 进度条外面一层：整条都能按、能拖（iPhone 自带的只能按住小圆点拖），上下多留一点，手指好按 */
+.viewer-seek {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.viewer-seek::before {
+  content: '';
+  position: absolute;
+  inset: -12px 0;
+}
+
+.viewer-seek input {
+  pointer-events: none;
+}
+
+.viewer-seek.is-scrubbing input::-webkit-slider-thumb {
+  scale: 1.4;
+}
+
+.viewer-seek.is-scrubbing input::-moz-range-thumb {
+  scale: 1.4;
+}
+
 .viewer-scrub input {
   flex: 1;
   min-width: 0;
