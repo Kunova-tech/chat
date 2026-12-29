@@ -44,18 +44,18 @@ class ReleaseNoticeTests extends IntegrationTest {
                 "quietTo", "08:00", "quietDaysEnabled", true, "quietDays", List.of(1, 2, 3, 4, 5, 6, 7),
                 "timeZone", "UTC")).status()).isEqualTo(200);
 
-            var items = List.of(Map.of("tag", "new", "title", "能快进了"), Map.of("tag", "fixed", "title", "小修"));
-            var published = boss.post("/api/platform/releases", Map.of("version", "1.0.0", "big", false, "items", items));
+            var content = Map.of("title", "能快进了", "body", "<p>按左右键</p>");
+            var published = boss.post("/api/platform/releases", Map.of("version", "1.0.0", "level", "fix", "content", content));
             assertThat(published.status()).as(published.body()).isEqualTo(201);
             var id = published.json().path("id").asString();
 
             var push = pushes.await(readerDevice, 1).get(0).payload();
             assertThat(push.path("title").asString()).isEqualTo("Chat 更新到 1.0.0");
-            assertThat(push.path("body").asString()).isEqualTo("能快进了，还有 1 项");
-            assertThat(push.path("url").asString()).isEqualTo("/activity/updates?v=" + id);
+            assertThat(push.path("body").asString()).isEqualTo("能快进了");
+            assertThat(push.path("url").asString()).isEqualTo("/updates?v=" + id);
             pushes.await(bossDevice, 1);
 
-            assertThat(boss.put("/api/platform/releases/" + id, Map.of("big", false, "items", items)).status()).isEqualTo(200);
+            assertThat(boss.put("/api/platform/releases/" + id, Map.of("level", "fix", "content", content)).status()).isEqualTo(200);
             // 直接再投一次给免打扰的人（同步的，不用等）：一条都没有
             listener.deliver(new ReleaseEvents.Published(UUID.fromString(id), List.of(UUID.fromString(idOf(sleeper)))));
             assertThat(pushes.to(sleeperDevice)).isEmpty();
@@ -68,10 +68,10 @@ class ReleaseNoticeTests extends IntegrationTest {
 
     @Test
     void wordingFollowsTheReader() {
-        var both = new ReleaseLookup.Brief(UUID.randomUUID(), "1.2.0", "能快进了", "Skip through videos", 3);
+        var both = new ReleaseLookup.Brief(UUID.randomUUID(), "1.2.0", "能快进了", "Skip through videos");
         assertThat(ReleaseNoticeListener.payload(both, true)).containsEntry("title", "Chat updated to 1.2.0")
-            .containsEntry("body", "Skip through videos, and 2 more");
-        var one = new ReleaseLookup.Brief(UUID.randomUUID(), "1.2.1", "小修", null, 1);
+            .containsEntry("body", "Skip through videos");
+        var one = new ReleaseLookup.Brief(UUID.randomUUID(), "1.2.1", "小修", null);
         assertThat(ReleaseNoticeListener.payload(one, true)).containsEntry("body", "小修");
     }
 

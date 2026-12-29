@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { useMe } from '../../api/account'
 import { useActivityUnread } from '../../api/activity'
+import { useUnreadReleases } from '../../api/releases'
 import type { Team } from '../../api/types'
 import { IncomingCall } from '../../calls/IncomingCall'
 import { ConnectionBanner } from '../../chat/ConnectionBanner'
@@ -11,7 +12,7 @@ import { pullRefresh } from '../../chat/realtime'
 import { MyPresenceDot } from '../../chat/PresencePicker'
 import { Avatar } from '../../ui/Avatar'
 import { NEW_CHAT_EVENT } from '../../chat/ConversationList'
-import { ArrowLeftIcon, BellIcon, CalendarIcon, ChatIcon, MoreIcon, SearchIcon, SquarePenIcon, UsersIcon } from '../../ui/icons'
+import { ArrowLeftIcon, AtIcon, BellIcon, CalendarIcon, ChatIcon, MoreIcon, SearchIcon, SquarePenIcon, UsersIcon } from '../../ui/icons'
 import { RailBadge } from '../RailBadge'
 import { UpdateBanner } from '../UpdateBanner'
 import { IosPushBanner } from '../../notifications/IosPushBanner'
@@ -80,6 +81,7 @@ function TopBar({
   const navigate = useNavigate()
   const { key } = useLocation()
   const chats = screen.kind === 'tab' && screen.tab === 'chats'
+  const updates = useUnreadReleases()
   const meButton = (
     <button type="button" className="m-top-me" aria-label={t('mobile.openMenu')} onClick={onOpenMenu}>
       {me && <Avatar name={me.displayName} seed={me.id} size={34} src={me.avatarUrl} />}
@@ -107,7 +109,7 @@ function TopBar({
       {/*
         * 子页面和搜索页自己有 h1（手机上画面里藏起来，标题显示在这里）。
         * 标签页（聊天、团队、动态、日历、更多）和电脑一样不画大标题（2026-12）：h1 只给读屏软件，
-        * 顶上一行是搜索框，聊天页右边多「新聊天」的笔，最右边是自己的头像
+        * 顶上一行是搜索框，聊天页右边多更新通知的铃铛和「新聊天」的笔，最右边是自己的头像
         */}
       {screen.kind === 'tab' ? (
         <>
@@ -117,6 +119,17 @@ function TopBar({
             <span className="name-clip">{t('search.placeholder')}</span>
           </Link>
           <div className="m-top-actions">
+            {chats && (
+              // 更新通知的铃铛：电脑上在竖栏下面，手机上点了是整页
+              <Link
+                to="/updates"
+                className="icon-button m-top-round m-top-bell"
+                aria-label={updates ? t('releases.bellUnread', { n: updates }) : t('releases.bell')}
+              >
+                <BellIcon />
+                <RailBadge count={updates} />
+              </Link>
+            )}
             {chats && (
               // 聊天页：「新聊天」（聊天列表接住这个事件打开选人框）
               <button
@@ -158,7 +171,7 @@ function TabBar({ teams, active }: { teams: Team[]; active: MobileTab }) {
       ? [{ tab: 'teams' as const, to: '/teams', label: t('mobile.tabs.teams'), count: teamsUnread, icon: <UsersIcon /> }]
       : []),
     { tab: 'calendar', to: '/calendar', label: t('mobile.tabs.calendar'), count: 0, icon: <CalendarIcon /> },
-    { tab: 'activity', to: '/activity', label: t('mobile.tabs.activity'), count: activity, icon: <BellIcon /> },
+    { tab: 'activity', to: '/activity', label: t('mobile.tabs.activity'), count: activity, icon: <AtIcon /> },
     { tab: 'more', to: '/more', label: t('mobile.tabs.more'), count: 0, icon: <MoreIcon /> },
   ]
   const at = tabs.findIndex((item) => item.tab === active)

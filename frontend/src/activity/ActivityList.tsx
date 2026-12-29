@@ -20,7 +20,7 @@ import { ErrorNotice } from '../ui/ErrorNotice'
 import { ActivityRow } from './ActivityRow'
 
 // 「未读」是改版前就有的，改版后照样保留
-const FILTERS: ActivityFilter[] = ['all', 'unread', 'mentions', 'reactions', 'invites', 'teams', 'updates']
+const FILTERS: ActivityFilter[] = ['all', 'unread', 'mentions', 'reactions', 'invites', 'teams']
 
 /**
  * 动态列表（2026-12 改版草图）：标题「动态」和「全部标为已读」，筛选「全部 / @我 N / 回应 / 日程邀请 / 团队」，

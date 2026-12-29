@@ -5,7 +5,7 @@ import { AdminPage, PlatformPage } from './app/lazyPages'
 import { RootLayout } from './app/RootLayout'
 import { GuestOnly, HomeRedirect, RequireAdminConsole, RequireAuth, RequirePlatformAdmin, RequireSuperadmin } from './app/guards'
 import { ActivityPage } from './activity/ActivityPage'
-import { ReleasesPage } from './activity/ReleasesPage'
+import { OldReleasesRedirect, ReleasesPage } from './releases/ReleasesPage'
 import { CalendarPage } from './calendar/CalendarPage'
 import { ChatHome } from './chat/ChatHome'
 import { ChatsPage } from './chat/ChatsPage'
@@ -53,8 +53,9 @@ export const routes: RouteObject[] = [
         children: [
           // 「动态」：左栏是动态列表，点开一条后右边是那个会话（频道和聊天用同一个会话页，地址不同）
           { path: '/activity', element: <ActivityPage /> },
-          // 所有的更新内容（动态里点一条更新、「关于」里点版本）
-          { path: '/activity/updates', element: <ReleasesPage /> },
+          // 所有的更新内容（铃铛里「看全部更新」、手机上点铃铛、「关于」里点版本、点通知）；以前在「动态」里，旧地址跳过去
+          { path: '/updates', element: <ReleasesPage /> },
+          { path: '/activity/updates', element: <OldReleasesRedirect /> },
           { path: '/activity/c/:conversationId', element: <ConversationPage /> },
           { path: '/activity/t/:teamId/c/:conversationId', element: <ConversationPage /> },
           { path: '/chat', element: <ChatsPage /> },

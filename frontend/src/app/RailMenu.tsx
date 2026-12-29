@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Link, useMatch, useNavigate } from 'react-router'
 import { useLogout, useMe } from '../api/account'
+import { useUnreadReleases } from '../api/releases'
 import { RailPresence } from '../chat/PresencePicker'
 import { Avatar } from '../ui/Avatar'
 import { LogOutIcon, SidebarToggleIcon } from '../ui/icons'
@@ -38,10 +39,13 @@ export function RailMe() {
 export function RailToggle({ className }: { className: string }) {
   const { t } = useTranslation()
   const collapsed = useRailCollapsed()
+  // 收起来看不到铃铛：有没读的更新通知时按钮上一个小点
+  const dot = useUnreadReleases() > 0 && collapsed
   const label = collapsed ? t('teams.expandSidebar') : t('teams.collapseSidebar')
   return (
-    <button type="button" className={className} data-tip={label} aria-label={label} aria-expanded={!collapsed} onClick={toggleRail}>
+    <button type="button" className={className} data-tip={label} aria-label={dot ? `${label}，${t('releases.hasNew')}` : label} aria-expanded={!collapsed} onClick={toggleRail}>
       <SidebarToggleIcon />
+      {dot && <span className="rail-toggle-dot" aria-hidden="true" />}
     </button>
   )
 }

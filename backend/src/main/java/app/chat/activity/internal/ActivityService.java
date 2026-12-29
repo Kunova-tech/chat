@@ -27,10 +27,9 @@ class ActivityService {
     private static final int BATCH = 100;
     static final int KEEP_PER_USER = 500;
     static final Duration KEEP_FOR = Duration.ofDays(30);
-    /** 筛选：全部、没读的，其他每个只看一种动态（@我、回应、日程邀请、被加进团队、更新内容） */
+    /** 筛选：全部、没读的，其他每个只看一种动态（@我、回应、日程邀请、被加进团队） */
     static final Map<String, String> KIND_FILTERS = Map.of(
-        "mentions", "mention", "reactions", "reaction", "invites", "calendar_invite", "teams", "team_added",
-        "updates", "release");
+        "mentions", "mention", "reactions", "reaction", "invites", "calendar_invite", "teams", "team_added");
 
     private final ActivityRepository repository;
     private final ActivityResolver resolver;
@@ -48,7 +47,7 @@ class ActivityService {
     ActivityPage list(UUID userId, String filter, String before) {
         var effective = filter == null || filter.isBlank() ? "all" : filter;
         if (!effective.equals("all") && !effective.equals("unread") && !KIND_FILTERS.containsKey(effective)) {
-            throw ApiException.invalidField("filter", "invalid", "filter must be all, unread, mentions, reactions, invites, teams or updates");
+            throw ApiException.invalidField("filter", "invalid", "filter must be all, unread, mentions, reactions, invites or teams");
         }
         var kind = KIND_FILTERS.get(effective);
         var cursor = Cursor.decode(before);

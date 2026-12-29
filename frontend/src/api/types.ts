@@ -513,6 +513,8 @@ export type RealtimeEvent =
   | { type: 'calendar.changed'; conversationId: null; seq: null; occurredAt: string; data: { eventId: string } }
   /** 贴纸包变了（packId），或者我的面板变了（packId 为 null）：重新拉 */
   | { type: 'stickers.changed'; conversationId: null; seq: null; occurredAt: string; data: { packId: string | null } }
+  /** 更新内容发布了、改了、删了，或者我在别的设备上读了：重新拉 */
+  | { type: 'releases.changed'; conversationId: null; seq: null; occurredAt: string; data: Record<string, never> }
   | { type: 'activity.created'; conversationId: null; seq: null; occurredAt: string; data: ActivityItem }
   | { type: 'activity.read'; conversationId: null; seq: null; occurredAt: string; data: ActivityReadChange }
   /** 只对自己删了消息、清空了聊天：和那些消息有关的动态没了 */

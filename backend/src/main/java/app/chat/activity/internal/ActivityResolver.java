@@ -6,7 +6,6 @@ import app.chat.activity.internal.ActivityDtos.EventRef;
 import app.chat.activity.internal.ActivityDtos.FileRef;
 import app.chat.activity.internal.ActivityDtos.MessageRef;
 import app.chat.activity.internal.ActivityDtos.Person;
-import app.chat.activity.internal.ActivityDtos.ReleaseRef;
 import app.chat.activity.internal.ActivityDtos.TeamRef;
 import app.chat.activity.internal.ActivityRepository.Row;
 import app.chat.calendar.EventLookup;
@@ -16,7 +15,6 @@ import app.chat.conversation.ConversationAccess.ConversationBrief;
 import app.chat.conversation.MessageLookup;
 import app.chat.conversation.MessageLookup.MessageBrief;
 import app.chat.file.DriveLookup;
-import app.chat.identity.ReleaseLookup;
 import app.chat.identity.UserDirectory;
 import app.chat.identity.UserSummary;
 import app.chat.team.TeamMembership;
@@ -45,18 +43,15 @@ class ActivityResolver {
     private final ConversationAccess conversations;
     private final UserDirectory users;
     private final DriveLookup drive;
-    private final ReleaseLookup releases;
 
     ActivityResolver(MessageLookup messages, EventLookup events, TeamMembership teams,
-                     ConversationAccess conversations, UserDirectory users, DriveLookup drive,
-                     ReleaseLookup releases) {
+                     ConversationAccess conversations, UserDirectory users, DriveLookup drive) {
         this.messages = messages;
         this.events = events;
         this.teams = teams;
         this.conversations = conversations;
         this.users = users;
         this.drive = drive;
-        this.releases = releases;
     }
 
     /** userId 的这些条目里他现在还看得到的（顺序不变）。 */
@@ -99,7 +94,7 @@ class ActivityResolver {
 
     private record Context(Map<UUID, MessageBrief> messages, Map<UUID, ConversationBrief> conversations,
                            Map<UUID, EventBrief> events, Map<UUID, String> teamNames, Map<UUID, UserSummary> people,
-                           Map<UUID, DriveLookup.Item> files, Map<UUID, ReleaseLookup.Brief> releases) {
+                           Map<UUID, DriveLookup.Item> files) {
     }
 
     private Context load(List<Row> rows, Function<Row, UUID> eventViewer) {
@@ -125,8 +120,7 @@ class ActivityResolver {
         var files = new HashMap<UUID, DriveLookup.Item>();
         filesByViewer.forEach((viewer, ids) -> files.putAll(drive.visible(viewer, ids)));
         return new Context(messages.briefs(messageIds), conversations.briefs(conversationIds), briefs,
-            teams.names(teamIds), users.findAll(actorIds), files,
-            releases.briefs(ids(rows, Row::releaseId)));
+            teams.names(teamIds), users.findAll(actorIds), files);
     }
 
     private static Set<UUID> ids(List<Row> rows, Function<Row, UUID> pick) {
@@ -144,9 +138,6 @@ class ActivityResolver {
         if (row.driveItemId() != null) {
             return context.files().containsKey(row.driveItemId());
         }
-        if (row.releaseId() != null) {
-            return context.releases().containsKey(row.releaseId());
-        }
         return row.teamId() != null && context.teamNames().containsKey(row.teamId());
     }
 
@@ -157,7 +148,7 @@ class ActivityResolver {
         if (row.aboutMessage()) {
             return myConversations.contains(row.conversationId());
         }
-        if (row.eventId() != null || row.driveItemId() != null || row.releaseId() != null) {
+        if (row.eventId() != null || row.driveItemId() != null) {
             return true;
         }
         return teams.roleOf(row.teamId(), userId).isPresent();
@@ -193,12 +184,7 @@ class ActivityResolver {
             var f = context.files().get(row.driveItemId());
             file = new FileRef(f.id(), f.name(), f.folder());
         }
-        ReleaseRef release = null;
-        if (row.releaseId() != null) {
-            var r = context.releases().get(row.releaseId());
-            release = new ReleaseRef(r.id(), r.version(), r.title(), r.titleEn(), r.count());
-        }
         return new ActivityView(row.id(), row.kind(), row.createdAt(), row.read(), actor, conversation, message,
-            row.emoji(), event, team, file, release);
+            row.emoji(), event, team, file);
     }
 }

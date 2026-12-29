@@ -1,134 +1,372 @@
-/* 更新内容：动态里点开的页面（activity/ReleasesPage.tsx）和管理后台写的地方（admin/UpdatesTab.tsx） */
-.page.releases-page {
-  max-width: 720px;
-  padding: 24px 28px 40px;
+/* 更新内容：竖栏的铃铛和面板（releases/RailBell.tsx）、整页（ReleasesPage.tsx）、管理后台写的地方（admin/UpdatesTab.tsx、ReleaseEditor.tsx） */
+
+/* 铃铛和下面的退出登录隔开一点：退出登录点了就退，别点错 */
+.rail-bell {
+  position: relative;
+  margin-bottom: 12px;
 }
 
-.releases-page > .page-title {
-  margin-bottom: 12px;
-  font-size: 20px;
+/* 竖栏收起来看不到铃铛：有没读的更新时收起按钮上一个小点 */
+.rail-toggle,
+.titlebar-toggle {
+  position: relative;
+}
+
+.rail-toggle-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--deep);
+  border-radius: 50%;
+  box-sizing: content-box;
+  background: var(--mention);
+}
+
+.rail-bell .rail-badge,
+.m-top-bell .rail-badge {
+  background: var(--mention);
+}
+
+.m-top-bell {
+  position: relative;
+}
+
+.bell-panel {
+  position: fixed;
+  left: calc(var(--rail-w, 60px) + 14px);
+  bottom: 14px;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, calc(100vw - var(--rail-w, 60px) - 28px));
+  max-height: min(640px, calc(100vh - 28px - var(--titlebar-h, 44px)));
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  background: var(--card-solid);
+  color: var(--mist);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
+
+.bell-panel:focus {
+  outline: none;
+}
+
+.bell-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 10px 10px 18px;
+}
+
+.bell-head h2 {
+  font-size: var(--text-lg);
   letter-spacing: normal;
 }
 
-.release {
-  padding: 16px 0;
+.bell-list {
+  flex: 1;
+  min-height: 0;
+  padding: 0 10px 4px;
+  overflow-y: auto;
 }
 
-.release + .release {
+.bell-foot {
+  padding: 10px 14px 14px;
   border-top: 1px solid var(--line);
 }
 
-.release-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0 0 4px;
-  letter-spacing: normal;
-}
-
-.release-version {
-  font-size: var(--text-lg);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.release-date {
-  color: var(--slate);
-  font-size: var(--text-sm);
-  font-weight: 500;
-}
-
-.release-mark {
-  padding: 0 8px;
-  border-radius: 99px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: var(--text-xs);
-  font-weight: 650;
-  line-height: 20px;
-}
-
-.release-items {
+/* 铃铛里的一条 */
+.news-list {
+  display: grid;
+  gap: 8px;
   margin: 0;
-  padding: 0;
+  padding: 0 0 8px;
   list-style: none;
 }
 
-.release-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 8px 0;
-}
-
-.release-text {
+.news {
   min-width: 0;
-  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
 }
 
-.release-title {
-  font-weight: 650;
-  line-height: 1.45;
-}
-
-.release-detail {
-  color: var(--slate);
-  font-size: var(--text-sm);
-  line-height: 1.5;
-}
-
-.release-tag {
-  flex: none;
-  margin-top: 1px;
-  padding: 0 8px;
-  border-radius: 6px;
-  font-size: var(--text-xs);
-  font-weight: 650;
-  line-height: 20px;
-  white-space: nowrap;
-}
-
-.release-tag.is-new {
+.news.is-unread {
   background: var(--violet-soft);
-  color: var(--accent-text);
 }
 
-.release-tag.is-better {
-  background: color-mix(in srgb, var(--ok) 15%, transparent);
-  color: var(--ok);
+.news-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 0;
+  padding: 12px;
+  border: 0;
+  border-radius: var(--r-card);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
 }
 
-.release-tag.is-fixed {
-  background: color-mix(in srgb, var(--warn) 16%, transparent);
-  color: var(--warn);
+button.news-head {
+  cursor: pointer;
 }
 
-/* 动态列表里更新那条的「头像」：礼物图标 */
-.activity-release {
+button.news-head:hover {
+  background: var(--hover);
+}
+
+button.news-head:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: -2px;
+}
+
+.release-gift {
+  flex: none;
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
   background: var(--key-on);
   color: var(--key-on-icon);
 }
 
-.activity-home-mobile .activity-release {
-  width: 40px;
-  height: 40px;
+.release-gift svg {
+  width: 18px;
+  height: 18px;
 }
 
-/* 写更新：左边版本列表、中间写、右边预览。每一栏自己滚 */
-.updates {
+.news-text {
+  flex: 1;
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr) minmax(0, 340px);
+  min-width: 0;
+}
+
+.news-title {
+  font-weight: 650;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.news-when {
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.news-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-text);
+}
+
+.news-chevron {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--slate);
+  transition: transform 0.15s var(--ease);
+}
+
+[aria-expanded='true'] > .news-chevron {
+  transform: rotate(180deg);
+}
+
+.news-body {
+  padding: 2px 16px 14px;
+}
+
+/* 一篇的内容 */
+.release-section {
+  margin: 0 0 8px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.release-closing {
+  margin: 12px 0 0;
+  color: var(--slate);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.release-ghost {
+  color: var(--slate);
+}
+
+.rich-text {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.rich-text p,
+.rich-text ul,
+.rich-text ol,
+.rich-text blockquote {
+  margin: 0 0 8px;
+}
+
+.rich-text h3 {
+  margin: 12px 0 4px;
+  font-size: var(--text-md);
+  font-weight: 700;
+  letter-spacing: normal;
+}
+
+.rich-text > :first-child {
+  margin-top: 0;
+}
+
+.rich-text > :last-child {
+  margin-bottom: 0;
+}
+
+.rich-text ul,
+.rich-text ol {
+  padding-left: 22px;
+}
+
+.rich-text ul {
+  list-style: disc;
+}
+
+.rich-text ol {
+  list-style: decimal;
+}
+
+.rich-text li + li {
+  margin-top: 4px;
+}
+
+.rich-text blockquote {
+  padding-left: 12px;
+  border-left: 3px solid var(--line-strong);
+  color: var(--slate);
+}
+
+.rich-text a {
+  color: var(--accent-text);
+  font-weight: inherit;
+  text-decoration: underline;
+}
+
+/* 卡片：最新一条左边绿色，其余紫色，草稿黄色 */
+.release-card {
+  padding: 16px 18px 12px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--violet);
+  border-radius: var(--r-card);
+  background: var(--card);
+}
+
+.release-card.is-latest {
+  border-left-color: var(--ok);
+}
+
+.release-card.is-draft {
+  border-left-color: var(--warn);
+}
+
+.release-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.release-head h2 {
+  min-width: 0;
+  font-size: var(--text-lg);
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+
+.release-pill {
+  flex: none;
+  padding: 0 9px;
+  border-radius: 99px;
+  background: var(--violet-soft);
+  color: var(--accent-text);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 22px;
+}
+
+.release-pill.is-latest {
+  background: color-mix(in srgb, var(--ok) 15%, transparent);
+  color: var(--ok);
+}
+
+.is-draft .release-pill {
+  background: color-mix(in srgb, var(--warn) 16%, transparent);
+  color: var(--warn);
+}
+
+.release-actions {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.release-actions .release-delete {
+  color: var(--danger);
+}
+
+.release-inner {
+  margin: 12px 0 10px;
+  padding: 14px 16px;
+  border-radius: var(--r-control);
+  background: var(--key-panel);
+}
+
+.release-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+/* 整页 */
+.page.releases-page {
+  max-width: 820px;
+  padding: 24px 28px 40px;
+}
+
+.releases-page > .page-title {
+  margin-bottom: 16px;
+  font-size: 20px;
+  letter-spacing: normal;
+}
+
+.releases-page > .release-card + .release-card {
+  margin-top: 14px;
+}
+
+.app-mobile .releases-page {
+  padding: 8px 16px 32px;
+}
+
+.releases-page > .news-all {
+  display: flex;
+  width: fit-content;
+  margin: 0 0 8px auto;
+}
+
+/* 管理后台的「更新内容」分页 */
+.updates {
   flex: 1;
   min-height: 0;
-}
-
-.updates > section {
-  min-width: 0;
+  padding: 18px 22px 24px;
   overflow-y: auto;
 }
 
@@ -136,68 +374,128 @@
   padding: 24px;
 }
 
+.updates > * {
+  max-width: 900px;
+}
+
+.updates-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.updates-search {
+  position: relative;
+  flex: 1 1 200px;
+  display: flex;
+  align-items: center;
+  max-width: 340px;
+  margin: 0 0 0 auto;
+}
+
+.updates-search > svg {
+  position: absolute;
+  left: 12px;
+  color: var(--slate);
+  pointer-events: none;
+}
+
+.updates-search input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px 0 36px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
+  background: var(--field);
+  color: var(--mist);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+
+.updates-notice {
+  margin-bottom: 14px;
+}
+
 .updates-list {
   display: grid;
-  align-content: start;
-  gap: 2px;
-  padding: 16px 8px;
-  border-right: 1px solid var(--line);
+  gap: 14px;
 }
 
-.updates-list .platform-item {
-  gap: 8px;
-  width: 100%;
-  min-height: 44px;
-  border: 0;
-  background: none;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+.updates-list > * {
+  min-width: 0;
 }
 
-.updates-list .platform-item:hover {
-  background: var(--hover);
+.updates-empty {
+  padding: 40px 0;
+  color: var(--slate);
+  text-align: center;
 }
 
-.updates-list .platform-item[aria-current='page'] {
-  background: var(--sel);
+.updates-count {
+  width: fit-content;
+  margin: 16px auto 0;
+  padding: 0 12px;
+  border-radius: 99px;
+  background: var(--key-panel);
+  color: var(--slate);
+  font-size: var(--text-sm);
+  line-height: 26px;
 }
 
-.updates-list .platform-item-count {
-  font-size: var(--text-xs);
+.app-mobile .updates {
+  padding: 8px 0 24px;
 }
 
-.updates-list-version {
-  flex: 1;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+/* 写更新的弹窗：左边写、右边预览，中间那块自己滚 */
+.release-dialog.dialog {
+  width: min(1080px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  background: var(--card-solid);
 }
 
-.updates-edit {
-  padding: 18px 22px 24px;
-}
-
-.updates-head,
-.updates-row-head {
+.release-dialog[open] {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
 }
 
-.updates-row-head {
+.release-dialog > .dialog-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 22px 24px 18px;
+}
+
+.release-dialog .dialog-actions {
   align-items: center;
+  margin-top: 16px;
 }
 
-.updates-version {
-  font-size: var(--text-xl);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: normal;
+.release-hint {
+  flex: 1 1 180px;
+  color: var(--warn);
+  font-size: var(--text-sm);
 }
 
-.updates-why {
-  margin-top: 4px;
+.release-hint.is-error {
+  color: var(--danger);
+}
+
+.release-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+}
+
+.release-language {
+  margin-left: auto;
+}
+
+.release-note {
   color: var(--slate);
   font-size: var(--text-sm);
 }
@@ -230,113 +528,205 @@
   color: var(--mist);
 }
 
-.updates-row {
+.release-columns {
+  flex: 1;
   display: grid;
-  gap: 8px;
-  margin-top: 14px;
-  padding: 12px 0 14px;
-  border-top: 1px solid var(--line);
+  grid-template-columns: 6fr 5fr;
+  gap: 16px;
+  min-height: 0;
 }
 
-.updates-row .input {
-  height: 42px;
+.release-pane {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  overflow-y: auto;
 }
 
-.updates-big {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: fit-content;
-  margin-top: 16px;
-  color: var(--slate);
+.release-pane > * {
+  min-width: 0;
+}
+
+.release-pane > h3 {
+  font-size: var(--text-md);
+  letter-spacing: normal;
+}
+
+.release-field {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  color: var(--mist);
   font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.release-field em {
+  margin-left: 6px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-style: normal;
+  font-weight: 500;
+}
+
+.release-field .input {
+  height: 42px;
+  font-weight: 400;
+}
+
+.release-preview {
+  background: var(--key-panel);
+}
+
+.rich-editor {
+  min-width: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
+  background: var(--field);
+  overflow: hidden;
+}
+
+.rich-editor:focus-within {
+  border-color: var(--violet);
+}
+
+.rich-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rich-tools button,
+.rich-tools select {
+  height: 30px;
+  margin: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--key-icon);
+  font: inherit;
   cursor: pointer;
 }
 
-.updates-big input {
-  width: 16px;
-  height: 16px;
-  accent-color: var(--accent);
+.rich-tools button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  padding: 0;
 }
 
-.updates-actions {
+.rich-tools select {
+  padding: 0 4px;
+  font-size: var(--text-sm);
+}
+
+.rich-tools option {
+  background: var(--card-solid);
+  color: var(--mist);
+}
+
+.rich-tools svg {
+  width: 17px;
+  height: 17px;
+}
+
+.rich-tools button:hover,
+.rich-tools select:hover {
+  background: var(--key-hover);
+}
+
+.rich-tools button[aria-pressed='true'] {
+  background: var(--key-on);
+  color: var(--key-on-icon);
+}
+
+.rich-link {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
-  margin: 18px 0 12px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
 }
 
-.updates-preview {
-  padding: 18px 16px;
-  border-left: 1px solid var(--line);
+.rich-link .input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  height: 36px;
 }
 
-.updates-preview-title {
-  margin-bottom: 10px;
+.rich-link .field-error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.rich-area {
+  position: relative;
+  min-height: 170px;
+  max-height: 340px;
+  padding: 12px 14px;
+  font-size: var(--text-md);
+  font-weight: 400;
+  outline: none;
+  overflow-y: auto;
+}
+
+.rich-area.is-empty::before {
+  content: attr(data-placeholder);
+  position: absolute;
   color: var(--slate);
-  font-size: var(--text-sm);
-  font-weight: 650;
+  pointer-events: none;
 }
 
-.updates-preview-card {
-  padding: 2px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--card-solid);
-}
-
-.updates-preview-card > .updates-why {
-  padding: 12px 0 14px;
-}
-
-/* 窄一点的窗口：预览放到下面 */
-@media (max-width: 1180px) {
-  .updates {
-    grid-template-columns: 180px minmax(0, 1fr);
-    grid-template-rows: auto auto;
+/* 窄窗口：预览放到下面，两块一起滚 */
+@media (max-width: 900px) {
+  .release-columns {
+    grid-template-columns: minmax(0, 1fr);
     overflow-y: auto;
   }
 
-  .updates > section {
+  .release-pane {
     overflow: visible;
   }
+}
 
-  .updates-list {
-    grid-row: 1 / 3;
+/* 手机：弹窗整屏 */
+@media (max-width: 760px) {
+  .release-dialog.dialog {
+    width: 100vw;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
   }
 
-  .updates-preview {
-    border-left: 0;
+  .release-dialog > .dialog-body {
+    padding: max(16px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom));
   }
-}
 
-/* 手机：从上往下，版本列表横着滑 */
-.app-mobile .updates {
-  display: block;
-}
+  /* 提示单独一行，三个按钮放得进一排 */
+  .release-hint {
+    flex-basis: 100%;
+  }
 
-.app-mobile .updates > .updates-list {
-  display: flex;
-  gap: 6px;
-  padding: 0 0 8px;
-  border: 0;
-  overflow-x: auto;
-}
+  .updates-choices button {
+    min-height: 40px;
+  }
 
-.app-mobile .updates-list .platform-item {
-  flex: none;
-  width: auto;
-}
+  .rich-tools button,
+  .rich-tools select {
+    height: 38px;
+  }
 
-.app-mobile .updates-edit,
-.app-mobile .updates-preview {
-  padding: 12px 0;
-}
-
-.app-mobile .updates-choices button {
-  min-height: 40px;
-}
-
-.app-mobile .releases-page {
-  padding: 8px 16px 32px;
+  .rich-tools button {
+    width: 38px;
+  }
 }

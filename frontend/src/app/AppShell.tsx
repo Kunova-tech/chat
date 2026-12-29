@@ -18,7 +18,8 @@ import { NewChatDialog } from '../chat/NewChatDialog'
 import { useRealtime } from '../chat/useRealtime'
 import { useWarmOfficeLater } from '../chat/warmOffice'
 import { useShotSuggestions } from '../chat/useShotSuggestions'
-import { BellIcon, CalendarIcon, ChatIcon, FolderIcon, ShieldIcon, UsersIcon } from '../ui/icons'
+import { AtIcon, CalendarIcon, ChatIcon, FolderIcon, ShieldIcon, UsersIcon } from '../ui/icons'
+import { RailBell } from '../releases/RailBell'
 import { setRailInShell, useRailCollapsed } from './railCollapse'
 import { RailMe, RailSignOut, RailToggle } from './RailMenu'
 import { useAccountPreferences } from '../lib/accountPreferences'
@@ -218,7 +219,7 @@ function Rail({
         ]
       : []),
     { key: 'calendar', to: '/calendar', label: t('calendar.title'), icon: <CalendarIcon />, current: inCalendar, unread: 0 },
-    { key: 'activity', to: '/activity', label: t('activity.title'), icon: <BellIcon />, current: inActivity, unread: activity },
+    { key: 'activity', to: '/activity', label: t('activity.title'), icon: <AtIcon />, current: inActivity, unread: activity },
     { key: 'files', to: '/files', label: t('files.title'), icon: <FolderIcon />, current: inFiles, unread: 0 },
     // 管理员和超级管理员：「管理」（超级管理员的「所有公司」也在里面）
     ...(admin || platformAdmin
@@ -234,8 +235,9 @@ function Rail({
       {!collapsed && (
         <>
           <RailApps apps={apps} />
-          {/* 最下面：退出登录、自己的头像（点了进设置），和改版前一样 */}
+          {/* 最下面：更新通知的铃铛、退出登录、自己的头像（点了进设置），和改版前一样 */}
           <div className="rail-bottom">
+            <RailBell />
             <RailSignOut />
             <RailMe />
           </div>
