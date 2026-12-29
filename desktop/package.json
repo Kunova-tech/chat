@@ -1,6 +1,6 @@
 {
   "name": "chat-desktop",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "private": true,
   "description": "Chat",
   "author": "Chat",
@@ -14,7 +14,8 @@
     "icons": "electron scripts/make-icons.cjs",
     "dist:mac": "npm ls --omit=dev --all --silent && npm run build && electron-builder --mac --publish never",
     "postdist:mac": "node scripts/mac-manifest.cjs",
-    "icons:mac": "electron scripts/make-icons.cjs --mac"
+    "icons:mac": "electron scripts/make-icons.cjs --mac",
+    "snip-emoji": "electron scripts/make-snip-emoji.cjs"
   },
   "build": {
     "appId": "app.chat.desktop",

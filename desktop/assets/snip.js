@@ -11,6 +11,7 @@ const size = $('size')
 const bar = $('bar')
 const opts = $('opts')
 const tip = $('tip')
+const emojiPanel = $('emoji')
 const textEl = $('text')
 const ring = $('ring')
 const mag = $('mag')
@@ -19,18 +20,18 @@ const magc = $('magc')
 const LABELS = {
   'zh-CN': {
     pos: '坐标', hex: '色值', copyHex: '按 Ctrl+C 复制色值',
-    rect: '矩形', ellipse: '椭圆', arrow: '箭头', pen: '画笔', mosaic: '马赛克', text: '文字',
+    rect: '矩形', ellipse: '椭圆', emoji: '表情', recent: '最近用过', allEmoji: '全部表情', arrow: '箭头', pen: '画笔', mosaic: '马赛克', text: '文字',
     undo: '撤销 (Ctrl+Z)', save: '保存为图片 (Ctrl+S)', pin: '钉在桌面（图片浮在最上面，双击关掉）', scroll: '长截图（框好后滚动往下截）', ocr: '提取文字', cancel: '退出截图 (Esc)',
-    chat: '发到聊天', chatTip: '在聊天输入框里打开，可以再写几句一起发',
-    done: '完成', doneCopy: '复制到剪贴板 (Enter、双击)', doneChat: '放进输入框，也复制到剪贴板 (Enter、双击)',
+    chatTip: '发到聊天（放进输入框，可以再写几句一起发）',
+    doneCopy: '完成，复制到剪贴板 (Enter、双击)', doneChat: '完成，放进输入框，也复制到剪贴板 (Enter、双击)',
     sizes: ['细', '中', '粗'], color: '颜色',
   },
   en: {
     pos: 'LOC', hex: 'HEX', copyHex: 'Press Ctrl+C to copy color value',
-    rect: 'Rectangle', ellipse: 'Ellipse', arrow: 'Arrow', pen: 'Pen', mosaic: 'Mosaic', text: 'Text',
+    rect: 'Rectangle', ellipse: 'Ellipse', emoji: 'Emoji', recent: 'Recent', allEmoji: 'All emoji', arrow: 'Arrow', pen: 'Pen', mosaic: 'Mosaic', text: 'Text',
     undo: 'Undo (Ctrl+Z)', save: 'Save as image (Ctrl+S)', pin: 'Pin to screen (stays on top, double-click to close)', scroll: 'Scrolling screenshot (scroll down to extend)', ocr: 'Extract text', cancel: 'Quit (Esc)',
-    chat: 'Send to chat', chatTip: 'Open it in the chat box to add a message',
-    done: 'Done', doneCopy: 'Copy to clipboard (Enter, double-click)', doneChat: 'Put in the message box and copy (Enter, double-click)',
+    chatTip: 'Send to chat (opens in the message box)',
+    doneCopy: 'Done, copy to clipboard (Enter, double-click)', doneChat: 'Done, put in the message box and copy (Enter, double-click)',
     sizes: ['Thin', 'Medium', 'Thick'], color: 'Color',
   },
 }
@@ -43,6 +44,13 @@ const COLORS = ['#f2384a', '#ffc53d', '#30a46c', '#3e8ef7', '#ffffff', '#1c2024'
 const STROKE = [2, 4, 7]
 const BRUSH = [16, 22, 32] // 和微信一样（在微信 4.2.1 上量的），格子也是
 const BLOCK = 9 // 马赛克一格多大，不跟着笔刷变
+// 箭头三档（CSS 像素）：箭头多长、多宽，杆子在箭头那头多粗。尾巴是尖的。在微信 4.2.1 上量的
+const ARROW = [
+  { head: 11, wide: 8.5, shaft: 3.2 },
+  { head: 26, wide: 21, shaft: 7.8 },
+  { head: 48, wide: 37, shaft: 13.7 },
+]
+const EMOJI = 60 // 表情刚贴上去多大，也是照微信
 const FONT = [16, 22, 30]
 const FONT_FAMILY = '"Microsoft YaHei", "Segoe UI", sans-serif'
 const MAG = 130 // 放大镜多大（CSS 像素）
@@ -90,7 +98,7 @@ const point = (e) => ({ x: clamp(e.clientX, 0, W()), y: clamp(e.clientY, 0, H())
 function imgPoint(p) {
   return { x: clamp(p.x, sel.x, sel.x + sel.w) * ratio, y: clamp(p.y, sel.y, sel.y + sel.h) * ratio }
 }
-const onUi = (t) => t instanceof Node && (bar.contains(t) || opts.contains(t) || t === textEl || box.contains(t))
+const onUi = (t) => t instanceof Node && (bar.contains(t) || opts.contains(t) || emojiPanel.contains(t) || t === textEl || box.contains(t))
 
 /** 鼠标下面最上层的那个窗口（选区格式） */
 function windowAt(p) {
@@ -138,6 +146,7 @@ function hits(s, p, inner) {
   const b = { x: s.x1, y: s.y1 }
   if (s.type === 'arrow') return segmentDistance(p, a, b) <= near
   const r = rectFrom(a, b)
+  if (s.type === 'emoji') return inside(r, p)
   if (s.type === 'rect') return inside(grown(r, near), p) && (inner || !inside(grown(r, -near), p))
   if (s.type === 'ellipse') {
     const rx = r.w / 2
@@ -155,7 +164,7 @@ function hits(s, p, inner) {
 /** 按现在拿着的工具，这个标注能不能动 */
 function movable(s) {
   if (s.type === 'mosaic' || tool === 'pen' || tool === 'mosaic') return false
-  return tool !== 'arrow' || s.type === 'arrow' || s.type === 'text'
+  return tool !== 'arrow' || s.type === 'arrow' || s.type === 'text' || s.type === 'emoji'
 }
 
 /**
@@ -179,16 +188,16 @@ function moved(s, dx, dy) {
 
 const CURSORS = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', w: 'ew-resize', e: 'ew-resize' }
 
-/** 改大小的小方块在哪（真实像素）：框和椭圆是四角、四边中间，箭头是两头；画笔、文字没有 */
+/** 改大小的小方块在哪（真实像素）：框和椭圆是四角、四边中间，表情只有四角，箭头是两头；画笔、文字没有 */
 function handlesOf(s) {
   if (s.type === 'arrow') return [{ id: 'from', x: s.x0, y: s.y0 }, { id: 'to', x: s.x1, y: s.y1 }]
-  if (s.type !== 'rect' && s.type !== 'ellipse') return []
+  if (s.type !== 'rect' && s.type !== 'ellipse' && s.type !== 'emoji') return []
   const r = rectFrom({ x: s.x0, y: s.y0 }, { x: s.x1, y: s.y1 })
   const list = []
   for (const v of ['n', '', 's']) {
     for (const h of ['w', '', 'e']) {
       // 太短的边中间不放，不然挤满了没地方按住挪
-      if ((!v && !h) || (!v && r.h < 40 * ratio) || (!h && r.w < 40 * ratio)) continue
+      if ((!v && !h) || (s.type === 'emoji' && (!v || !h)) || (!v && r.h < 40 * ratio) || (!h && r.w < 40 * ratio)) continue
       list.push({ id: v + h, x: r.x + (h === 'w' ? 0 : h === 'e' ? r.w : r.w / 2), y: r.y + (v === 'n' ? 0 : v === 's' ? r.h : r.h / 2) })
     }
   }
@@ -247,6 +256,13 @@ function resized(s, id, dx, dy, shift) {
   const r = rectFrom({ x: s.x0, y: s.y0 }, { x: s.x1, y: s.y1 })
   const west = id.includes('w')
   const north = id.includes('n')
+  if (s.type === 'emoji') {
+    // 一直是正方形：对面的角不动，横竖哪边拉得多跟哪边
+    const side = Math.max(8 * ratio, r.w + Math.max(west ? -dx : dx, north ? -dy : dy))
+    const x = west ? r.x + r.w - side : r.x
+    const y = north ? r.y + r.h - side : r.y
+    return { ...s, x0: x, y0: y, x1: x + side, y1: y + side }
+  }
   const next = {
     ...s,
     x0: west ? r.x + r.w : r.x,
@@ -316,28 +332,25 @@ function drawShape(ctx, s) {
     ctx.ellipse((s.x0 + s.x1) / 2, (s.y0 + s.y1) / 2, Math.abs(s.x1 - s.x0) / 2, Math.abs(s.y1 - s.y0) / 2, 0, 0, Math.PI * 2)
     ctx.stroke()
   } else if (s.type === 'arrow') {
-    // 线 + 实心箭头，箭头大小跟着粗细走
-    const dx = s.x1 - s.x0
-    const dy = s.y1 - s.y0
-    const len = Math.hypot(dx, dy)
+    // 一整块：尾巴是尖的，越往箭头越粗（和微信一样）；太短时整个按比例缩小
+    const len = Math.hypot(s.x1 - s.x0, s.y1 - s.y0)
     if (len >= 1) {
-      const ux = dx / len
-      const uy = dy / len
-      const head = Math.min(len, Math.max(12 * ratio, s.width * 4.5))
-      const half = head * 0.42
-      const bx = s.x1 - ux * head
-      const by = s.y1 - uy * head
+      const a = ARROW[s.size]
+      const k = Math.min(ratio, len / a.head)
+      const ux = (s.x1 - s.x0) / len
+      const uy = (s.y1 - s.y0) / len
+      // along：离箭尖多远；side：离中线多远
+      const at = (along, side) => [s.x1 - ux * along - uy * side, s.y1 - uy * along + ux * side]
+      const outline = [[len, 0.5 * k], [a.head * k, (a.shaft * k) / 2], [a.head * k, (a.wide * k) / 2], [0, 0]]
       ctx.beginPath()
-      ctx.moveTo(s.x0, s.y0)
-      ctx.lineTo(s.x1 - ux * head * 0.6, s.y1 - uy * head * 0.6)
-      ctx.stroke()
-      ctx.beginPath()
-      ctx.moveTo(s.x1, s.y1)
-      ctx.lineTo(bx - uy * half, by + ux * half)
-      ctx.lineTo(bx + uy * half, by - ux * half)
+      for (const [along, side] of outline) ctx.lineTo(...at(along, side))
+      for (const [along, side] of outline.slice(0, -1).reverse()) ctx.lineTo(...at(along, -side))
       ctx.closePath()
       ctx.fill()
     }
+  } else if (s.type === 'emoji') {
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(s.image, s.x0, s.y0, s.x1 - s.x0, s.y1 - s.y0)
   } else if (s.type === 'pen') {
     strokePath(ctx, s.points)
   } else if (s.type === 'mosaic') {
@@ -390,6 +403,12 @@ function render() {
   if (sel && shapes[active] && (!drag || drag.kind === 'shape')) {
     sc.fillStyle = '#8a69e8'
     sc.strokeStyle = '#fff'
+    if (shapes[active].type === 'emoji') {
+      const r = rectFrom({ x: shapes[active].x0, y: shapes[active].y0 }, { x: shapes[active].x1, y: shapes[active].y1 })
+      sc.setLineDash([4, 3])
+      sc.strokeRect(r.x / ratio, r.y / ratio, r.w / ratio, r.h / ratio)
+      sc.setLineDash([])
+    }
     for (const h of handlesOf(shapes[active])) {
       const p = { x: h.x / ratio, y: h.y / ratio }
       if (!inside(sel, p)) continue
@@ -478,7 +497,7 @@ const hideMag = () => (mag.style.display = 'none')
 
 function buildOpts() {
   opts.replaceChildren()
-  if (!tool) return
+  if (!tool || tool === 'emoji') return
   const mosaic = tool === 'mosaic'
   L.sizes.forEach((label, i) => {
     const b = document.createElement('button')
@@ -525,6 +544,7 @@ function placeBar() {
   if (!sel || (drag && drag.kind !== 'draw' && drag.kind !== 'shape')) {
     bar.style.display = 'none'
     opts.style.display = 'none'
+    emojiPanel.style.display = 'none'
     return
   }
   bar.style.display = 'flex'
@@ -539,7 +559,8 @@ function placeBar() {
     if (top < 8) top = clamp(sel.y + sel.h - bh - 8, 8, H() - bh - 8)
   }
   Object.assign(bar.style, { left: `${left}px`, top: `${top}px` })
-  if (!tool) {
+  placeEmoji(left, top, bh)
+  if (!tool || tool === 'emoji') {
     opts.style.display = 'none'
     return
   }
@@ -549,6 +570,17 @@ function placeBar() {
   let otop = below ? top + bh + 6 : top - oh - 6
   if (otop + oh > H() - 8 || otop < 8) otop = below ? top - oh - 6 : top + bh + 6
   Object.assign(opts.style, { left: `${clamp(left, 8, W() - ow - 8)}px`, top: `${otop}px` })
+}
+
+/** 表情面板在工具条上面，放不下放下面 */
+function placeEmoji(left, top, bh) {
+  emojiPanel.style.display = tool === 'emoji' && emojiPanel.childElementCount ? 'flex' : 'none'
+  if (tool !== 'emoji') return
+  const w = emojiPanel.offsetWidth
+  const h = emojiPanel.offsetHeight
+  const above = top - h - 6
+  const y = above >= 8 ? above : Math.min(top + bh + 6, H() - h - 8)
+  Object.assign(emojiPanel.style, { left: `${clamp(left, 8, W() - w - 8)}px`, top: `${Math.max(8, y)}px` })
 }
 
 function refreshBar() {
@@ -565,6 +597,84 @@ function setTool(next) {
   buildOpts()
   refreshBar()
   updateCursor(null)
+  if (tool === 'emoji') void openEmoji()
+}
+
+// —— 表情 ——
+
+const RECENT = 'snip:emoji' // 最近用过的表情，记在本机
+let emojiLoad = null
+let pickedAt = 0
+
+/** 表情图片（snip-emoji.js，3 MB 左右）：第一次点「表情」才读，不拖慢截图 */
+function loadEmoji() {
+  emojiLoad ??= new Promise((resolve) => {
+    const script = document.createElement('script')
+    script.src = 'snip-emoji.js'
+    script.onload = () => resolve(new Map(window.SNIP_EMOJI))
+    script.onerror = () => resolve(new Map())
+    document.head.append(script)
+  })
+  return emojiLoad
+}
+
+function recentEmoji() {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT) ?? '[]')
+    return Array.isArray(list) ? list.filter((k) => typeof k === 'string').slice(0, 10) : []
+  } catch {
+    return []
+  }
+}
+
+async function openEmoji() {
+  const all = await loadEmoji()
+  if (tool !== 'emoji') return
+  const section = (title, keys) => {
+    if (!keys.length) return []
+    const p = document.createElement('p')
+    p.textContent = title
+    const grid = document.createElement('div')
+    grid.className = 'grid'
+    for (const key of keys) {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.setAttribute('aria-label', String.fromCodePoint(...key.split('-').map((h) => parseInt(h, 16))))
+      const img = document.createElement('img')
+      img.alt = ''
+      img.src = all.get(key)
+      b.append(img)
+      b.addEventListener('click', () => void pickEmoji(key, img))
+      grid.append(b)
+    }
+    return [p, grid]
+  }
+  emojiPanel.replaceChildren(...section(L.recent, recentEmoji().filter((k) => all.has(k))), ...section(L.allEmoji, [...all.keys()]))
+  emojiPanel.scrollTop = 0
+  placeBar()
+}
+
+/** 贴在选区正中；正中已经有一个没挪开的，往右下错开一点。贴好就能挪、拉四角改大小 */
+async function pickEmoji(key, img) {
+  await img.decode().catch(() => undefined)
+  if (tool !== 'emoji' || !sel || busy || !img.naturalWidth) return
+  pickedAt = performance.now()
+  try {
+    localStorage.setItem(RECENT, JSON.stringify([key, ...recentEmoji().filter((k) => k !== key)].slice(0, 10)))
+  } catch {
+    // 记不住就算了
+  }
+  const side = Math.min(EMOJI, sel.w, sel.h) * ratio
+  let x = (sel.x + sel.w / 2) * ratio - side / 2
+  let y = (sel.y + sel.h / 2) * ratio - side / 2
+  const step = 14 * ratio
+  while (shapes.some((s) => s.type === 'emoji' && Math.abs(s.x0 - x) < 2 && Math.abs(s.y0 - y) < 2) && x + side + step <= (sel.x + sel.w) * ratio && y + side + step <= (sel.y + sel.h) * ratio) {
+    x += step
+    y += step
+  }
+  commitShapes([...shapes, { type: 'emoji', image: img, x0: x, y0: y, x1: x + side, y1: y + side }])
+  setTool(null)
+  active = shapes.length - 1
 }
 
 // —— 文字 ——
@@ -634,7 +744,7 @@ function updateCursor(p) {
   const onText = t && p && inside(grown({ x: t.x, y: t.y, w: t.width, h: t.height }, GRAB), p)
   if (handle) c = CURSORS[handle] ?? 'pointer'
   else if (p && (onText || shapeAt(p) >= 0)) c = 'move'
-  else if (sel && p && inside(sel, p)) c = tool === 'text' ? 'text' : tool === 'mosaic' ? 'none' : tool ? 'crosshair' : shapes.length ? 'default' : 'move'
+  else if (sel && p && inside(sel, p)) c = tool === 'text' ? 'text' : tool === 'mosaic' ? 'none' : tool === 'emoji' ? 'default' : tool ? 'crosshair' : shapes.length ? 'default' : 'move'
   else if (sel && (tool || shapes.length)) c = 'default'
   document.body.style.cursor = c
   placeRing()
@@ -687,6 +797,10 @@ window.addEventListener('pointerdown', (e) => {
     drag = { kind: 'shape', index: grabbed, handle, start: p, before: shapes, moving: false }
   } else if (wasEditing && tool !== 'text') {
     return
+  } else if (sel && tool === 'emoji') {
+    // 点了面板外面：收起表情面板
+    setTool(null)
+    return
   } else if (sel && tool && inside(sel, p)) {
     if (tool === 'text') {
       e.preventDefault()
@@ -697,7 +811,7 @@ window.addEventListener('pointerdown', (e) => {
     if (tool === 'pen' || tool === 'mosaic') {
       current = { type: tool, points: [ip], color, width: (tool === 'mosaic' ? BRUSH[brushIdx] : STROKE[sizeIdx]) * ratio }
     } else {
-      current = { type: tool, x0: ip.x, y0: ip.y, x1: ip.x, y1: ip.y, color, width: STROKE[sizeIdx] * ratio }
+      current = { type: tool, x0: ip.x, y0: ip.y, x1: ip.x, y1: ip.y, color, width: STROKE[sizeIdx] * ratio, size: sizeIdx }
     }
     drag = { kind: 'draw' }
   } else if (sel && !tool && !shapes.length && inside(sel, p)) {
@@ -813,7 +927,8 @@ window.addEventListener('pointerup', (e) => {
 
 // 双击选区：完成（和微信一样）
 window.addEventListener('dblclick', (e) => {
-  if (sel && !tool && !onUi(e.target) && inside(sel, point(e))) finish('copy')
+  // 选表情时连点了两下，第二下落在选区上的不算
+  if (sel && !tool && !onUi(e.target) && inside(sel, point(e)) && performance.now() - pickedAt > 600) finish('copy')
 })
 
 // 右键：有选区就清掉（标注一起清），重新框；没有就退出（和微信一样）
@@ -911,7 +1026,7 @@ function showTip(target) {
 }
 const hideTip = () => (tip.style.display = 'none')
 
-for (const panel of [bar, opts]) {
+for (const panel of [bar, opts, emojiPanel]) {
   // 点按钮不抢键盘焦点：回车、Ctrl+Z 这些快捷键照常有效
   panel.addEventListener('mousedown', (e) => e.preventDefault())
   panel.addEventListener('pointerover', (e) => {
@@ -950,8 +1065,6 @@ function applyLabels() {
   label($('cancel'), L.cancel)
   label($('chat'), L.chatTip)
   label($('done'), fromChat ? L.doneChat : L.doneCopy)
-  $('chatLabel').textContent = L.chat
-  $('doneLabel').textContent = L.done
 }
 
 /** 外壳给的窗口位置，去掉不对的 */

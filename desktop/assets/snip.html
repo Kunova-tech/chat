@@ -2,7 +2,7 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src data:" />
     <title>Chat</title>
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #000; cursor: crosshair; user-select: none;
@@ -34,15 +34,15 @@
       #maginfo #magtip { margin-top: 3px; color: rgb(255 255 255 / 0.62); }
       .panel { position: fixed; display: none; align-items: center; gap: 2px; padding: 4px; border-radius: 10px; background: #1b2236;
         box-shadow: 0 6px 24px rgb(0 0 0 / 0.4); cursor: default; }
-      .panel button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 34px; height: 34px;
+      .panel button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 38px; height: 38px;
         padding: 0 8px; border: 0; border-radius: 8px; cursor: pointer; background: transparent; color: #e6e9f2;
         font: inherit; font-size: 13px; font-weight: 600; }
       .panel button:hover:not(:disabled) { background: rgb(255 255 255 / 0.1); }
       .panel button.active { background: rgb(138 105 232 / 0.35); color: #fff; }
       .panel button:disabled { opacity: 0.35; cursor: default; }
-      .panel button.primary { background: #8a69e8; color: #fff; padding: 0 12px; }
-      .panel button.primary:hover { background: #7b58df; }
-      .panel svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 2;
+      #cancel { color: #ff6369; }
+      #done { color: #a78bfa; }
+      .panel svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6;
         stroke-linecap: round; stroke-linejoin: round; }
       .sep { width: 1px; height: 20px; margin: 0 4px; background: rgb(255 255 255 / 0.18); }
       /* 粗细：三个大小不同的圆点；颜色：色块 */
@@ -50,6 +50,13 @@
       #opts button.color { min-width: 26px; height: 26px; padding: 0; margin: 0 1px; }
       #opts button.color i { display: block; width: 16px; height: 16px; border-radius: 4px; border: 1px solid rgb(255 255 255 / 0.35); }
       #opts button.color.active { background: transparent; box-shadow: 0 0 0 2px #fff inset; }
+      /* 表情：一格格的图，最近用过的在最上面 */
+      #emoji { flex-direction: column; align-items: stretch; width: 424px; max-height: 380px; padding: 6px 8px 8px; box-sizing: border-box;
+        overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.3) transparent; }
+      #emoji p { margin: 6px 4px 4px; color: rgb(255 255 255 / 0.62); font-size: 12px; }
+      #emoji .grid { display: grid; grid-template-columns: repeat(10, 1fr); }
+      #emoji button { min-width: 0; padding: 0; }
+      #emoji img { width: 26px; height: 26px; }
       /* 马赛克的笔刷圆圈，代替鼠标箭头：半透明的灰圆，边上亮一点（和微信一样） */
       #ring { position: fixed; display: none; translate: -50% -50%; box-sizing: border-box; border: 1.5px solid rgb(224 224 227 / 0.75);
         border-radius: 50%; background: rgb(205 205 205 / 0.5); background-clip: padding-box; pointer-events: none; }
@@ -74,25 +81,26 @@
     <textarea id="text" spellcheck="false" rows="1"></textarea>
     <div id="ring"></div>
     <div id="bar" class="panel" role="toolbar">
-      <button type="button" data-tool="rect"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1.5" /></svg></button>
-      <button type="button" data-tool="ellipse"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="7" /></svg></button>
-      <button type="button" data-tool="arrow"><svg viewBox="0 0 24 24"><path d="M5 19 19 5M10 5h9v9" /></svg></button>
-      <button type="button" data-tool="pen"><svg viewBox="0 0 24 24"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" /></svg></button>
-      <button type="button" data-tool="mosaic"><svg viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M4 4h5v5H4zM15 4h5v5h-5zM9.5 9.5h5v5h-5zM4 15h5v5H4zM15 15h5v5h-5z" /></svg></button>
-      <button type="button" data-tool="text"><svg viewBox="0 0 24 24"><path d="M5 7V5h14v2M12 5v14M9 19h6" /></svg></button>
+      <button type="button" data-tool="rect"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="1" /></svg></button>
+      <button type="button" data-tool="ellipse"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /></svg></button>
+      <button type="button" data-tool="emoji"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" /><path d="M7.5 13.5h9a4.5 4.5 0 0 1-9 0zM9 9v.8M15 9v.8" /></svg></button>
+      <button type="button" data-tool="arrow"><svg viewBox="0 0 24 24"><path d="M5 19 19 5M8.5 5H19v10.5" /></svg></button>
+      <button type="button" data-tool="pen"><svg viewBox="0 0 24 24"><path d="M4.5 19.5l1-4.5L16.7 3.8a1.6 1.6 0 0 1 2.3 0l1.2 1.2a1.6 1.6 0 0 1 0 2.3L9 18.5zM14.5 6l3.5 3.5" /></svg></button>
+      <button type="button" data-tool="mosaic"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="1.5" /><path stroke="none" fill="currentColor" d="M6 6h2.4v2.4h-2.4zM10.8 6h2.4v2.4h-2.4zM15.6 6h2.4v2.4h-2.4zM8.4 8.4h2.4v2.4h-2.4zM13.2 8.4h2.4v2.4h-2.4zM6 10.8h2.4v2.4h-2.4zM10.8 10.8h2.4v2.4h-2.4zM15.6 10.8h2.4v2.4h-2.4zM8.4 13.2h2.4v2.4h-2.4zM13.2 13.2h2.4v2.4h-2.4zM6 15.6h2.4v2.4h-2.4zM10.8 15.6h2.4v2.4h-2.4zM15.6 15.6h2.4v2.4h-2.4z" /></svg></button>
+      <button type="button" data-tool="text"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="1.5" /><path d="M8 9.2V8h8v1.2M12 8v8.2M10.5 16.2h3" /></svg></button>
       <span class="sep"></span>
-      <button type="button" id="undo" disabled><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5" /><path d="M4 9h11a5 5 0 0 1 0 10h-3" /></svg></button>
+      <button type="button" id="ocr"><svg viewBox="0 0 24 24"><path d="M3.5 8V5a1.5 1.5 0 0 1 1.5-1.5h3M16 3.5h3A1.5 1.5 0 0 1 20.5 5v3M20.5 16v3a1.5 1.5 0 0 1-1.5 1.5h-3M8 20.5H5A1.5 1.5 0 0 1 3.5 19v-3M7.5 9.5h9M12 7.5v2M14.8 9.5c-.7 3.2-3 5.5-6.8 7M9.2 9.5c.7 3.2 3 5.5 6.8 7" /></svg></button>
+      <button type="button" id="scroll"><svg viewBox="0 0 24 24"><path d="M4.5 9V5A1.5 1.5 0 0 1 6 3.5h12A1.5 1.5 0 0 1 19.5 5v4M4.5 15v4A1.5 1.5 0 0 0 6 20.5h12a1.5 1.5 0 0 0 1.5-1.5v-4M4.5 11.5v1M19.5 11.5v1M12 7v10M9.5 9.3 12 6.8l2.5 2.5M9.5 14.7l2.5 2.5 2.5-2.5" /></svg></button>
       <span class="sep"></span>
-      <button type="button" id="save"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg></button>
-      <button type="button" id="scroll"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="13" rx="1.5" /><path d="M9 20l3 2 3-2M12 16v6" /></svg></button>
-      <button type="button" id="ocr"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 9h8M12 9v7" /></svg></button>
-      <span class="sep"></span>
-      <button type="button" id="pin"><svg viewBox="0 0 24 24"><path d="M9 4h6l-1 6 3 3H7l3-3zM12 13v7" /></svg></button>
-      <button type="button" id="cancel"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
-      <button type="button" id="chat"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.8 7L4 20l1.2-4.4A8 8 0 1 1 21 12z" /></svg><span id="chatLabel"></span></button>
-      <button type="button" id="done" class="primary"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10" /></svg><span id="doneLabel"></span></button>
+      <button type="button" id="undo" disabled><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h11a4.5 4.5 0 0 1 0 9H6" /></svg></button>
+      <button type="button" id="save"><svg viewBox="0 0 24 24"><path d="M8 8H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V9a1 1 0 0 0-1-1h-3M12 3.5v11.5M8.5 11.5 12 15l3.5-3.5" /></svg></button>
+      <button type="button" id="pin"><svg viewBox="0 0 24 24"><path d="M8.5 3.5h7M9.5 3.5v5.5L6.5 12.5V14h11v-1.5L14.5 9V3.5M12 14v6.5" /></svg></button>
+      <button type="button" id="chat"><svg viewBox="0 0 24 24"><path d="M13.5 5 21 11.5 13.5 18v-3.8C8.5 14.2 5.5 15.5 3 19c.5-6 4-10 10.5-10.3z" /></svg></button>
+      <button type="button" id="cancel"><svg viewBox="0 0 24 24"><path d="M5.5 5.5l13 13M18.5 5.5l-13 13" /></svg></button>
+      <button type="button" id="done"><svg viewBox="0 0 24 24"><path d="M4 12.5l5.5 5.5L20.5 6.5" /></svg></button>
     </div>
     <div id="opts" class="panel" role="toolbar"></div>
+    <div id="emoji" class="panel"></div>
     <div id="tip"></div>
     <script src="snip.js"></script>
   </body>
