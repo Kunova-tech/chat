@@ -41,7 +41,7 @@ test('notes to self: create from the list, send text and a photo, see it on anot
   await row.click()
   await expect(a).toHaveURL(/\/chat\/c\/[0-9a-f-]+$/)
   const notesUrl = new URL(a.url()).pathname
-  await expect(a.getByRole('heading', { name: '我的笔记' })).toBeVisible()
+  await expect(a.getByRole('heading', { name: '我的笔记', level: 1 })).toBeVisible()
   await expect(a.getByText('只有你看得到')).toBeVisible()
   await expect(a.getByRole('button', { name: '语音通话' })).toHaveCount(0)
   await shot(a, 'notes-2-empty')
