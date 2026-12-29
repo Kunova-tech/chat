@@ -72,8 +72,10 @@ test('rows keep their size while dragged past taller ones', async ({ browser, re
   // 子话题在自己那一组里换位置
   await drag('儿子', '女儿', 'above', 'd4-subtopic-up')
   await order('爸爸', '儿子', '女儿', '妈妈')
-  // 没有话题的频道拖过有话题的频道
-  await drag('邻居', '爷爷', (await link('邻居').boundingBox())!.y > (await link('爷爷').boundingBox())!.y ? 'above' : 'below', 'd5-channel')
+  // 没有话题的频道拖过有话题的频道。谁在上面看系统怎么排中文名（Windows 和 Linux 不一样）：
+  // 往下拖要过了整块的一半才换位，所以拖到那一块的最后一行（妈妈）
+  const neighbourBelow = (await link('邻居').boundingBox())!.y > (await link('爷爷').boundingBox())!.y
+  await (neighbourBelow ? drag('邻居', '爷爷', 'above', 'd5-channel') : drag('邻居', '妈妈', 'below', 'd5-channel'))
 
   // 手机：长按拿起话题，拖过工作组那一大块
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale: 'zh-CN' })

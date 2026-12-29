@@ -84,6 +84,8 @@ test('subtopics stay in their workgroup, roll up unread, and open from a long pr
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await expect(p.getByRole('menuitem', { name: '新子话题' })).toBeVisible()
   await shot(p, '7-phone-menu')
+  // 松手后 50 毫秒内的点击会被拖动库吞掉（免得拖完误点）；人点不了这么快，测试等一下
+  await p.waitForTimeout(150)
   await p.getByRole('menuitem', { name: '新子话题' }).click()
   const sheet = p.getByRole('dialog', { name: '在「活动策划」里新建子话题' })
   await sheet.getByLabel('子话题名').fill('场地')

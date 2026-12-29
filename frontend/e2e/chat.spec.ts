@@ -76,8 +76,13 @@ test('two people chat in real time: message, mention, reaction, quote reply, edi
   await expect(messageRow(b.page, '收到，今晚看').locator('.quote')).toContainText('（周五前）')
   await editedB.locator('.msg-edited').click()
   const historyB = b.page.getByRole('dialog', { name: '编辑记录' })
-  await expect(historyB.getByRole('listitem')).toHaveCount(2)
-  await expect(historyB.getByRole('listitem').last()).toContainText('原文')
+  // 一页一版：先是现在的，往后翻一页是原文
+  const versionB = historyB.getByRole('article')
+  await expect(historyB.locator('.edit-history-count')).toHaveText('1 / 2')
+  await expect(versionB).toContainText('（周五前）')
+  await historyB.getByRole('button', { name: '更早一版' }).click()
+  await expect(versionB).toContainText('原文')
+  await expect(versionB).not.toContainText('（周五前）')
   await historyB.press('Escape')
 
   // 5. 陈晨撤回：王芳 1 秒内看到「撤回了一条消息」，回复还在，引用显示原消息已撤回
