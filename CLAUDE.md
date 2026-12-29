@@ -54,6 +54,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
   Mac 版（ADR-0033）同一套代码按 `IS_MAC` 分：ad-hoc 签名不公证、在 GitHub Actions「Desktop (Mac)」上打 universal dmg，
   只提示更新（`/desktop/mac/latest-mac.json`，`src/macUpdate.ts`）；preload 在 Mac 上不给 `setTitleBarTheme`、开机后台运行。
   Mac 截图（ADR-0034，⌥A）：同一套框选页面，截屏、找窗口、框网页、提取文字由 `native/mac/snap.swift` 编的 `chat-snap` 做，只能在 GitHub 的 Mac 机器上编和自检，真用要在真 Mac 上试。
+  下载列表（0.8.0 起）：外壳 `downloadBook.ts` 记着，前端 `desktop/DownloadsButton.tsx`、`FileDownload.tsx`；聊天里新加的文件下载键用 `FileDownload`，才有进度和「已下载」。
 - 安卓 App 外壳（ADR-0020）：`mobile/`，Capacitor 打开线上网页。原生代码在 `mobile/android/app/src/main/java/app/chat/mobile/`
   （`ChatShellPlugin.java` 是网页能调的接口，网页那边 `frontend/src/native/bridge.ts`，两边一起改；`push/`、`lock/`、`share/`、`call/`、`update/`；
   别的 App 复制的图片 `clip/ClipboardImage.java`（0.13.0，先只看剪贴板说明、点了才读，网页 `native/clipboardImage.ts` 和输入框上方的 `chat/PasteCopiedImage.tsx`；模拟器上测要用 `-no-window` 开，不然电脑的剪贴板会把图片盖掉）；

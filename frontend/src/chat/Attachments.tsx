@@ -2,6 +2,9 @@ import { Fragment, useCallback, useContext, useState, type ReactNode } from 'rea
 import { useTranslation } from 'react-i18next'
 import { attachmentUrl, fileUrl, formatSize, thumbnailUrl } from '../api/files'
 import type { Attachment, Message } from '../api/types'
+import { desktop } from '../desktop/bridge'
+import { useDownloadOf } from '../desktop/downloads'
+import { FileDownload, FileDownloadNote } from '../desktop/FileDownload'
 import { DownloadIcon, FileIcon } from '../ui/icons'
 import { startAttachmentDrag } from './dragAttachment'
 import { ImageGallery, isAudioFile, isMediaAttachment } from './imageGallery'
@@ -209,25 +212,18 @@ function AttachmentBlock({ voices, rounds, media, files, lang, imageButton, onOp
                 onClick={() => opener.open(a, { messageId: source.id, seq: source.seq, senderId: source.senderId, sentAt: source.createdAt })}>
                 <FileFace file={a} lang={lang} />
               </button>
-              <a className="attachment-file-get" href={attachmentUrl(a)} download={a.fileName} title={t('chat.download')}
-                aria-label={t('shared.downloadName', { name: a.fileName })}>
-                <DownloadIcon className="attachment-file-download" />
-              </a>
+              <FileDownload url={attachmentUrl(a)} name={a.fileName} className="attachment-file-get" />
             </div>
           )
         }
+        if (!upload) return <DownloadCard key={keyOf(a)} file={a} lang={lang} />
         return (
-          <a key={keyOf(a)} data-attachment-id={upload ? undefined : a.id} className={`attachment-file${upload ? ' is-uploading' : ''}`} href={upload ? undefined : fileUrl(a.id, true)}
-            download={upload ? undefined : a.fileName} title={upload ? undefined : t('chat.download')}>
+          <a key={keyOf(a)} className="attachment-file is-uploading">
             <FileFace file={a} lang={lang} />
-            {upload ? (
-              <span className={`attachment-file-progress${upload.failed ? ' is-failed' : ''}`} role="progressbar"
-                aria-label={a.fileName} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(upload)}>
-                {upload.failed ? '!' : `${percent(upload)}%`}
-              </span>
-            ) : (
-              <DownloadIcon className="attachment-file-download" />
-            )}
+            <span className={`attachment-file-progress${upload.failed ? ' is-failed' : ''}`} role="progressbar"
+              aria-label={a.fileName} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(upload)}>
+              {upload.failed ? '!' : `${percent(upload)}%`}
+            </span>
           </a>
         )
       })}
@@ -235,9 +231,43 @@ function AttachmentBlock({ voices, rounds, media, files, lang, imageButton, onOp
   )
 }
 
-/** 文件卡片左边：图标、名字、多大 */
+/**
+ * 在聊天里打不开的文件（zip 这些）：点整张卡片就是下载。
+ * 桌面版里正在下的只有右边的圆键能点（取消），下好了点哪里都是在文件夹里选中它
+ */
+function DownloadCard({ file, lang }: { file: Attachment; lang: string }) {
+  const { t } = useTranslation()
+  const url = fileUrl(file.id, true)
+  const download = useDownloadOf(url)
+  if (!download) {
+    return (
+      <a data-attachment-id={file.id} className="attachment-file" href={url} download={file.fileName} title={t('chat.download')}>
+        <FileFace file={file} lang={lang} />
+        <DownloadIcon className="attachment-file-download" />
+      </a>
+    )
+  }
+  const saved = download.state === 'done' && !download.missing
+  return (
+    <div data-attachment-id={file.id} className="attachment-file is-openable">
+      {saved ? (
+        <button type="button" className="attachment-file-open" title={t('downloads.show')} onClick={() => desktop?.showDownload?.(download.id)}>
+          <FileFace file={file} lang={lang} />
+        </button>
+      ) : (
+        <span className="attachment-file-open is-still">
+          <FileFace file={file} lang={lang} />
+        </span>
+      )}
+      <FileDownload url={url} name={file.fileName} className="attachment-file-get" />
+    </div>
+  )
+}
+
+/** 文件卡片左边：图标、名字、多大（桌面版还有下了多少、已下载） */
 function FileFace({ file, lang }: { file: Attachment; lang: string }) {
   const { t } = useTranslation()
+  const download = useDownloadOf(attachmentUrl(file))
   return (
     <>
       <span className="attachment-file-icon" aria-hidden="true">
@@ -247,8 +277,8 @@ function FileFace({ file, lang }: { file: Attachment; lang: string }) {
       <span className="attachment-file-text">
         <span className="attachment-file-name">{file.fileName}</span>
         <span className="attachment-file-size">
-          {formatSize(file.size, lang)}
-          {(file.version ?? 1) > 1 && ` · ${t('drive.versions.number', { n: file.version })}`}
+          <FileDownloadNote download={download} lang={lang}
+            size={formatSize(file.size, lang) + ((file.version ?? 1) > 1 ? ` · ${t('drive.versions.number', { n: file.version })}` : '')} />
         </span>
       </span>
     </>

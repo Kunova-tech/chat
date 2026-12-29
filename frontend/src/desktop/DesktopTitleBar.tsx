@@ -6,6 +6,8 @@ import { useRailInShell } from '../app/railCollapse'
 import { RailToggle } from '../app/RailMenu'
 import { LogoMark } from '../ui/Logo'
 import { desktop } from './bridge'
+import { DownloadsButton } from './DownloadsButton'
+import { hasDownloads } from './downloads'
 import { TitleBarSearch } from './TitleBarSearch'
 import '../styles/titlebar.css'
 
@@ -15,7 +17,7 @@ export const hasDesktopTitleBar = typeof desktop?.setTitleBarTheme === 'function
 const currentTheme = (): 'dark' | 'light' => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark')
 
 /**
- * 桌面版顶部的标题栏：左边是收起竖栏的按钮（登录页这些地方是标志），中间搜索框（只在聊天、团队和搜索页里有；搜所有聊天和频道），右边空出来给 Windows 画最小化、最大化、关闭。
+ * 桌面版顶部的标题栏：左边是收起竖栏的按钮（登录页这些地方是标志），中间搜索框（只在聊天、团队和搜索页里有；搜所有聊天和频道），右边是下载按钮（0.8.0 起的外壳），再右边空出来给 Windows 画最小化、最大化、关闭。
  * 整条可以拖动窗口、双击最大化；搜索框不行。深浅色变了告诉外壳，系统按钮跟着换颜色。
  */
 export function DesktopTitleBar() {
@@ -57,12 +59,12 @@ export function DesktopTitleBar() {
           <span>{t('app.name')}</span>
         </span>
       )}
-      {here ? (
-        <>
-          <TitleBarSearch />
-          <span />
-        </>
-      ) : null}
+      {here && <TitleBarSearch />}
+      {inShell && hasDownloads && (
+        <span className="titlebar-end">
+          <DownloadsButton place="titlebar" />
+        </span>
+      )}
     </header>
   )
 }

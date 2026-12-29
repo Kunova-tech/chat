@@ -1,0 +1,313 @@
+/* 桌面版的下载：标题栏的按钮和列表（desktop/DownloadsButton.tsx）、文件卡片上的进度（desktop/FileDownload.tsx） */
+
+/* 标题栏第三格，靠右，挨着最小化 */
+.titlebar-end {
+  grid-column: 3;
+  justify-self: end;
+  display: flex;
+  margin-right: 6px;
+}
+
+.downloads-button {
+  position: relative;
+}
+
+.titlebar-toggle.downloads-button > svg {
+  width: 18px;
+  height: 18px;
+}
+
+.titlebar-toggle.downloads-button.is-current {
+  color: var(--mist);
+  background: var(--sel);
+}
+
+.downloads-dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--violet);
+}
+
+/* 一圈进度，图标在中间 */
+.download-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  color: var(--mist);
+}
+
+.download-ring > svg {
+  grid-area: 1 / 1;
+  width: 14px;
+  height: 14px;
+}
+
+.download-ring > svg:first-child {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.download-ring-track,
+.download-ring-bar {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 3;
+}
+
+.download-ring-bar {
+  stroke: var(--violet);
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.3s linear;
+}
+
+.download-ring.is-unknown > svg:first-child {
+  animation: download-turn 1.1s linear infinite;
+}
+
+@keyframes download-turn {
+  from {
+    transform: rotate(-90deg);
+  }
+  to {
+    transform: rotate(270deg);
+  }
+}
+
+/* 文件卡片右边的圆键，和下载键一样大 */
+.file-download-key {
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.file-download-key .download-ring {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--key-quiet);
+}
+
+.file-download-key .download-ring > svg:not(:first-child) {
+  width: 16px;
+  height: 16px;
+}
+
+.file-download-key:hover :is(.download-ring, .attachment-file-download) {
+  background: var(--hover);
+}
+
+.attachment-file-open.is-still {
+  cursor: default;
+}
+
+.download-ok {
+  color: var(--ok);
+}
+
+.download-bad {
+  color: var(--danger);
+}
+
+.download-count,
+.downloads-meta {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 列表：样子和更新通知的面板一样 */
+.downloads-panel {
+  position: fixed;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  width: min(360px, calc(100vw - 24px));
+  max-height: min(520px, calc(100vh - 64px));
+  border: 1px solid var(--line-strong);
+  border-radius: 20px;
+  background: var(--card-solid);
+  color: var(--mist);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+  -webkit-app-region: no-drag;
+}
+
+.downloads-panel:focus {
+  outline: none;
+}
+
+.downloads-panel.is-titlebar {
+  top: 46px;
+  right: 12px;
+}
+
+.downloads-panel.is-rail {
+  left: calc(var(--rail-w, 60px) + 14px);
+  bottom: 14px;
+}
+
+.downloads-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 10px 10px 6px 18px;
+}
+
+.downloads-head h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  letter-spacing: normal;
+}
+
+.downloads-empty {
+  margin: 0;
+  padding: 18px 24px 30px;
+  color: var(--slate);
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.downloads-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 8px 8px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.downloads-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.downloads-row {
+  cursor: pointer;
+}
+
+button.downloads-row:hover {
+  background: var(--hover);
+}
+
+button.downloads-row:focus-visible {
+  outline: 2px solid var(--violet);
+  outline-offset: -2px;
+}
+
+.downloads-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.downloads-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.downloads-meta {
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.downloads-meta.download-bad {
+  color: var(--danger);
+}
+
+.downloads-go {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: 6px;
+  color: var(--slate);
+}
+
+button.downloads-row:hover .downloads-go {
+  color: var(--mist);
+}
+
+.downloads-row.is-missing .file-badge {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+.downloads-row.is-missing .downloads-name {
+  color: var(--slate);
+  text-decoration: line-through;
+}
+
+.downloads-bar {
+  display: block;
+  height: 4px;
+  margin: 3px 0 2px;
+  border-radius: 2px;
+  background: var(--line-strong);
+  overflow: hidden;
+}
+
+.downloads-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--violet);
+  transition: width 0.3s linear;
+}
+
+.downloads-bar.is-unknown > span {
+  width: 30%;
+  animation: download-slide 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes download-slide {
+  to {
+    transform: translateX(233%);
+  }
+}
+
+.downloads-foot {
+  padding: 10px 14px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.downloads-foot svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .download-ring-bar,
+  .downloads-bar > span {
+    transition: none;
+  }
+
+  .download-ring.is-unknown > svg:first-child,
+  .downloads-bar.is-unknown > span {
+    animation: none;
+  }
+}

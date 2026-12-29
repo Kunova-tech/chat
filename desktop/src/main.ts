@@ -6,6 +6,7 @@ import {
   desktopCapturer,
   dialog,
   type DesktopCapturerSource,
+  type DownloadItem,
   globalShortcut,
   type IpcMainEvent,
   ipcMain,
@@ -26,6 +27,7 @@ import { isGoodMoment, parseAttempt, windowAfterInstall, type InstallAttempt } f
 import { autostartArgs, HIDDEN_FLAG, wantsAutostart, wantsBackground } from './autostart'
 import { clipboardShot } from './clipboardImage'
 import { createLockTracker } from './idle'
+import { randomUUID } from 'node:crypto'
 import { execFile, spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -70,6 +72,7 @@ import {
 } from './links'
 import { isNoticeKey, NoticeBook } from './notices'
 import { PendingPaths, savePathFor } from './downloads'
+import { DownloadBook, isOwner, sitePath } from './downloadBook'
 import { CHROMIUM_SWITCHES, newPids, parseUnthrottled } from './power'
 import { isNewerVersion, macDownloadUrl, macManifestUrl, parseMacManifest, type MacRelease } from './macUpdate'
 
@@ -103,11 +106,10 @@ let quitting = false
 let unread = 0
 /** Windows 版：已经下载好、等重启的新版本号；没有是 null */
 let readyVersion: string | null = null
-/** 判断现在能不能自己装新版本（autoInstall.ts）：打开以后有没有人用过、窗口什么时候开始看不见的、正在下载几个文件 */
+/** 判断现在能不能自己装新版本（autoInstall.ts）：打开以后有没有人用过、窗口什么时候开始看不见的 */
 const startedAt = Date.now()
 let used = false
 let hiddenSince: number | null = null
-let downloading = 0
 /** Mac 版：服务器上有更新的版本（菜单栏菜单里多一项「下载新版本」） */
 let macRelease: MacRelease | null = null
 let retryTimer: NodeJS.Timeout | undefined
@@ -214,6 +216,7 @@ function start() {
   createWindow()
   createTray()
   registerIpc()
+  registerDownloads()
   if (SNIP_SUPPORTED) registerSnip()
   handleDeepLink(pendingDeepLink ?? process.argv.find((a) => a.startsWith('chatapp://')))
   startAutoUpdate()
@@ -310,36 +313,164 @@ function lockDownPermissions() {
   )
 }
 
+const downloadsFile = () => path.join(app.getPath('userData'), 'downloads.json')
+let downloads = new DownloadBook()
+/** 现在登录的是谁（网页说的）：下的东西记在这个人名下 */
+let downloadOwner: string | null = null
+/** 还能取消、接着下的 */
+const liveDownloads = new Map<string, DownloadItem>()
+/** 点了重试、等 will-download 的：完整地址 → 记录 id */
+const retrying = new Map<string, string>()
+
+function saveDownloads() {
+  try {
+    fs.writeFileSync(downloadsFile(), downloads.serialize())
+  } catch {
+    debug('downloads: save failed')
+  }
+}
+
+/** 列表变了：告诉网页，任务栏按钮的进度跟着变 */
+function tellDownloads() {
+  if (quitting || !win || win.isDestroyed()) return
+  win.setProgressBar(downloads.taskbarProgress())
+  if (downloadOwner) win.webContents.send('downloads:changed', downloads.view(downloadOwner))
+}
+
+/** 下完的文件还在不在（可能被删掉、移走了） */
+async function checkDownloads() {
+  if (!downloadOwner) return
+  await Promise.all(
+    downloads.of(downloadOwner).filter((r) => r.state === 'done').map(async (r) => {
+      const missing = await fs.promises.access(r.path).then(() => false, () => true)
+      downloads.update(r.id, { missing })
+    }),
+  )
+}
+
 /**
  * 网页里的下载（消息右键「下载」「全部下载」、多选下载、看大图的下载按钮）不弹「另存为」，直接存进「下载」文件夹，
- * 任务栏按钮上显示进度，存好了发一条通知，点了在文件夹里选中它。不是自己网页发起的下载照 Electron 默认的问存哪
+ * 任务栏按钮上显示进度，存好了发一条通知，点了在文件夹里选中它。不是自己网页发起的下载照 Electron 默认的问存哪。
+ * 每一个都记进「下载」列表（downloadBook.ts），网页画出来，可以取消、重试
  */
 function saveDownloadsDirectly() {
+  try {
+    downloads = new DownloadBook(fs.readFileSync(downloadsFile(), 'utf8'))
+  } catch {
+    // 还没下过东西
+  }
   const pending = new PendingPaths()
   session.defaultSession.on('will-download', (_event, item, contents) => {
     if (!isFromApp(contents.getURL())) return
     const target = savePathFor(app.getPath('downloads'), item.getFilename(), (p) => pending.has(p) || fs.existsSync(p))
     pending.add(target)
-    downloading++
     item.setSavePath(target)
-    item.on('updated', () => {
-      const total = item.getTotalBytes()
-      win?.setProgressBar(total > 0 ? item.getReceivedBytes() / total : 2)
+
+    const from = item.getURLChain()[0] ?? item.getURL()
+    const id = retrying.get(from) ?? randomUUID()
+    retrying.delete(from)
+    const name = path.basename(target)
+    liveDownloads.set(id, item)
+    downloads.start({
+      id, owner: downloadOwner ?? 'unknown', url: sitePath(from, APP_URL), name, path: target, size: item.getTotalBytes(), at: Date.now(),
     })
-    item.once('done', (_e, state) => {
-      pending.delete(target)
-      downloading--
-      win?.setProgressBar(-1)
-      if (state === 'cancelled' || !Notification.isSupported()) return
-      const ok = state === 'completed'
+    saveDownloads()
+    tellDownloads()
+
+    const notify = (ok: boolean) => {
+      if (quitting || !Notification.isSupported()) return
       const notice = new Notification({
         title: ok ? text.downloaded() : text.downloadFailed(),
-        body: ok ? text.downloadedBody(path.basename(target)) : path.basename(target),
+        body: ok ? text.downloadedBody(name) : name,
         icon: path.join(ASSETS, 'icon.png'),
       })
       if (ok) notice.on('click', () => shell.showItemInFolder(target))
       notice.show()
+    }
+    const fail = () => {
+      if (downloads.get(id)?.state !== 'active') return
+      downloads.update(id, { state: 'failed' })
+      saveDownloads()
+      notify(false)
+    }
+    item.on('updated', (_e, state) => {
+      // 已经从这一条换成重新下的那个了
+      if (liveDownloads.get(id) !== item) return
+      if (state === 'interrupted') fail()
+      else downloads.update(id, { state: 'active', received: item.getReceivedBytes(), size: item.getTotalBytes() })
+      tellDownloads()
     })
+    item.once('done', (_e, state) => {
+      pending.delete(target)
+      if (liveDownloads.get(id) !== item) return
+      liveDownloads.delete(id)
+      if (state === 'completed') {
+        const received = item.getReceivedBytes()
+        downloads.update(id, { state: 'done', received, size: received, missing: false })
+        saveDownloads()
+        notify(true)
+      } else if (state === 'cancelled' && !quitting) {
+        downloads.remove(id)
+        saveDownloads()
+      } else fail()
+      tellDownloads()
+    })
+  })
+}
+
+/** 网页的「下载」列表：看、取消、重试、在文件夹里显示、清空记录 */
+function registerDownloads() {
+  const mine = (event: IpcMainEvent, id: unknown) => {
+    const record = isFromApp(event.senderFrame?.url) && typeof id === 'string' ? downloads.get(id) : undefined
+    return record && record.owner === downloadOwner ? record : undefined
+  }
+  ipcMain.handle('downloads:get', async (event, owner: unknown) => {
+    if (!isFromApp(event.senderFrame?.url) || !isOwner(owner)) return []
+    downloadOwner = owner
+    await checkDownloads()
+    return downloads.view(owner)
+  })
+  ipcMain.on('downloads:cancel', (event, id: unknown) => {
+    const record = mine(event, id)
+    if (record?.state === 'active') liveDownloads.get(record.id)?.cancel()
+  })
+  ipcMain.on('downloads:retry', (event, id: unknown) => {
+    const record = mine(event, id)
+    if (!record || !win || record.state === 'active') return
+    const item = liveDownloads.get(record.id)
+    if (item?.canResume()) {
+      downloads.update(record.id, { state: 'active' })
+      item.resume()
+      tellDownloads()
+      return
+    }
+    if (!record.url) return
+    liveDownloads.delete(record.id)
+    item?.cancel()
+    const url = new URL(record.url, APP_URL).href
+    if (!isFromApp(url)) return
+    retrying.set(url, record.id)
+    win.webContents.downloadURL(url)
+  })
+  ipcMain.on('downloads:show', (event, id: unknown) => {
+    const record = mine(event, id)
+    if (record?.state !== 'done') return
+    if (fs.existsSync(record.path)) return shell.showItemInFolder(record.path)
+    downloads.update(record.id, { missing: true })
+    tellDownloads()
+  })
+  ipcMain.on('downloads:clear', (event) => {
+    if (!isFromApp(event.senderFrame?.url) || !downloadOwner) return
+    for (const { id } of downloads.clear(downloadOwner)) {
+      const item = liveDownloads.get(id)
+      liveDownloads.delete(id)
+      item?.cancel()
+    }
+    saveDownloads()
+    tellDownloads()
+  })
+  ipcMain.on('downloads:folder', (event) => {
+    if (isFromApp(event.senderFrame?.url)) void shell.openPath(app.getPath('downloads'))
   })
 }
 
@@ -491,7 +622,11 @@ function createWindow() {
     }
   })
   // 看到窗口了，任务栏就别再闪
-  win.on('focus', () => win?.flashFrame(false))
+  win.on('focus', () => {
+    win?.flashFrame(false)
+    // 可能刚在文件夹里删掉、移走了下载的文件
+    if (downloadOwner) void checkDownloads().then(tellDownloads)
+  })
 
   // 自己装完新版本重新打开的：窗口照装之前的样子，不弹到人面前
   const before = windowAfterInstall(readAttempt(), app.getVersion(), Date.now())
@@ -710,7 +845,7 @@ async function installWhenQuiet(): Promise<boolean> {
       used,
       hiddenMs: hiddenSince === null ? null : Date.now() - hiddenSince,
       idleSeconds: powerMonitor.getSystemIdleTime(),
-      shellBusy: snipping || pickerOpen || pins.size > 0 || ocrWindows.size > 0 || scrollShot !== null || downloading > 0,
+      shellBusy: snipping || pickerOpen || pins.size > 0 || ocrWindows.size > 0 || scrollShot !== null || downloads.active > 0,
     })
   if (!good() || readAttempt()?.version === readyVersion) return false
   asking = true

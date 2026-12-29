@@ -82,6 +82,35 @@ export interface ChatDesktopBridge {
    * 只有图片、没有文字和网页格式时才给，窗口不在前台、太大、读不了都是 null。旧外壳没有，网页就不问
    */
   readClipboardImage?(): Promise<Uint8Array | null>
+  /**
+   * 0.8.0 起的外壳才有（下面几个一起）：「下载」列表。owner 是登录的账号 id，下的东西记在这个人名下；
+   * 返回这个人在这台电脑上下过的，新的在前。旧外壳没有，网页就不画下载按钮，文件卡片照旧
+   */
+  getDownloads?(owner: string): Promise<DesktopDownload[]>
+  /** 列表变了（开始下、下了多少、下完、清空）。返回取消监听的函数 */
+  onDownloads?(callback: (list: DesktopDownload[]) => void): () => void
+  cancelDownload?(id: string): void
+  retryDownload?(id: string): void
+  /** 在文件夹里选中下好的文件 */
+  showDownload?(id: string): void
+  /** 清空记录，文件留着，正在下的留着 */
+  clearDownloads?(): void
+  openDownloadsFolder?(): void
+}
+
+export interface DesktopDownload {
+  id: string
+  /** 站内地址（/api/files/…）；不是从服务器下的是空的，不能重试 */
+  url: string
+  name: string
+  /** 一共多大，不知道（边打包边下的 zip）是 0 */
+  size: number
+  received: number
+  state: 'active' | 'done' | 'failed'
+  /** 开始下的时间（毫秒） */
+  at: number
+  /** 下完了，但文件已经被删掉、移走 */
+  missing: boolean
 }
 
 export interface SnipShortcutState {
