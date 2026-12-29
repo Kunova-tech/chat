@@ -26,7 +26,9 @@ test('group chat: @全部 is suggested first and mentions everyone', async ({ br
   // 想要截图时设 E2E_SHOTS=文件夹（只在本机看效果用，平时不写文件）
   if (process.env.E2E_SHOTS) await a.screenshot({ path: `${process.env.E2E_SHOTS}/3-group-mention-all.png` })
   await a.keyboard.press('Enter')
-  await a.keyboard.type('开会了')
+  await expect(input).toHaveValue('@全部 ')
+  // 整句填进去：选完候选光标下一帧才归位，一个字一个字打得太快会乱
+  await input.fill('@全部 开会了')
   await a.keyboard.press('Enter')
   await expect(a.locator('.msg', { hasText: '开会了' })).toBeVisible()
 
