@@ -5504,6 +5504,14 @@ button.group-member:hover {
   border-radius: 10px;
 }
 
+.readby-person .read-time {
+  flex: none;
+  margin-left: auto;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
 .readby-empty {
   display: grid;
   place-items: center;
@@ -11740,6 +11748,18 @@ label.workgroup-candidate:hover {
   padding: 0 8px 0 var(--icon-col);
   font-size: calc(var(--text-md) - 1px);
   font-weight: 650;
+}
+
+/* 只加入了工作组的频道：只是一行标题，点不开，颜色淡一点 */
+.outside-channels > li {
+  margin-top: 8px;
+}
+
+.convo-list .outside-channels .convo-item.is-outside,
+.convo-list .outside-channels .convo-item.is-outside:hover {
+  color: var(--slate);
+  background: transparent;
+  cursor: default;
 }
 
 /* 频道自己设的图标（表情、图片）照样显示；没设的不画 # */

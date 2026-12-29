@@ -60,6 +60,7 @@ import {
   sortChannels,
   sortRecent,
   allUnder,
+  outsideChannels,
   topicsOf,
   type ChatFilter,
 } from './listRules'
@@ -130,6 +131,7 @@ export function ConversationList({ team }: { team: Team }) {
           </SortableContext>
         </DropZone>
       </PinnedDnd>
+      <OutsideChannels />
       </TopicsContext.Provider>
 
       <NewChannelDialog teamId={team.id} open={newChannel} onClose={() => setNewChannel(false)} />
@@ -168,6 +170,7 @@ export function TeamChannelsList({ team, id }: { team: Team; id: string }) {
           </SortableContext>
         </DropZone>
       </PinnedDnd>
+      <OutsideChannels />
       </TopicsContext.Provider>
     </div>
   )
@@ -463,6 +466,51 @@ function TopicRow({ topic, channel, root, menuRequest: request }: {
       {canOpen && newTopic !== null && <TopicDialog channel={topic} open={newTopic} onClose={() => setNewTopic(false)} />}
       {dialogs}
     </li>
+  )
+}
+
+/**
+ * 我不在、只被拉进了里面工作组的频道：一行灰色的标题（点不开，不能拖），下面挂着我的工作组，排在自己的频道后面。
+ * 箭头、收起时的未读和别的频道一样
+ */
+function OutsideChannels() {
+  const { t } = useTranslation()
+  const state = useContext(TopicsContext)
+  const list = state ? outsideChannels(state.all) : []
+  if (!state || list.length === 0) return null
+  return (
+    <ul className="outside-channels" aria-label={t('workgroups.outsideList')}>
+      {list.map((c) => {
+        const collapsed = state.isCollapsed(c.id)
+        const under = collapsed ? allUnder(state.all, c.id) : []
+        const label = t(collapsed ? 'topics.expand' : 'topics.collapse', { channel: c.name ?? '' })
+        return (
+          <li key={c.id} className="is-heading has-topics">
+            <button
+              type="button"
+              className={`topic-toggle${collapsed ? '' : ' is-open'}`}
+              aria-expanded={!collapsed}
+              aria-label={label}
+              title={label}
+              onClick={() => state.toggle(c.id)}
+            >
+              <ChevronDownIcon />
+            </button>
+            <div className="convo-item is-outside" title={t('workgroups.outsideHint', { channel: c.name ?? '' })}>
+              <span className="convo-name name-clip">{c.name}</span>
+              <ChannelBadge
+                conversation={{
+                  ...c,
+                  unreadCount: under.reduce((n, x) => n + x.unreadCount, 0),
+                  mentionCount: under.reduce((n, x) => n + x.mentionCount, 0),
+                }}
+              />
+            </div>
+            {!collapsed && <TopicBranch channel={c} topics={topicsOf(state.all, c.id)} />}
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 

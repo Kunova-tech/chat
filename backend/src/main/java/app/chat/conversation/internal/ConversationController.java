@@ -311,6 +311,11 @@ class ConversationController {
         return messages.history(messageId, user.id());
     }
 
+    @GetMapping("/api/messages/{messageId}/reads")
+    ConversationDtos.MessageReads messageReads(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID messageId) {
+        return messages.reads(messageId, user.id());
+    }
+
     @PostMapping("/api/messages/{messageId}/reactions")
     Message react(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID messageId,
                   @Valid @RequestBody ReactionRequest body) {

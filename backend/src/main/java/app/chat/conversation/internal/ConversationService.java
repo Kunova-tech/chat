@@ -167,6 +167,13 @@ class ConversationService implements ChannelPosting {
             .toList());
     }
 
+    /** 谁读到了第 seq 条、几点读的，和 reads 一样只列在职的其他成员。看不看得到这条由调用的地方查（MessageService.reads） */
+    ConversationDtos.MessageReads messageReads(UUID conversationId, long seq, UUID userId) {
+        var reads = conversations.messageReads(conversationId, seq, userId);
+        var active = users.activeAmong(reads.stream().map(ConversationDtos.MessageRead::userId).toList());
+        return new ConversationDtos.MessageReads(reads.stream().filter(r -> active.contains(r.userId())).toList());
+    }
+
     /** 两个相邻置顶的位置比这个还近，就先把这一批重新编号。 */
     private static final double MIN_PIN_GAP = 1e-9;
 
@@ -278,18 +285,22 @@ class ConversationService implements ChannelPosting {
 
     /**
      * 这个频道的话题（或者话题、工作组的子话题）按这个顺序排（只影响自己，左栏里的顺序）。不在里面 404；聊天、子话题 400 not_a_channel；
-     * 重复 400；每个都要是这个频道里我在的话题，不然 404。通知自己的所有设备（topics.order）。
+     * 重复 400；每个都要是这个频道里我在的话题，不然 404。
+     * 不在频道、只在它的工作组里的人也能排自己的那几个工作组。通知自己的所有设备（topics.order）。
      */
     @Transactional
     void setTopicOrder(UUID userId, UUID channelId, List<UUID> ids) {
-        var channel = requireMember(channelId, userId);
+        var allMine = !ids.isEmpty() && conversations.topicsOfChannelAmong(userId, channelId, ids).size() == ids.size();
+        var channel = allMine
+            ? conversations.find(channelId, userId).orElseThrow(ConversationService::notFound)
+            : requireMember(channelId, userId);
         if (!channel.isChannel() || channel.isSubtopic()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "not_a_channel", "Only a channel's topics can be ordered");
         }
         if (new java.util.HashSet<>(ids).size() != ids.size()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "invalid_topic_order", "ids must not repeat");
         }
-        if (conversations.topicsOfChannelAmong(userId, channelId, ids).size() != ids.size()) {
+        if (!allMine && !ids.isEmpty()) {
             throw notFound();
         }
         conversations.setTopicOrder(userId, channelId, ids);
@@ -1022,7 +1033,7 @@ class ConversationService implements ChannelPosting {
             new ApiException(HttpStatus.NOT_FOUND, "team_not_found", "Team not found"));
     }
 
-    /** 频道里只能拉团队里的人（进团队只在管理后台的团队页），有不在团队的 400 not_team_member。 */
+    /** 频道、工作组里只能拉团队里的人（进团队只在管理后台的团队页），有不在团队的 400 not_team_member。 */
     private void requireTeamMembers(UUID teamId, Collection<UUID> userIds) {
         var members = new java.util.HashSet<>(teams.memberIds(teamId));
         if (!members.containsAll(userIds)) {
@@ -1099,7 +1110,7 @@ class ConversationService implements ChannelPosting {
     /**
      * 在选人的频道里开工作组。要是频道成员（不然 404）、能管这个频道（频道主，不然 403）。
      * 默认频道和老的标准频道归所有负责人管，没有一个「频道主」，不能开（409 standard_channel）；话题下面不能开（400 not_a_channel）。
-     * memberIds 得是这个频道里的人（400 not_channel_member）。开的人和别的能管这个频道的人（建的人不在了由负责人接手时）都进来。
+     * memberIds 得是这个团队里的人（400 not_team_member），不在频道里也行：他只看得到这个工作组，看不到频道。开的人和别的能管这个频道的人（建的人不在了由负责人接手时）都进来。
      */
     @Transactional
     Conversation createWorkgroup(UUID channelId, UUID userId, String name, String icon, Collection<UUID> memberIds) {
@@ -1115,7 +1126,7 @@ class ConversationService implements ChannelPosting {
         conversations.lock(channelId);
         var wanted = new LinkedHashSet<UUID>(memberIds);
         wanted.remove(userId);
-        requireChannelMembers(channelId, wanted);
+        requireTeamMembers(channel.teamId(), wanted);
         requireActiveColleagues(userId, wanted);
         var id = insertTopic(channel, name, icon, userId, true);
         var everyone = new LinkedHashSet<UUID>();
@@ -1127,11 +1138,11 @@ class ConversationService implements ChannelPosting {
         return get(id, userId);
     }
 
-    /** 拉人进工作组：只有频道主（403），只能拉这个频道里的人（400 not_channel_member）。 */
+    /** 拉人进工作组：只有频道主（403），团队里的人都能拉（不在团队 400 not_team_member），不用先进频道。 */
     private Conversation addToWorkgroup(ConversationRow row, UUID userId, Collection<UUID> wanted) {
         requireChannelManager(row, userId);
         conversations.lock(row.id());
-        requireChannelMembers(row.parentId(), wanted);
+        requireTeamMembers(row.teamId(), wanted);
         var added = wanted.stream()
             .filter(member -> conversations.addMember(row.id(), row.teamId(), member))
             .toList();
@@ -1192,13 +1203,6 @@ class ConversationService implements ChannelPosting {
                 announceMembers(workgroupId, added);
                 topicsJoined(workgroupId, teamId, added);
             }
-        }
-    }
-
-    private void requireChannelMembers(UUID channelId, Collection<UUID> userIds) {
-        var members = conversations.memberIds(channelId);
-        if (!members.containsAll(userIds)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "not_channel_member", "That person is not in this channel");
         }
     }
 

@@ -318,6 +318,29 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
         return result;
     }
 
+    /**
+     * 除 exceptId 以外，谁读到了第 seq 条、几点读的，按加入时间排。readAt 为空：这个功能上线前读的，不知道几点。
+     * 时间是读到它（或更后面）的第一次。
+     */
+    List<ConversationDtos.MessageRead> messageReads(UUID conversationId, long seq, UUID exceptId) {
+        return jdbc.sql("""
+                SELECT m.user_id,
+                       (SELECT r.read_at FROM read_marks r
+                        WHERE r.conversation_id = m.conversation_id AND r.user_id = m.user_id AND r.seq >= :seq
+                        ORDER BY r.seq LIMIT 1) AS read_at
+                FROM conversation_members m
+                WHERE m.conversation_id = :c AND m.user_id <> :except
+                  AND greatest(m.last_read_seq, m.shown_read_seq) >= :seq
+                ORDER BY m.joined_at
+                """)
+            .param("c", conversationId).param("seq", seq).param("except", exceptId)
+            .query((rs, i) -> {
+                var readAt = rs.getObject("read_at", OffsetDateTime.class);
+                return new ConversationDtos.MessageRead(rs.getObject("user_id", UUID.class),
+                    readAt == null ? null : readAt.toInstant());
+            }).list();
+    }
+
     /** 成员和他们对这个会话的通知设置（all / mentions / none），给浏览器推送用 */
     Map<UUID, String> notifyLevels(UUID conversationId) {
         var result = new java.util.LinkedHashMap<UUID, String>();
@@ -418,6 +441,17 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
     List<UUID> channelsWithWorkgroups(UUID teamId) {
         return jdbc.sql("SELECT DISTINCT parent_id FROM conversations WHERE team_id = :t AND workgroup")
             .param("t", teamId).query(UUID.class).list();
+    }
+
+    /** 不在这个频道、但在它的工作组里的人（ADR-0035：工作组能拉团队里的任何人） */
+    List<UUID> onlyInWorkgroups(UUID channelId) {
+        return jdbc.sql("""
+                SELECT DISTINCT m.user_id FROM conversation_members m
+                JOIN conversations w ON w.id = m.conversation_id
+                WHERE w.parent_id = :c AND w.workgroup AND NOT EXISTS (
+                    SELECT 1 FROM conversation_members x WHERE x.conversation_id = :c AND x.user_id = m.user_id)
+                """)
+            .param("c", channelId).query(UUID.class).list();
     }
 
     /** 这些会话里，是这个频道的话题、他也在里面的有哪些 */
@@ -594,13 +628,18 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
             .param("c", conversationId).param("user", userId).update() == 1;
     }
 
-    /** 移出团队前先锁住他在的频道（频道在前，话题、工作组在后，和别处的顺序一样）：等正在开的话题开完，不把他漏在里面 */
+    /**
+     * 移出团队前先锁住他在的频道，和这个团队所有选人的频道、工作组（不在频道里也能被拉进工作组，可能正在拉）：
+     * 等正在开的话题、正在拉的人弄完，不把他漏在里面。从上到下锁（频道、话题和工作组、子话题），和别处的顺序一样
+     */
     void lockChannelsOf(UUID teamId, UUID userId) {
         jdbc.sql("""
                 SELECT c.id FROM conversations c
                 WHERE c.id IN (SELECT conversation_id FROM conversation_members WHERE team_id = :team AND user_id = :user)
-                ORDER BY c.parent_id IS NOT NULL, c.id
-                FOR UPDATE
+                   OR (c.team_id = :team AND (c.workgroup OR (c.type = 'channel' AND c.is_private AND c.parent_id IS NULL)))
+                ORDER BY c.parent_id IS NOT NULL,
+                    EXISTS (SELECT 1 FROM conversations p WHERE p.id = c.parent_id AND p.parent_id IS NOT NULL), c.id
+                FOR UPDATE OF c
                 """)
             .param("team", teamId).param("user", userId).query(UUID.class).list();
     }
@@ -733,16 +772,25 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
      * 读到的位置只往前走，也不会超过最新一条。返回新的位置；没有变化时返回空。
      * late：当时没报上、后来补报的。这期间在别的设备上读过、又点了「标为未读」的话，以前就读到过的（shown_read_seq）不再算，
      * 不然刚标的未读过一会儿自己没了；比那还新的消息照常算读了。
+     * 第一次读到这里时顺便记下几点（read_marks）；标为未读以后再读一遍的不记，时间还是第一次那个。「我的笔记」只有自己，不记。
      */
     Optional<Long> markRead(UUID conversationId, UUID userId, long seq, boolean late) {
         return jdbc.sql("""
-                UPDATE conversation_members m
-                SET last_read_seq = least(:seq, c.last_seq)
-                FROM conversations c
-                WHERE c.id = m.conversation_id AND m.conversation_id = :c AND m.user_id = :user
-                  AND least(:seq, c.last_seq) > m.last_read_seq
-                  AND (NOT :late OR least(:seq, c.last_seq) > m.shown_read_seq)
-                RETURNING m.last_read_seq
+                WITH moved AS (
+                    UPDATE conversation_members m
+                    SET last_read_seq = least(:seq, c.last_seq)
+                    FROM conversations c
+                    WHERE c.id = m.conversation_id AND m.conversation_id = :c AND m.user_id = :user
+                      AND least(:seq, c.last_seq) > m.last_read_seq
+                      AND (NOT :late OR least(:seq, c.last_seq) > m.shown_read_seq)
+                    RETURNING m.last_read_seq, m.shown_read_seq, c.type
+                ), marked AS (
+                    INSERT INTO read_marks (conversation_id, user_id, seq, read_at)
+                    SELECT :c, :user, last_read_seq, now() FROM moved
+                    WHERE last_read_seq > shown_read_seq AND type <> 'self'
+                    ON CONFLICT DO NOTHING
+                )
+                SELECT last_read_seq FROM moved
                 """)
             .param("c", conversationId).param("user", userId).param("seq", seq).param("late", late)
             .query(Long.class).optional();

@@ -34,7 +34,7 @@ const members = [
   member('amy', 'Amy', marketing),
   member('ben', 'Ben', it_),
   member('dan', 'Dan', marketing),
-  // 在团队里但不在这个频道：不能选
+  // 在团队里但不在这个频道：也能选，标上「不在频道」
   member('eve', 'Eve', marketing),
 ]
 
@@ -72,22 +72,26 @@ describe('新建工作组', () => {
     )
   })
 
-  it('只列频道里的人，按部门一次勾上，建的时候带上选的人', async () => {
+  it('列团队里的人、不在频道的排后面，按部门只勾频道里的，建的时候带上选的人', async () => {
     renderDialog()
     expect(screen.getByRole('heading', { name: '在 # Report 里新建工作组', hidden: true })).toBeTruthy()
     await screen.findByRole('checkbox', { name: /Amy/, hidden: true })
-    // 自己和不在频道里的人不在名单上
-    expect(screen.queryByRole('checkbox', { name: /Eve/, hidden: true })).toBeNull()
+    // 自己不在名单上；不在频道里的人排最后，带标记
+    const names = screen.getAllByRole('checkbox', { hidden: true }).map((x) => x.closest('label')?.textContent)
+    expect(names.map((x) => /Amy|Ben|Dan|Eve/.exec(x ?? '')?.[0])).toEqual(['Amy', 'Ben', 'Dan', 'Eve'])
+    expect(names.map((x) => x?.includes('不在频道'))).toEqual([false, false, false, true])
     expect(screen.queryByRole('checkbox', { name: /老板/, hidden: true })).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: '选上市场部的 2 个人', hidden: true }))
     expect((screen.getByRole('checkbox', { name: /Amy/, hidden: true }) as HTMLInputElement).checked).toBe(true)
     expect((screen.getByRole('checkbox', { name: /Dan/, hidden: true }) as HTMLInputElement).checked).toBe(true)
     expect((screen.getByRole('checkbox', { name: /Ben/, hidden: true }) as HTMLInputElement).checked).toBe(false)
+    expect((screen.getByRole('checkbox', { name: /Eve/, hidden: true }) as HTMLInputElement).checked).toBe(false)
+    fireEvent.click(screen.getByRole('checkbox', { name: /Eve/, hidden: true }))
 
     fireEvent.change(screen.getByRole('textbox', { name: '工作组名', hidden: true }), { target: { value: ' Marketing ' } })
     fireEvent.click(screen.getByRole('button', { name: '新建工作组', hidden: true }))
-    await waitFor(() => expect(sent).toEqual({ name: 'Marketing', memberIds: ['amy', 'dan'] }))
+    await waitFor(() => expect(sent).toEqual({ name: 'Marketing', memberIds: ['amy', 'dan', 'eve'] }))
   })
 })
 

@@ -330,6 +330,30 @@ export interface ReadEntry {
 
 export const readsKey = (conversationId: string) => ['reads', conversationId] as const
 
+/** 一条消息谁读了、几点读的。readAt 为空：记时间的功能上线前读的，不知道几点 */
+export interface MessageRead {
+  userId: string
+  readAt: string | null
+}
+
+/**
+ * 这条消息谁几点读的（人 → 时间，不知道时间的不在里面）。读过的时间不会再变，只有又多了人读（readers 变了）才重新拉，
+ * 拉的这会儿先用着原来的
+ */
+export function useReadTimes(messageId: string, readers: number) {
+  const { data } = useQuery({
+    queryKey: ['readTimes', messageId, readers],
+    queryFn: async () => {
+      const { reads } = await api<{ reads: MessageRead[] }>(`/api/messages/${messageId}/reads`)
+      return new Map(reads.flatMap((r) => (r.readAt ? [[r.userId, r.readAt] as const] : [])))
+    },
+    enabled: readers > 0,
+    staleTime: Infinity,
+    placeholderData: (previous, query) => (query?.queryKey[1] === messageId ? previous : undefined),
+  })
+  return data
+}
+
 /** 正在拉「读到哪」的会话：拉的这会儿推来的（人 → 位置）先记在这里 */
 const readsArriving = new Map<string, Map<string, number>>()
 
