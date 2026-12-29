@@ -5,6 +5,7 @@ import type { Attachment } from '../api/types'
 import { startAttachmentDrag } from './dragAttachment'
 import { useNativeInfo } from '../native/nativeInfo'
 import { MaximizeIcon, PlayIcon, SpeakerIcon } from '../ui/icons'
+import { useVideoScrub } from './useVideoScrub'
 import { fixInfiniteDuration } from './videoDuration'
 import { shouldFill } from './videoFill'
 import { formatClock } from './voice'
@@ -176,14 +177,24 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), poster = a.thu
     setShown(true)
     setPoke((n) => n + 1)
   }, [])
+  // 拖进度条：按着时控制条不藏，暂停、继续播都不闪出中间的大播放键
+  const resumed = useRef(false)
+  const { scrubbing, active: isScrubbing, seeked, handlers: scrubHandlers } = useVideoScrub({
+    getVideo: () => ref.current, duration, thumb: immersive ? 12 : 14, enabled: current, show: setTime, onStart: keep,
+    onEnd: (on) => {
+      resumed.current = on
+      setPlaying(on)
+      keep()
+    },
+  })
   useEffect(() => {
-    if (!playing || !shown) return
+    if (!playing || !shown || scrubbing) return
     const timer = window.setTimeout(() => {
       if (busyInViewer()) setPoke((n) => n + 1)
       else setShown(false)
     }, BAR_IDLE_MS)
     return () => window.clearTimeout(timer)
-  }, [playing, shown, poke])
+  }, [playing, shown, poke, scrubbing])
   const toggle = useCallback(() => {
     const v = ref.current
     if (!v) return
@@ -331,21 +342,26 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), poster = a.thu
     }
   }, [current, autoPlay])
   const left = Math.max(0, duration - time)
+  // 手指、鼠标由外面这一层接（useVideoScrub），里面的 input 只管画、键盘和读屏
   const position = (
-    <input
-      type="range"
-      min={0}
-      max={duration || 1}
-      step={0.01}
-      value={Math.min(time, duration || 1)}
-      aria-label={t('chat.cameraPosition')}
-      style={{ '--played': `${duration ? (Math.min(time, duration) / duration) * 100 : 0}%` } as CSSProperties}
-      onChange={(e) => {
-        keep()
-        const v = ref.current
-        if (v) v.currentTime = Number(e.target.value)
-      }}
-    />
+    <div className={`viewer-seek${scrubbing ? ' is-scrubbing' : ''}`} {...scrubHandlers}>
+      <input
+        type="range"
+        min={0}
+        max={duration || 1}
+        step={0.01}
+        value={Math.min(time, duration || 1)}
+        aria-label={t('chat.cameraPosition')}
+        style={{ '--played': `${duration ? (Math.min(time, duration) / duration) * 100 : 0}%` } as CSSProperties}
+        onChange={(e) => {
+          keep()
+          const v = ref.current
+          if (!v) return
+          v.currentTime = Number(e.target.value)
+          setTime(Number(e.target.value))
+        }}
+      />
+    </div>
   )
   const volumeBar = (
     <input
@@ -391,7 +407,10 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), poster = a.thu
           e.currentTarget.playbackRate = rate
         }}
         onDurationChange={(e) => setDuration(known(e.currentTarget.duration))}
-        onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
+        onTimeUpdate={(e) => {
+          if (!isScrubbing()) setTime(e.currentTarget.currentTime)
+        }}
+        onSeeked={seeked}
         // 全屏时用浏览器自带的音量条调的也记下来
         onVolumeChange={(e) => {
           const v = e.currentTarget
@@ -401,11 +420,18 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), poster = a.thu
         }}
         onPlay={() => {
           setPlaying(true)
+          // 拖完进度条接着放：控制条留着，过 3 秒再藏
+          if (resumed.current) {
+            resumed.current = false
+            return
+          }
           // 手机上一开始播就只剩画面（像 YouTube）：顶栏、右边一列、进度条都收起来，点一下画面再叫出来
           if (immersive && !busyInViewer()) setShown(false)
         }}
         // 停下（自己暂停、放完）：控制条出来、不再藏
         onPause={() => {
+          // 拖进度条时停的，或者已经松手接着放了
+          if (isScrubbing() || resumed.current) return
           setPlaying(false)
           keep()
         }}

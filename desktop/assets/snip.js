@@ -13,6 +13,7 @@ const bar = $('bar')
 const opts = $('opts')
 const tip = $('tip')
 const textEl = $('text')
+const ring = $('ring')
 const mag = $('mag')
 const magc = $('magc')
 
@@ -41,7 +42,8 @@ if (window.snip.mac) {
 const COLORS = ['#f2384a', '#ffc53d', '#30a46c', '#3e8ef7', '#ffffff', '#1c2024'] // 和网页的图片编辑器一样
 // 三档粗细（屏幕上看起来的 CSS 像素）：线宽、马赛克笔刷、字号
 const STROKE = [2, 4, 7]
-const BRUSH = [14, 24, 40]
+const BRUSH = [16, 22, 32] // 和微信一样（在微信 4.2.1 上量的），格子也是
+const BLOCK = 9 // 马赛克一格多大，不跟着笔刷变
 const FONT = [16, 22, 30]
 const FONT_FAMILY = '"Microsoft YaHei", "Segoe UI", sans-serif'
 const MAG_SRC = 20 // 放大镜看鼠标周围多大一块（CSS 像素）
@@ -59,6 +61,8 @@ let drag = null // 正在拖：{ kind: 'new' | 'move' | 'resize' | 'draw' | 'sha
 let tool = null // 选中的标注工具，null 是没选（可以移动选区）
 let color = COLORS[0]
 let sizeIdx = 1
+let brushIdx = 1 // 马赛克笔刷是哪一档，自己记自己的，不跟着画笔的粗细变
+let at = null // 鼠标现在在哪（CSS 像素），在工具条、手柄上时是 null
 let shapes = [] // 画好的标注（真实像素）。不直接改，每次换一份新的，旧的留在 past 里
 let past = [] // 每画一个、挪一次之前的 shapes，撤销时一步步退回去
 let active = -1 // 哪个标注（第几个）显示着改大小的小方块，-1 是没有
@@ -262,16 +266,21 @@ function schedule() {
   })
 }
 
-/** 整屏打码的画面：先缩小再放大，一格一格的；第一次用马赛克时才做 */
+/** 整屏打码的画面：每一格是那一块的平均颜色（先缩小再放大）；第一次用马赛克时才做 */
 function pixelated() {
   if (pix) return pix
-  const block = Math.max(6, Math.round(10 * ratio))
+  const block = BLOCK * ratio
   const sw = Math.ceil(shot.width / block)
   const sh = Math.ceil(shot.height / block)
   const small = document.createElement('canvas')
   small.width = sw
   small.height = sh
-  small.getContext('2d').drawImage(shot, 0, 0, sw, sh)
+  const sc = small.getContext('2d')
+  // 一格不一定是整数个像素（150% 缩放是 13.5），按真的比例缩，格子才一样大；画质要高，不然只取几个点，不是平均
+  sc.imageSmoothingQuality = 'high'
+  // 最右、最下不满一格的先垫一层，不然是半透明的，会露出原图
+  sc.drawImage(shot, 0, 0, sw, sh)
+  sc.drawImage(shot, 0, 0, shot.width / block, shot.height / block)
   pix = document.createElement('canvas')
   pix.width = shot.width
   pix.height = shot.height
@@ -459,10 +468,11 @@ const hideMag = () => (mag.style.display = 'none')
 function buildOpts() {
   opts.replaceChildren()
   if (!tool) return
+  const mosaic = tool === 'mosaic'
   L.sizes.forEach((label, i) => {
     const b = document.createElement('button')
     b.type = 'button'
-    b.className = `size${i === sizeIdx ? ' active' : ''}`
+    b.className = `size${i === (mosaic ? brushIdx : sizeIdx) ? ' active' : ''}`
     b.setAttribute('aria-label', label)
     b.dataset.tip = label
     const dot = document.createElement('i')
@@ -470,13 +480,14 @@ function buildOpts() {
     Object.assign(dot.style, { width: `${d}px`, height: `${d}px` })
     b.append(dot)
     b.addEventListener('click', () => {
-      sizeIdx = i
+      if (mosaic) brushIdx = i
+      else sizeIdx = i
       styleText()
       buildOpts()
     })
     opts.append(b)
   })
-  if (tool !== 'mosaic') {
+  if (!mosaic) {
     const sep = document.createElement('span')
     sep.className = 'sep'
     opts.append(sep)
@@ -612,10 +623,27 @@ function updateCursor(p) {
   const onText = t && p && inside(grown({ x: t.x, y: t.y, w: t.width, h: t.height }, GRAB), p)
   if (handle) c = CURSORS[handle] ?? 'pointer'
   else if (p && (onText || shapeAt(p) >= 0)) c = 'move'
-  else if (sel && p && inside(sel, p)) c = tool === 'text' ? 'text' : tool ? 'crosshair' : shapes.length ? 'default' : 'move'
+  else if (sel && p && inside(sel, p)) c = tool === 'text' ? 'text' : tool === 'mosaic' ? 'none' : tool ? 'crosshair' : shapes.length ? 'default' : 'move'
   else if (sel && (tool || shapes.length)) c = 'default'
   document.body.style.cursor = c
+  placeRing()
 }
+
+/** 马赛克的鼠标是一个圆圈，和笔刷一样大：圈到哪里就涂到哪里（像橡皮擦）。涂出选区时停在边上，和真的涂到的地方一样 */
+function placeRing() {
+  const on = tool === 'mosaic' && sel && at && (drag ? drag.kind === 'draw' : inside(sel, at))
+  ring.style.display = on ? 'block' : 'none'
+  if (!on) return
+  const p = imgPoint(at)
+  Object.assign(ring.style, { left: `${p.x / ratio}px`, top: `${p.y / ratio}px`, width: `${BRUSH[brushIdx]}px`, height: `${BRUSH[brushIdx]}px` })
+}
+
+// 鼠标去了别的屏幕，圆圈不留在这里
+document.documentElement.addEventListener('pointerleave', () => {
+  if (drag) return
+  at = null
+  placeRing()
+})
 
 function capture(e) {
   try {
@@ -656,7 +684,7 @@ window.addEventListener('pointerdown', (e) => {
     }
     const ip = imgPoint(p)
     if (tool === 'pen' || tool === 'mosaic') {
-      current = { type: tool, points: [ip], color, width: (tool === 'mosaic' ? BRUSH : STROKE)[sizeIdx] * ratio }
+      current = { type: tool, points: [ip], color, width: (tool === 'mosaic' ? BRUSH[brushIdx] : STROKE[sizeIdx]) * ratio }
     } else {
       current = { type: tool, x0: ip.x, y0: ip.y, x1: ip.x, y1: ip.y, color, width: STROKE[sizeIdx] * ratio }
     }
@@ -679,6 +707,8 @@ window.addEventListener('pointermove', (e) => {
   if (!loaded) return
   const p = point(e)
   const overUi = onUi(e.target) && !drag
+  at = overUi ? null : p
+  placeRing()
   if (!drag) {
     updateCursor(p)
     if (!sel && !overUi) {
@@ -819,7 +849,7 @@ function undo() {
   shapes = past.pop()
   active = -1
   refreshBar()
-  updateCursor(null)
+  updateCursor(at)
   schedule()
 }
 

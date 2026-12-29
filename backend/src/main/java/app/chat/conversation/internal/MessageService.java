@@ -161,7 +161,7 @@ class MessageService implements MeetingCards, FileNotices, AttachmentChanges {
                     ? messages.insert(conversation.teamId(), conversationId, seq, senderId, clientMsgId, "", replyToId,
                         false, null, null, sticker)
                     : messages.insert(conversation.teamId(), conversationId, seq, senderId, clientMsgId, body,
-                        replyToId, mentionsAll && conversation.isChannel());
+                        replyToId, mentionsAll && conversation.hasMentionAll());
                 if (quote != null) {
                     row = messages.setFileQuote(row.id(), quote);
                 }
@@ -590,7 +590,7 @@ class MessageService implements MeetingCards, FileNotices, AttachmentChanges {
             }
             var conversation = conversations.requireMember(current.conversationId(), userId);
             conversations.requireRecipientActive(conversation, userId);
-            boolean all = mentionsAll && conversation.isChannel();
+            boolean all = mentionsAll && conversation.hasMentionAll();
             var wanted = mentionTargets(conversation, userId, mentionIds);
             var had = new HashSet<>(messages.mentionIds(List.of(messageId)).getOrDefault(messageId, List.of()));
             if (current.body().equals(body) && current.mentionsAll() == all && had.equals(wanted)) {

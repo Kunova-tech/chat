@@ -34,6 +34,11 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
             return "channel".equals(type);
         }
 
+        /** 能不能 @全部：频道（话题、工作组也是）和小群能，私聊、我的笔记没有这回事 */
+        boolean hasMentionAll() {
+            return isChannel() || "group".equals(type);
+        }
+
         /** 频道下面的话题（V42），工作组、子话题也算 */
         boolean isTopic() {
             return parentId != null;

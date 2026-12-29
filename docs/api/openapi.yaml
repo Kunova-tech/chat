@@ -81,7 +81,7 @@ tags:
       附上 declineMessage（参加人的 comment）。专注时间开了 muteNotifications 时这段时间不推送消息通知。
   - name: activity
     description: |
-      动态（通知中心）：和我有关的事——被 @（频道里 @所有人也算）、被回复、消息被点表情、被邀请参加日历事件、被加进团队。设计见 docs/superpowers/specs/2026-12-08-activity-feed-design.md。
+      动态（通知中心）：和我有关的事——被 @（频道、小群里 @所有人也算）、被回复、消息被点表情、被邀请参加日历事件、被加进团队。设计见 docs/superpowers/specs/2026-12-08-activity-feed-design.md。
       不存消息正文，列表按消息 id 现查（改了显示新的，撤回了 deleted 为 true）；我已经不在那个会话 / 团队里、事件已删除或看不到的条目不返回，也不算进未读数。
       别人的条目一律 404 activity_not_found。新条目和已读经 WebSocket 推 activity.created / activity.read（docs/events.md）。保留 30 天、每人最多 500 条。
   - name: stickers
@@ -2292,7 +2292,7 @@ paths:
                   maxItems: 50
                   items: { type: string, format: uuid }
                   description: 被 @ 的人。不在会话里的人会被忽略。正文里照常写「@名字」，前端据此高亮
-                mentionsAll: { type: boolean, description: "@all（只在频道里有效）" }
+                mentionsAll: { type: boolean, description: "@all（频道、话题、工作组和小群里有效，私聊里不算）" }
                 attachmentIds:
                   type: array
                   maxItems: 10
