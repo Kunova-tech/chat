@@ -69,9 +69,30 @@ const HUES = [258, 222, 190, 160, 330, 290, 28, 205]
 
 /** 同一个名字永远是同一个颜色 */
 export function avatarHue(seed: string) {
+  return HUES[hueIndex(seed)]
+}
+
+function hueIndex(seed: string) {
   let hash = 0
   for (const ch of seed) hash = (hash * 31 + ch.codePointAt(0)!) | 0
-  return HUES[Math.abs(hash) % HUES.length]
+  return Math.abs(hash) % HUES.length
+}
+
+/**
+ * 排在一起的几个（一个团队的频道）尽量不撞色：先用自己的颜色，被占了就用下一个没人用的，八种都用完了再重复。
+ * 按 id 排好再分，和显示的顺序无关，拖动排序、改名都不会变色
+ */
+export function distinctHues(ids: Iterable<string>) {
+  const hues = new Map<string, number>()
+  let free = new Set(HUES)
+  for (const id of [...new Set(ids)].sort()) {
+    if (free.size === 0) free = new Set(HUES)
+    let i = hueIndex(id)
+    while (!free.has(HUES[i])) i = (i + 1) % HUES.length
+    free.delete(HUES[i])
+    hues.set(id, HUES[i])
+  }
+  return hues
 }
 
 /** 只允许跳回本站的路径，防止 ?next= 被用来跳到别的网站 */

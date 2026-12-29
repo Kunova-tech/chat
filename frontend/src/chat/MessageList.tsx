@@ -15,7 +15,7 @@ import { useActiveMessage } from './activeMessage'
 import { ConversationAvatar } from './ConversationAvatar'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
-import { ArrowDownIcon, HashIcon } from '../ui/icons'
+import { ArrowDownIcon } from '../ui/icons'
 import {
   cancelQueued, deleteQueued, isShownQueued, orderForBody, retryQueued, useAttachmentDrafts, type AttachmentDraft, type QueuedSend,
 } from './attachmentDrafts'
@@ -625,11 +625,7 @@ function Intro(props: { conversation: Conversation; title: string; meId: string;
     <div className="convo-intro">
       <span className="convo-intro-mark" aria-hidden="true">
         {c.type === 'channel' ? (
-          <ChannelIcon
-            conversation={c}
-            className="convo-intro-topic"
-            fallback={c.parentId ? undefined : <HashIcon width={28} height={28} />}
-          />
+          <ChannelIcon conversation={c} className="convo-intro-topic" />
         ) : (
           <ConversationAvatar conversation={c} members={members} meId={meId} title={title} size={56} />
         )}

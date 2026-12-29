@@ -176,13 +176,13 @@ export function TeamChannelsList({ team, id }: { team: Team; id: string }) {
   )
 }
 
-/** 频道、话题右边只有一个标记：有人 @ 我是红色「@2」（几条 @ 我的），只是有新消息是紫色的未读数 */
+/** 频道、话题右边只有一个标记：有人 @ 我是红色「@2」（几条 @ 我的），只是有新消息是紫色的未读数。鼠标移上去时它不动，⋯ 出来在它左边（宽的多让一点） */
 function ChannelBadge({ conversation: c }: { conversation: Conversation }) {
   const { t } = useTranslation()
   const short = (n: number) => (n > 99 ? '99+' : n)
   if (c.mentionCount > 0) {
     return (
-      <span className="convo-badge is-mention" title={t('chat.needsYou')}>
+      <span className={`convo-badge is-mention${c.mentionCount > 9 ? ' is-wide' : ''}`} title={t('chat.needsYou')}>
         <span aria-hidden="true">@{short(c.mentionCount)}</span>
         <span className="visually-hidden">{t('chat.needsYouCount', { count: c.mentionCount })}</span>
       </span>
@@ -190,7 +190,7 @@ function ChannelBadge({ conversation: c }: { conversation: Conversation }) {
   }
   if (c.unreadCount === 0) return null
   return (
-    <span className="convo-badge">
+    <span className={`convo-badge${c.unreadCount > 99 ? ' is-wide' : ''}`}>
       {short(c.unreadCount)}
       <span className="visually-hidden">{t('chat.unreadSuffix')}</span>
     </span>
@@ -357,7 +357,8 @@ function TopicRow({ topic, channel, root, menuRequest: request }: {
     ...(canOpen ? [{ key: 'new-subtopic', label: t('subtopics.new'), icon: <PlusIcon />, onSelect: () => setNewTopic(true) }] : []),
     ...topicActions.items,
   ]
-  const unread = shown.unreadCount > 0
+  // 名字变亮只看自己有没有新消息；收起时下面的只加在数字里
+  const unread = topic.unreadCount > 0
   const muted = topic.notifyLevel === 'none'
   const showMore = !mobile && items.length > 0
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
@@ -385,7 +386,7 @@ function TopicRow({ topic, channel, root, menuRequest: request }: {
         {...attributes}
         role={undefined}
         {...listeners}
-        className={`topic-item${unread ? ' is-unread' : ''}${shown.mentionCount > 0 ? ' needs-you' : ''}${topic.closed ? ' is-closed' : ''}`}
+        className={`topic-item${unread ? ' is-unread' : ''}${topic.mentionCount > 0 ? ' needs-you' : ''}${topic.closed ? ' is-closed' : ''}`}
         onContextMenu={(e) => {
           if (items.length === 0) return
           e.preventDefault()
@@ -394,7 +395,7 @@ function TopicRow({ topic, channel, root, menuRequest: request }: {
           setMenu({ x: e.clientX, y: e.clientY })
         }}
       >
-        {/* 子话题没选图标就不画 #，省出位置给名字 */}
+        {/* 子话题没选图标就不画气泡，名字对着上一级的名字 */}
         {(!root || topic.topicIcon || topic.iconUrl) && (
           <span className="topic-icon" aria-hidden="true">
             <ChannelIcon conversation={topic} />
@@ -497,6 +498,9 @@ function OutsideChannels() {
               <ChevronDownIcon />
             </button>
             <div className="convo-item is-outside" title={t('workgroups.outsideHint', { channel: c.name ?? '' })}>
+              <span className="convo-icon" aria-hidden="true">
+                <ChannelIcon conversation={c} />
+              </span>
               <span className="convo-name name-clip">{c.name}</span>
               <ChannelBadge
                 conversation={{
@@ -1413,6 +1417,7 @@ const RowBody = memo(function RowBody({
         // 只有在能拖的列表里才加拖动的无障碍属性，不然别处（转发、搜索之类）的链接会被读成「可排序」
         {...(dnd ? { ...dragAttributes, role: undefined, ...dragListeners } : {})}
         onContextMenu={openMenu}
+        // 名字变亮只看频道自己有没有新消息（c，不是 shown）；收起时话题的只加在数字里
         className={rowClass(c)}
       >
         {/* 「· 2 个话题」只在收起时写：展开时话题就在下面，不用再数 */}

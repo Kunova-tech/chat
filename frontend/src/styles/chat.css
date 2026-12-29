@@ -9394,6 +9394,39 @@ button.camera-glass:disabled {
   gap: 6px;
 }
 
+/* 频道没设图标：彩色小方块写着名字的首字，颜色和头像同一套 */
+.channel-letter {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: hsl(var(--hue, 258) var(--av-s) var(--av-l));
+  color: hsl(var(--hue, 258) 70% var(--av-text-l));
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.channel-letter::before {
+  content: attr(data-letter);
+}
+
+.convo-head-icon .channel-letter {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  font-size: 14px;
+}
+
+.convo-intro-mark .channel-letter.convo-intro-topic {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  font-size: 26px;
+}
+
 /* 频道、话题上传的图片图标：圆角方块，大小跟着各处的表情 */
 .channel-pic {
   display: block;
@@ -11703,8 +11736,9 @@ label.workgroup-candidate:hover {
 }
 
 /*
- * 团队的频道栏（2026-12 照用户给的参考图）：频道都画成灰色小标题（有话题的左边有箭头收起，点名字照样打开它；开话题在 ⋯ 或长按菜单里），
- * 频道下面的话题、工作组是带图标的一行，图标、名字、数字各对齐成一列。
+ * 团队的频道栏（2026-12-29 用户挑的样子）：频道前面是彩色字头（或自己的图标），名字比话题亮一档，看得出点进去能聊天；
+ * 有话题的左边有箭头收起，点名字照样打开它；开话题在 ⋯ 或长按菜单里。话题前面是气泡、工作组是两个人，不用 #。
+ * 频道下面的话题、工作组的图标对着频道的名字，图标、名字、数字各对齐成一列。
  * 打开着的那一项只有一块圆角底色，鼠标移上去更淡，未读的名字加粗变亮，@ 我是一个红色胶囊
  */
 .convo-list .convo-item .convo-badge.is-mention,
@@ -11713,9 +11747,11 @@ label.workgroup-candidate:hover {
   color: #fff;
 }
 
-/* 几级对齐成列（用户 2026-12-28 说不整齐）：箭头一列、图标一列（--icon-col 起，宽 18）、名字一列；子话题整个再往右一格 */
+/* 几级对齐成列（用户 2026-12-28 说不整齐）：箭头一列、频道图标一列（--icon-col 起，宽 22）、频道名字和话题图标一列（--topic-col 起，宽 18）、
+   话题名字和子话题一列 */
 .team-channels {
-  --icon-col: 36px;
+  --icon-col: 32px;
+  --topic-col: 62px;
   --col-step: 26px;
 }
 
@@ -11750,13 +11786,21 @@ label.workgroup-candidate:hover {
 .team-channels .topic-item,
 .team-channels.convo-list li:not(.is-heading) > .convo-item {
   gap: 8px;
-  padding-left: var(--icon-col);
+  padding-left: var(--topic-col);
   font-size: inherit;
 }
 
-.team-channels .topic-icon,
-.team-channels li:not(.is-heading) > .convo-item > .convo-icon {
+/* 置顶的话题自己占一行，图标和频道的对齐 */
+.team-channels.convo-list li:not(.is-heading) > .convo-item {
+  padding-left: var(--icon-col);
+}
+
+.team-channels .topic-icon {
   width: 18px;
+}
+
+.team-channels .convo-item > .convo-icon {
+  width: 22px;
 }
 
 .team-channels .topic-icon svg {
@@ -11768,18 +11812,26 @@ label.workgroup-candidate:hover {
   color: inherit;
 }
 
-/* 小标题：灰色粗一点的字，名字照原样写，和话题一样大；频道和频道之间一样的间隔 */
+/* 频道：比话题亮一档、粗一点的字，名字照原样写，和话题一样大；频道和频道之间一样的间隔 */
 .team-channels > * li.is-heading:not(:first-child),
 .team-channels > * li.is-heading + li:not(.topic-branch li) {
   margin-top: 8px;
 }
 
 .team-channels.convo-list li.is-heading > .convo-item {
-  height: 32px;
+  height: 34px;
   gap: 8px;
   padding: 0 8px 0 var(--icon-col);
   font-size: calc(var(--text-md) - 1px);
   font-weight: 650;
+}
+
+.team-channels li.is-heading > .convo-item:not(.is-unread, .active, .is-outside, :hover) {
+  color: color-mix(in srgb, var(--mist) 55%, var(--slate));
+}
+
+.team-channels.convo-list li.is-heading > .convo-item.is-unread {
+  font-weight: 750;
 }
 
 /* 只加入了工作组的频道：只是一行标题，点不开，颜色淡一点 */
@@ -11794,30 +11846,50 @@ label.workgroup-candidate:hover {
   cursor: default;
 }
 
-/* 频道自己设的图标（表情、图片）照样显示；没设的不画 # */
-.team-channels li.is-heading > .convo-item > .convo-icon {
-  width: 18px;
+/* 只加入了工作组的频道，图标也淡一点 */
+.convo-item.is-outside > .convo-icon {
+  opacity: 0.55;
 }
 
-.team-channels li.is-heading > .convo-item > .convo-icon:has(> svg),
 .team-channels li.is-heading > .convo-item .convo-topic-count {
   display: none;
 }
 
 .team-channels li.is-heading > :is(.topic-toggle, .convo-more) {
-  top: 16px;
+  top: 17px;
 }
 
+/* 箭头平时是灰的，不抢名字；移上去才亮（.topic-toggle:hover） */
 .team-channels li.is-heading > .topic-toggle {
-  left: 4px;
-  width: 30px;
-  height: 30px;
-  color: var(--mist);
+  left: 2px;
+  width: 28px;
+  height: 28px;
 }
 
 .team-channels .topic-toggle svg {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
+}
+
+/* 鼠标移上去：未读数字留在原地，⋯ 出来在它左边，名字给它让出位置 */
+.team-channels.convo-list
+  li.has-more:is(:hover:not(:has(.topic-branch:hover)), :has(> .convo-more:focus-visible), :has(> .convo-more[aria-expanded='true']))
+  > :is(.convo-item, .topic-item)
+  > .convo-badge {
+  visibility: visible;
+}
+
+.team-channels li.has-more:has(> :is(.convo-item, .topic-item) > .convo-badge) > .convo-more {
+  right: calc(var(--more-from, 0px) + 32px);
+}
+
+.team-channels li.has-more:has(> :is(.convo-item, .topic-item) > .convo-badge.is-wide) > .convo-more {
+  right: calc(var(--more-from, 0px) + 52px);
+}
+
+.team-channels li.has-more:is(:hover:not(:has(.topic-branch:hover)), :has(> .convo-more:focus-visible), :has(> .convo-more[aria-expanded='true']))
+  > :is(.convo-item, .topic-item):has(> .convo-badge) > :is(.convo-name, .topic-name) {
+  padding-right: 24px;
 }
 
 .is-desktop .team-channels .convo-item,
@@ -11828,8 +11900,8 @@ label.workgroup-candidate:hover {
 }
 
 .is-desktop .team-channels :is(.convo-icon, .topic-icon) svg {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
 }
 
 .is-desktop .team-channels .convo-badge {
@@ -11840,8 +11912,8 @@ label.workgroup-candidate:hover {
 }
 
 /*
- * 话题、工作组下面的子话题（ADR-0037）：不画线（用户 2026-12-28 定的），图标对着上一级的名字、名字再往右一格，
- * 底色和别的行一样宽；没选图标的不画 #，名字和有图标的照样对齐。
+ * 话题、工作组下面的子话题（ADR-0037）：不画线（用户 2026-12-28 定的），底色和别的行一样宽，名字对着上一级的名字；
+ * 没选图标的不画气泡。同一组里有选了图标的：图标对着上一级的名字，所有名字一起再往右一格，照样对齐。
  * 上一级那一行右边有箭头收起、展开；鼠标移上去再出来 ⋯，在箭头左边
  */
 .convo-list ul.topic-branch.is-sub,
@@ -11851,12 +11923,13 @@ label.workgroup-candidate:hover {
   border-left: 0;
 }
 
-.team-channels ul.topic-branch.is-sub .topic-item {
-  padding-left: calc(var(--icon-col) + 2 * var(--col-step));
+.team-channels ul.topic-branch.is-sub .topic-item,
+.team-channels ul.topic-branch.is-sub .topic-item:has(> .topic-icon) {
+  padding-left: calc(var(--topic-col) + var(--col-step));
 }
 
-.team-channels ul.topic-branch.is-sub .topic-item:has(> .topic-icon) {
-  padding-left: calc(var(--icon-col) + var(--col-step));
+.team-channels ul.topic-branch.is-sub:has(.topic-icon) .topic-item:not(:has(> .topic-icon)) {
+  padding-left: calc(var(--topic-col) + 2 * var(--col-step));
 }
 
 .convo-list ul.topic-branch.is-sub > li {
@@ -11875,7 +11948,15 @@ label.workgroup-candidate:hover {
 .topic-branch > li > .topic-toggle {
   width: 30px;
   height: 30px;
-  color: var(--mist);
+}
+
+.topic-branch > li.has-subs {
+  --more-from: 26px;
+}
+
+/* --more-from 只管这一行，不往下传给子话题 */
+.topic-branch > li.has-subs > ul {
+  --more-from: 0px;
 }
 
 .topic-branch > li.has-subs > .convo-more {

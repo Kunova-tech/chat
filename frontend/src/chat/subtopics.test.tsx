@@ -80,6 +80,22 @@ describe('子话题', () => {
     fireEvent.click(screen.getByRole('button', { name: '收起 # Report 的话题' }))
     const channelRow = document.querySelector('.team-channels .is-heading .convo-item')
     expect(channelRow?.querySelector('.convo-badge')?.textContent).toMatch(/^5/)
+    // 只是下面的有新消息：频道的名字不变亮，数字照样写
+    expect(channelRow).not.toHaveClass('is-unread')
+  })
+
+  it('没设图标：频道是名字的首字（不算进名字的文字里），话题是气泡，工作组是两个人；点频道名照样打开频道', async () => {
+    open('/t/t1/c/p1')
+    await screen.findByRole('list', { name: '「Marketing」的子话题' })
+    const channelRow = document.querySelector('.team-channels .is-heading > .convo-item')
+    expect(channelRow?.querySelector('.channel-letter')).toHaveAttribute('data-letter', 'R')
+    expect(channelRow?.textContent).toBe('Report')
+    expect(channelRow).toHaveAttribute('href', '/t/t1/c/c1')
+    const drawing = (name: string) => row(name)?.querySelector('.topic-icon svg')?.innerHTML
+    expect(drawing('活动')).toBeTruthy()
+    expect(drawing('Marketing')).toBeTruthy()
+    expect(drawing('活动')).not.toBe(drawing('Marketing'))
+    expect(document.querySelector('.team-channels')?.innerHTML).not.toContain('M5 9h15M4 15h15')
   })
 
   it('频道顶部「话题」按钮和名单的未读，把子话题的也算进去', async () => {

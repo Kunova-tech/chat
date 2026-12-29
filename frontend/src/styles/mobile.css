@@ -4543,6 +4543,7 @@ html[data-keyboard] .app-mobile .m-tabs {
 /* 频道栏照电脑上那样：小标题、话题都高一点，箭头手指点得到 */
 .app-mobile .team-channels {
   --icon-col: 44px;
+  --topic-col: 76px;
 }
 
 .app-mobile .team-channels .topic-item {

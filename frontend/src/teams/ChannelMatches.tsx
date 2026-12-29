@@ -3,7 +3,7 @@ import { NavLink } from 'react-router'
 import { useConversations } from '../api/conversations'
 import type { Team } from '../api/types'
 import { RailBadge } from '../app/RailBadge'
-import { HashIcon } from '../ui/icons'
+import { ChannelIcon } from '../chat/ChannelIcon'
 
 /** 「找频道」的结果：所有团队里名字对得上的频道，后面写是哪个团队的 */
 export function ChannelMatches({ teams, q }: { teams: Team[]; q: string }) {
@@ -25,7 +25,9 @@ function TeamMatches({ team, q }: { team: Team; q: string }) {
   return channels.map((c) => (
     <li key={c.id}>
       <NavLink to={`/t/${team.id}/c/${c.id}`} className="channel-match">
-        <HashIcon aria-hidden="true" />
+        <span className="channel-match-icon" aria-hidden="true">
+          <ChannelIcon conversation={c} />
+        </span>
         <span className="name-clip">{c.name}</span>
         <span className="channel-match-team name-clip">{team.name}</span>
         <RailBadge count={c.unreadCount} />
