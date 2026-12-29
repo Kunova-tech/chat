@@ -325,12 +325,11 @@ describe('profile has no notification settings', () => {
     expect(screen.queryByText(/改了以后你的其他设备马上跟着变/)).not.toBeInTheDocument()
   })
 
-  // 电脑上设置是一整页（四块排成 2×2，没有中间一栏目录），没有返回按钮，点竖栏别的应用就走了
-  it('desktopSettingsHasNoBackButtonAndTheRailLeaves', async () => {
+  // 电脑上设置是一整页（四块排成 2×2，没有中间一栏目录），点竖栏别的应用也能走
+  it('desktopSettingsRailLeaves', async () => {
     stubViewport(false)
     const { router } = renderAt('/settings/profile', backend())
     expect(await screen.findByRole('heading', { name: '设置', level: 1 })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '返回' })).not.toBeInTheDocument()
     const rail = screen.getByRole('navigation', { name: '聊天和团队' })
     fireEvent.click(within(rail).getByRole('link', { name: '日历' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/calendar'))
@@ -376,6 +375,19 @@ describe('settings pages', () => {
     expect(screen.getByRole('radiogroup', { name: '主题' })).toBeInTheDocument()
     expect(await screen.findByText(appVersion.commit)).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: '设置分类' })).not.toBeInTheDocument()
+  })
+
+  it('desktopSettingsHasABackButton', async () => {
+    stubViewport(false)
+    const { router } = renderAt('/calendar', backend())
+    await act(() => router.navigate('/settings'))
+    fireEvent.click(await screen.findByRole('button', { name: '返回' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/calendar'))
+    cleanup()
+    // 直接打开设置、没有上一页：回「聊天」
+    const direct = renderAt('/settings', backend())
+    fireEvent.click(await screen.findByRole('button', { name: '返回' }))
+    await waitFor(() => expect(direct.router.state.location.pathname).toBe('/chat'))
   })
 
   it('bareSettingsIsTheWholePageOnDesktopAndProfileOnPhones', async () => {
