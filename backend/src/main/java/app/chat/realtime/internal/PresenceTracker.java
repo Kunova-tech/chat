@@ -185,11 +185,6 @@ class PresenceTracker implements Presence {
         return userIds.stream().filter(id -> choices.of(id).orElse(null) == PresenceChoices.Choice.DND).collect(Collectors.toSet());
     }
 
-    @Override
-    public Set<UUID> hiddenAmong(Collection<UUID> userIds) {
-        return userIds.stream().filter(id -> choices.of(id).orElse(null) == PresenceChoices.Choice.OFFLINE).collect(Collectors.toSet());
-    }
-
     /** 同事看得到在线的人：设了「显示为离线」的不算（isOnline、onlineAmong 照旧按真的连接算，推送要用） */
     Set<UUID> visibleOnlineAmong(Collection<UUID> userIds) {
         return userIds.stream().filter(id -> statusOf(id, sessions.get(id)) != Status.OFFLINE).collect(Collectors.toSet());

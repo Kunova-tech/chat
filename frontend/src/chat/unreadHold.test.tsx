@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, fireEvent, render, waitFor } from '@testing-library/react'
+import { fireEvent, render, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { meKey } from '../api/account'
 import { ApiError } from '../api/client'
-import { chatsKey, markRead, myPresenceKey, type PresenceChoice } from '../api/conversations'
+import { chatsKey, markRead } from '../api/conversations'
 import type { Conversation, Message } from '../api/types'
 import i18n from '../i18n'
 import { stubViewport } from '../test/media'
@@ -77,23 +77,6 @@ const conversation = (): Conversation => ({
   postPolicy: 'everyone',
 })
 
-/** 早就读完了，但是显示为离线时读的 */
-function showHidden(choice: PresenceChoice) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
-  client.setQueryData(meKey, me)
-  client.setQueryData(myPresenceKey, choice)
-  const c = { ...conversation(), lastReadSeq: 3, unreadCount: 0, readHidden: true }
-  client.setQueryData(chatsKey, [c])
-  render(
-    <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <MessageList conversation={c} title="王芳" members={members} />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  )
-  return client
-}
-
 function show() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(meKey, me)
@@ -123,23 +106,9 @@ describe('mark unread hold in MessageList', () => {
     vi.useRealTimers()
   })
 
-  it('tells the others about hidden reads when opened again while not appearing offline', async () => {
-    showHidden('auto')
-    await waitFor(() => expect(markRead).toHaveBeenCalledWith('c1', 3, false, false))
-  })
-
-  it('keeps hidden reads hidden while the same chat stays open after switching back', async () => {
-    const client = showHidden('offline')
-    await act(async () => {
-      client.setQueryData(myPresenceKey, 'auto')
-      await new Promise((done) => setTimeout(done, 500))
-    })
-    expect(markRead).not.toHaveBeenCalled()
-  })
-
   it('normally reads the conversation after a moment', async () => {
     show()
-    await waitFor(() => expect(markRead).toHaveBeenCalledWith('c1', 3, false, false))
+    await waitFor(() => expect(markRead).toHaveBeenCalledWith('c1', 3, false))
   })
 
   // 以前没报上就算了：对方一直看不到「已读」，直到我再打开一次
@@ -152,8 +121,8 @@ describe('mark unread hold in MessageList', () => {
     await waitFor(() => expect(markRead).toHaveBeenCalledTimes(2), { timeout: 4_000 })
     // 第二次带着「晚报」的记号：这中间在别处标成未读了，服务器就不往前推
     expect(vi.mocked(markRead).mock.calls).toEqual([
-      ['c1', 3, false, false],
-      ['c1', 3, true, false],
+      ['c1', 3, false],
+      ['c1', 3, true],
     ])
   })
 
@@ -165,7 +134,7 @@ describe('mark unread hold in MessageList', () => {
     Object.defineProperty(list, 'clientHeight', { configurable: true, value: 500 })
     Object.defineProperty(list, 'scrollTop', { configurable: true, get: () => 0, set: () => {} })
     fireEvent.scroll(list)
-    await waitFor(() => expect(markRead).toHaveBeenCalledWith('c1', 3, false, false))
+    await waitFor(() => expect(markRead).toHaveBeenCalledWith('c1', 3, false))
   })
 
   it('stays unread while mounted after mark unread, and reads normally after leaving and coming back', async () => {
@@ -176,6 +145,6 @@ describe('mark unread hold in MessageList', () => {
     // 离开会话（卸载）会放开；再进来照常算已读
     first.unmount()
     show()
-    await waitFor(() => expect(markRead).toHaveBeenCalledWith('c1', 3, false, false))
+    await waitFor(() => expect(markRead).toHaveBeenCalledWith('c1', 3, false))
   })
 })

@@ -28,7 +28,7 @@ export function readByFor(m: Message, reads: ReadEntry[]): Receipt {
 const isMyPlain = (m: Message, myId: string) => m.senderId === myId && m.deletedAt === null && !m.call && !m.systemEvent
 
 /**
- * 算出哪几条消息下面画回执。只看已经加载的消息；reads 是空的（还没拉到、只剩我一个、我自己显示为离线）不画。
+ * 算出哪几条消息下面画回执。只看已经加载的消息；reads 是空的（还没拉到、或者只剩我一个）不画。
  * 不再每条都画（一长串「已读」太占地方），像 iMessage 那样只标最新的：
  * 私聊在对方读到的我最后一条下面画「已读」，后面还有没读到的，只在我最新一条下面画「已发送」；
  * 小群、频道、话题只在我最新一条下面画「已读 n/m」
