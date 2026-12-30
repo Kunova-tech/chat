@@ -2765,7 +2765,9 @@
   overflow-y: auto;
 }
 
+/* relative 不能去掉：里面藏着的勾选框以这一行为准。没有它，名单里滚到下面的勾选框会跑出名单，把整个窗口撑长一大截 */
 .dept-person {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
