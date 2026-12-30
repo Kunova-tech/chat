@@ -206,6 +206,12 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     const list = segRefs.current.filter((el) => el?.isConnected)
     return list[list.length - 1] ?? null
   }
+  /** 光标放到最下面一段的最后：图片都在上面，接着在它们下面打字 */
+  const focusEnd = () => {
+    const el = segRefs.current.filter((x) => x?.isConnected).at(-1)
+    el?.focus()
+    el?.setSelectionRange(el.value.length, el.value.length)
+  }
   /** 光标放到整段话的第 pos 个字处（等这次的字画出来以后） */
   const focusAt = (pos: number) =>
     requestAnimationFrame(() => {
@@ -358,7 +364,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   // 编辑完：从发图预览点进来的回到预览（在那里写说明、发），别的回输入框
   const afterEdit = (key: string) => {
     if (sendPreview) setViewingPhoto(key)
-    else input()?.focus()
+    else focusEnd()
   }
   const openSendPreview = (key: string) => {
     input()?.blur()
@@ -398,8 +404,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   useEffect(() => {
     if (viewingPhoto || !refocusAfterPhoto.current) return
     refocusAfterPhoto.current = false
-    input()?.focus()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- input() 每次现找输入框
+    focusEnd()
   }, [viewingPhoto])
 
   // 截图：剪刀按钮或 Ctrl+Alt+A → 浏览器选屏幕 → 截一帧 → 编辑器里裁剪、标注 → 放进输入框或复制。
@@ -543,8 +548,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     }
   }
 
-  /** 加文件：图片插在光标处（字从光标处断开，图片夹在中间），别的文件放到上方的卡片里。加上了返回 true */
-  const attach = (list: Iterable<File | ShellFile>, pos = caret) => {
+  /**
+   * 加文件：图片插在光标处（字从光标处断开，图片夹在中间），别的文件放到上方的卡片里。加上了返回 true。
+   * 框里还没有图、光标在字的最后（刚打完字）：图放在字的上面，打字的地方一直在最下面。text：框里的字，刚整理过、还没重画时自己给
+   */
+  const attach = (list: Iterable<File | ShellFile>, pos = caret, text = textRef.current) => {
     const picked = [...list]
     setSavedInGallery(false)
     // 编辑消息时不能加附件（按钮都收起来了）；桌面版框好的截图这时候来了，先放进附件，编辑完排在最后
@@ -562,18 +570,20 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     setFileNotice(problem)
     const added = countInline() - before
     if (added > 0) {
-      const next = text.slice(0, at) + IMAGE_MARK.repeat(added) + text.slice(at)
-      update(next, at + added)
-      focusAt(at + added)
+      const above = !text.includes(IMAGE_MARK) && at >= text.trimEnd().length
+      const next = above ? IMAGE_MARK.repeat(added) + text : text.slice(0, at) + IMAGE_MARK.repeat(added) + text.slice(at)
+      const caretAt = above ? next.length : at + added
+      update(next, caretAt)
+      focusAt(caretAt)
     } else {
       input()?.focus()
     }
     return problem === null
   }
   /** 选文件、粘贴：先放进输入框，里面有照片、视频就打开发图预览（像 WhatsApp），在那里写说明、发 */
-  const attachAndPreview = (list: Iterable<File | ShellFile>, pos = caret) => {
+  const attachAndPreview = (list: Iterable<File | ShellFile>, pos = caret, text = textRef.current) => {
     const before = draftKeys()
-    const all = attach(list, pos)
+    const all = attach(list, pos, text)
     previewAdded(before, false)
     return all
   }
@@ -771,7 +781,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
 
   const saveEdit = async () => {
     if (!editingMsg || saving || !body || tooLong) return
-    if (body === editingMsg.body) return leaveEdit()
+    if (body === bodyToSend(editingMsg.body)) return leaveEdit()
     const mentionIds = [...picked.current].filter(([, label]) => body.includes(label)).map(([userId]) => userId)
     const mentionsAll = allIn(body) !== null
     setSaving(true)
@@ -1322,11 +1332,17 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
               else closePhoto()
             },
             onAdd: files.length < MAX_FILES ? () => {
+              // 先把每张的说明写到它自己下面：加了新的以后还分得清是谁的
+              writeCaptions(captions)
               closePhoto()
               onPlus()
             } : undefined,
             // 预览里接着粘贴：加在最后，预览翻到新粘的那张，接着写它的说明
-            onPasteFiles: (list) => attachAndPreview(list, text.length),
+            onPasteFiles: (list) => {
+              setSavedCaptions(captions)
+              const own = mergeCaptions(captionItems, captions)
+              attachAndPreview(list, own.length, own)
+            },
             onSend: () => {
               closePhoto()
               submitParts(captionParts)

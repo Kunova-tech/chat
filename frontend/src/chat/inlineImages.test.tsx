@@ -34,16 +34,17 @@ vi.mock('../api/files', async (original) => ({
 
 describe('inline image marks', () => {
   it('tidies the body before sending', () => {
-    // 图片前后的换行去掉；字后面的图也记着位置（没记的图显示在字上面）；只有图没有字时正文为空
+    // 图片前后的换行去掉；图都在前、字在最下面的不用记位置（没记的图显示在字上面）；只有图没有字时正文为空
     expect(bodyToSend(`第一段${M}\n第二段\n${M}\n第三段\n`)).toBe(`第一段${M}第二段${M}第三段`)
     expect(bodyToSend(`第一段${M}${M}\n`)).toBe(`第一段${M}${M}`)
-    expect(bodyToSend(`${M}\n文字`)).toBe(`${M}文字`)
+    expect(bodyToSend(`${M}${M}\n文字`)).toBe('文字')
     expect(bodyToSend(` ${M}\n${M} `)).toBe('')
     expect(bodyToSend('  只有字  ')).toBe('只有字')
   })
 
   it('keeps marks in step with the images', () => {
-    expect(alignMarks('a', 2)).toBe(`a${M}${M}`)
+    expect(alignMarks('a', 2)).toBe(`${M}${M}a`)
+    expect(alignMarks(`a${M}b`, 2)).toBe(`a${M}b${M}`)
     expect(alignMarks(`a${M}b${M}c`, 1)).toBe(`a${M}bc`)
     expect(removeMark(`a${M}b${M}c`, 1)).toBe(`a${M}bc`)
     expect(plainText(`看这个${M}还有${M}`)).toBe('看这个 还有')
@@ -97,18 +98,21 @@ describe('images inside the composer (like Teams)', () => {
     setup()
     typeIn(boxes()[0], '第一段')
     paste(boxes()[0], png('a.png'))
-    // 图片预览在框里，光标到了图片后面的新一段
+    // 图片预览在框里、在字的上面，光标在最下面的字后面
     expect(screen.getByRole('img', { name: 'a.png' })).toBeInTheDocument()
-    expect(boxes()).toHaveLength(2)
-    typeIn(boxes()[1], '第二段')
+    expect(boxes().map((b) => b.value)).toEqual(['', '第一段'])
+    expect(boxes()[1]).toHaveFocus()
+    expect(boxes()[1].selectionStart).toBe(3)
     paste(boxes()[1], png('b.png'))
-    typeIn(boxes()[2], '第三段')
+    expect(boxes().map((b) => b.value)).toEqual(['', '第一段', ''])
+    expect(boxes()[2]).toHaveFocus()
+    typeIn(boxes()[2], '第二段')
     // 别的文件不夹在字中间，还是上方的卡片
     expect(screen.queryByRole('list', { name: /个文件/ })).not.toBeInTheDocument()
     await waitFor(() => expect(screen.getByRole('button', { name: '发送' })).toBeEnabled())
     fireEvent.keyDown(boxes()[2], { key: 'Enter' })
     expect(send).toHaveBeenCalledWith('c1', expect.objectContaining({
-      body: `第一段${M}第二段${M}第三段`,
+      body: `${M}第一段${M}第二段`,
       attachments: [expect.objectContaining({ id: 'id-a.png' }), expect.objectContaining({ id: 'id-b.png' })],
     }))
     expect(boxes()).toHaveLength(1)
@@ -132,8 +136,8 @@ describe('images inside the composer (like Teams)', () => {
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: '发送' }))
     })
-    // 在输入框里发：框里字在前、图在后，发出去也是（记着图的位置）
-    expect(send).toHaveBeenCalledWith('c1', expect.objectContaining({ body: `说明${M}` }))
+    // 图放在字的上面：发出去就是图和它下面的说明
+    expect(send).toHaveBeenCalledWith('c1', expect.objectContaining({ body: '说明' }))
   })
 
   it('pasting a picture opens the send preview: the words typed are the caption, Enter sends them together', async () => {
@@ -156,6 +160,20 @@ describe('images inside the composer (like Teams)', () => {
       attachments: [expect.objectContaining({ id: 'id-a.png' })],
     }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('typing stays at the bottom: two pictures pasted, the preview closed, the words go below both and are the caption of the set', async () => {
+    setup()
+    pasteOnly(boxes()[0], png('a.png'))
+    // 预览里接着粘第二张，再关掉
+    fireEvent.paste(within(screen.getByRole('dialog')).getByRole('textbox', { name: '添加说明…' }), { clipboardData: { files: [png('b.png')], types: ['Files'] } })
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '关闭' }))
+    expect(boxes()).toHaveLength(3)
+    expect(boxes()[2]).toHaveFocus()
+    typeIn(boxes()[2], '这两张')
+    await waitFor(() => expect(useAttachmentDrafts.getState().byConversation.c1?.every((d) => d.status === 'done')).toBe(true))
+    fireEvent.keyDown(boxes()[2], { key: 'Enter' })
+    expect(vi.mocked(send).mock.calls.map(([, m]) => [m.body, m.attachments?.length])).toEqual([['这两张', 2]])
   })
 
   it('each pasted picture has its own caption: turning to another shows its own words, and they go out one by one', async () => {

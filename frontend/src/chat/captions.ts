@@ -22,7 +22,8 @@ export function mergeCaptions(items: CaptionItem[], captions: Captions): string 
 
 /**
  * 输入框里的字拆成每张的说明。字还是预览里写的那样（saved 合起来就是它）就照 saved；
- * 在输入框里打的、改过的：图前面的字归第一张图，图后面的归那张图；字里没有图的位置就整段归 home
+ * 在输入框里打的、改过的：图前面的字归第一张图，图后面的归那张图；字都在所有图下面的说的是整组，也归第一张（发出去是一条）；
+ * 字里没有图的位置就整段归 home
  */
 export function captionsOf(text: string, items: CaptionItem[], saved: Captions, home: string | undefined): Captions {
   if (mergeCaptions(items, saved) === text) return saved
@@ -31,6 +32,10 @@ export function captionsOf(text: string, items: CaptionItem[], saved: Captions, 
   if (inline.length === 0 || after.length === 0) {
     const words = withoutMarks(text).trim()
     return home && words ? { [home]: words } : {}
+  }
+  if ([lead, ...after.slice(0, -1)].every((s) => s.trim() === '')) {
+    const words = after[after.length - 1].trim()
+    return words ? { [inline[0].key]: words } : {}
   }
   const out: Captions = {}
   inline.forEach((item, i) => {
