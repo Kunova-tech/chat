@@ -9,3 +9,5 @@ a490e34f36841d5a6cfb2d5cd45b6ceb76082b83:backend/src/test/java/app/chat/notifica
 a490e34f36841d5a6cfb2d5cd45b6ceb76082b83:backend/src/test/java/app/chat/notification/internal/ApnsGatewayTests.java:private-key:95
 # FakeOffice 的 SECRET：测试里假的文档服务器用的密钥，编的，哪里都没在用
 f030fe603d9314bf43f9e422b077dbcd2a7ba75c:backend/src/test/java/app/chat/support/FakeOffice.java:generic-api-key:13
+# FakeAios 的 KEY：测试里假的 AIOS 用的密钥，编的，哪里都没在用
+70e78cedde806b77c0c4d150877e63553a731b12:backend/src/test/java/app/chat/support/FakeAios.java:generic-api-key:15
