@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { Attachment } from '../api/types'
@@ -6,11 +6,14 @@ import { isEditableImage, type Tool } from '../snip/shapes'
 import { TOOLS } from '../snip/tools'
 import { CloseIcon, PencilIcon, PlusIcon, ScissorsIcon, ArrowUpIcon, SmileIcon, TrashIcon } from '../ui/icons'
 import { useMobileShell } from '../app/mobile/useMobileShell'
+import { useBackClose } from '../native/backStack'
 import { isPhotoDraft, type AttachmentDraft } from './attachmentDrafts'
 import type { Captions } from './captions'
 import { EmojiPanel } from './EmojiPanel'
 import { useConvoBounds } from './chatPane'
 import { ImageViewer, type ViewerInfo } from './ImageViewer'
+import { MentionList } from './MentionList'
+import { mentionQuery, type Suggestion } from './mentions'
 
 // 输入框里还没发的照片：整屏看、放大看细节，用的是看大图那一套（双指、滚轮放大，双击放大还原，放大后拖着看，左右翻，下拉关闭）。
 // 图片是选文件时就有的本地预览（blob:），不用等上传完；这里不新建地址，什么时候释放还是 attachmentDrafts 管
@@ -27,6 +30,9 @@ export interface SendPreview {
   onCaption: (key: string, text: string) => void
   /** 在这张的说明最后加一个表情 */
   onEmoji: (key: string, emoji: string) => void
+  /** 说明里打 @：后面打了这些字能选谁；选好了告诉输入框，发送时才算 @ 了他 */
+  suggest: (typed: string) => Suggestion[]
+  onMention: (s: Suggestion) => void
   onRemove: (key: string) => void
   /** 再加几张（关掉预览、打开选图，选好回到预览） */
   onAdd?: () => void
@@ -176,8 +182,47 @@ function PreviewFooter({ drafts, info, preview }: { drafts: AttachmentDraft[]; i
     el.focus()
     el.setSelectionRange(el.value.length, el.value.length)
   }, [current, keepFocus])
+  // 说明里打 @ 选人，和输入框里一样。光标、关掉的名单都记着是哪张的，翻到别的图就不算了
+  const [caret, setCaret] = useState({ key: current, at: caption.length })
+  const [highlight, setHighlight] = useState(0)
+  const [dismissed, setDismissed] = useState<{ key: string; start: number } | null>(null)
+  const listId = useId()
+  const list = useRef<HTMLUListElement>(null)
+  const query = caret.key === current ? mentionQuery(caption, caret.at) : null
+  const suggestions = query && !(dismissed?.key === current && dismissed.start === query.start) ? preview.suggest(query.query) : []
+  const showList = suggestions.length > 0
+  const closeList = () => query && setDismissed({ key: current, start: query.start })
+  useBackClose(showList, closeList, list)
+  // 选好人以后光标放到名字后面：等新的字画进说明框再放
+  const caretAfter = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const at = caretAfter.current
+    if (at === null) return
+    caretAfter.current = null
+    box.current?.setSelectionRange(at, at)
+  })
+  const choose = (s: Suggestion) => {
+    if (!query) return
+    const before = `${caption.slice(0, query.start)}${s.label} `
+    preview.onMention(s)
+    preview.onCaption(current, before + caption.slice(caret.at))
+    setCaret({ key: current, at: before.length })
+    caretAfter.current = before.length
+  }
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (!preview.enterSends || e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return
+    // 中文输入法选字时按键是给输入法的
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return
+    if (showList) {
+      const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+      if (step !== 0) setHighlight((h) => (h + step + suggestions.length) % suggestions.length)
+      else if (e.key === 'Enter' || e.key === 'Tab') choose(suggestions[Math.min(highlight, suggestions.length - 1)])
+      // 只收起名单，不关预览
+      else if (e.key === 'Escape') closeList()
+      else return
+      e.preventDefault()
+      return
+    }
+    if (!preview.enterSends || e.key !== 'Enter' || e.shiftKey) return
     e.preventDefault()
     // 按着回车不放（用键盘点开预览的那一下还没松）：不能没看清就发了
     if (preview.canSend && !e.repeat) preview.onSend()
@@ -202,6 +247,9 @@ function PreviewFooter({ drafts, info, preview }: { drafts: AttachmentDraft[]; i
         </div>
       )}
       <div className="send-preview-caption-box">
+        {showList && (
+          <MentionList ref={list} id={listId} suggestions={suggestions} highlight={highlight} onHighlight={setHighlight} onChoose={choose} />
+        )}
         <textarea
           ref={box}
           className="send-preview-caption"
@@ -212,7 +260,20 @@ function PreviewFooter({ drafts, info, preview }: { drafts: AttachmentDraft[]; i
           maxLength={4000}
           // 焦点由看图打开弹窗之后来放
           data-autofocus={preview.focusCaption || undefined}
-          onChange={(e) => preview.onCaption(current, e.target.value)}
+          aria-autocomplete="list"
+          aria-controls={showList ? listId : undefined}
+          aria-activedescendant={showList ? `${listId}-${highlight}` : undefined}
+          onChange={(e) => {
+            setCaret({ key: current, at: e.target.selectionStart })
+            setHighlight(0)
+            setDismissed(null)
+            preview.onCaption(current, e.target.value)
+          }}
+          onSelect={(e) => {
+            // 刚选了人、新的字还没画进来：这时读到的是旧光标，不算
+            if (caretAfter.current === null) setCaret({ key: current, at: e.currentTarget.selectionStart })
+          }}
+          onBlur={closeList}
           onKeyDown={onKeyDown}
         />
         <button type="button" className="send-preview-emoji" aria-expanded={emojiOpen} aria-label={t('chat.emojiPanel')} title={t('chat.emojiPanel')}

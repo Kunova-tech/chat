@@ -202,6 +202,47 @@ describe('images inside the composer (like Teams)', () => {
     expect(boxes()[0].value).toBe('')
   })
 
+  it('@ in a caption lists people: arrows, Enter or a click choose, Esc closes only the list; each message mentions only who is in it', async () => {
+    setup()
+    pasteOnly(boxes()[0], png('a.png'))
+    const viewer = () => within(screen.getByRole('dialog'))
+    const caption = () => viewer().getByRole<HTMLTextAreaElement>('textbox', { name: '添加说明…' })
+    const people = () => screen.queryByRole('listbox', { name: '@ 某人' })
+    fireEvent.change(caption(), { target: { value: '@' } })
+    // 只出一份，在预览里（底下的输入框不跟着出）
+    expect(screen.getAllByRole('listbox')).toEqual([people()])
+    expect(viewer().getByRole('option', { name: /王芳/ })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.keyDown(caption(), { key: 'Escape' })
+    expect(people()).toBeNull()
+    expect(caption()).toHaveValue('@')
+    // 接着打又出来；回车是选人，不是发送
+    fireEvent.change(caption(), { target: { value: '看 @王' } })
+    fireEvent.keyDown(caption(), { key: 'Enter' })
+    expect(send).not.toHaveBeenCalled()
+    expect(caption()).toHaveValue('看 @王芳 ')
+    expect(caption().selectionStart).toBe('看 @王芳 '.length)
+    expect(people()).toBeNull()
+    // 第二张没 @ 人：没有这个名字的不出名单
+    fireEvent.paste(caption(), { clipboardData: { files: [png('b.png')], types: ['Files'] } })
+    fireEvent.change(caption(), { target: { value: '@没有这个人' } })
+    expect(people()).toBeNull()
+    await waitFor(() => expect(useAttachmentDrafts.getState().byConversation.c1?.every((d) => d.status === 'done')).toBe(true))
+    fireEvent.keyDown(caption(), { key: 'Enter' })
+    expect(vi.mocked(send).mock.calls.map(([, m]) => [m.body, m.mentionIds])).toEqual([['看 @王芳', ['u2']], ['@没有这个人', []]])
+  })
+
+  it('a person picked in a caption still counts after closing the preview and sending from the box', async () => {
+    setup()
+    pasteOnly(boxes()[0], png('a.png'))
+    const viewer = within(screen.getByRole('dialog'))
+    fireEvent.change(viewer.getByRole('textbox', { name: '添加说明…' }), { target: { value: '@' } })
+    fireEvent.mouseDown(viewer.getByRole('option', { name: /王芳/ }))
+    fireEvent.click(viewer.getByRole('button', { name: '关闭' }))
+    await waitFor(() => expect(useAttachmentDrafts.getState().byConversation.c1?.every((d) => d.status === 'done')).toBe(true))
+    fireEvent.keyDown(boxes().at(-1)!, { key: 'Enter' })
+    expect(vi.mocked(send).mock.calls.map(([, m]) => [m.body, m.mentionIds])).toEqual([['@王芳', ['u2']]])
+  })
+
   it('the click or key that opened the preview never sends: a held Enter and the second click of a double click are ignored', async () => {
     setup()
     pasteOnly(boxes()[0], png('a.png'))

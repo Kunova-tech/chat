@@ -10,9 +10,8 @@ import { ApiError } from '../api/client'
 import { fileUrl, formatSize, MAX_FILE_BYTES, MAX_FILES, MAX_GALLERY_BYTES, thumbnailUrl, uploadFile } from '../api/files'
 import type { Conversation, Message, StickerInfo } from '../api/types'
 import { errorMessage } from '../lib/errors'
-import { PersonAvatar } from './PersonAvatar'
 import {
-  AtIcon, BackspaceIcon, MaximizeIcon, MinimizeIcon, ChevronLeftIcon, ChevronUpIcon, LockOpenIcon, CalendarPlusIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
+  BackspaceIcon, MaximizeIcon, MinimizeIcon, ChevronLeftIcon, ChevronUpIcon, LockOpenIcon, CalendarPlusIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
   SearchIcon, ArrowUpIcon, SmileIcon, StickerIcon, KeyboardIcon, TrashIcon, UndoIcon, VideoIcon, CopyIcon, FileTextIcon, SlidesIcon, TableIcon, UploadIcon,
 } from '../ui/icons'
 import { canReadImage, readImage } from '../snip/imageClipboard'
@@ -69,6 +68,8 @@ import { edit, send } from './sync'
 import { textDrafts as drafts } from './textDrafts'
 import { reportTyping } from './typing'
 import { DraftPhotoViewer } from './DraftPhotoViewer'
+import { MentionList } from './MentionList'
+import { mentionQuery, type Suggestion } from './mentions'
 import { InChatPane } from './InChatPane'
 import { useSendPreviewRequest } from './mediaSource'
 import { DraftVideoPreview, DraftVideoThumb } from './DraftVideo'
@@ -95,16 +96,6 @@ interface Props {
   autoFocus?: boolean
 }
 
-interface Suggestion {
-  key: string
-  /** 插进正文的文字，例如 @王芳 */
-  label: string
-  name: string
-  hint?: string
-  userId?: string
-  avatarUrl?: string | null
-}
-
 /** 最后一个「字」：👍🏽、👨‍👩‍👧 这样几段拼成的表情算一个（退格一次删掉整个） */
 function lastGrapheme(text: string) {
   if (typeof Intl.Segmenter === 'function') {
@@ -113,12 +104,6 @@ function lastGrapheme(text: string) {
     return last
   }
   return Array.from(text).at(-1) ?? ''
-}
-
-/** 光标前面正在输入的 @…（紧跟在图片后面也算开头） */
-function mentionQuery(text: string, caret: number) {
-  const match = /(^|[\s￼])@([^\s@￼]{0,20})$/.exec(text.slice(0, caret))
-  return match ? { query: match[2], start: caret - match[2].length - 1 } : null
 }
 
 export function Composer({ conversation: c, members, placeholder, autoFocus = true }: Props) {
@@ -627,11 +612,12 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   }, [])
 
   const query = mentionQuery(text, caret)
-  const open = query !== null && dismissed !== query.start
+  // 整屏看图、发图预览开着时，名单在预览自己的说明框上面，框里的不出
+  const open = query !== null && dismissed !== query.start && !viewingPhoto
 
-  const suggestions = useMemo<Suggestion[]>(() => {
-    if (!query) return []
-    const q = query.query.toLowerCase()
+  /** @ 后面打了这些字，能选谁 */
+  const suggest = useCallback((typedName: string): Suggestion[] => {
+    const q = typedName.toLowerCase()
     const list: Suggestion[] = []
     if (hasMentionAll && MENTION_ALL_MATCH.some((word) => word.startsWith(q))) {
       const hint = t(c.type === 'group' ? 'chat.mentionAllGroupHint' : 'chat.mentionAllHint')
@@ -644,7 +630,13 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
       list.push({ key: userId, label: `@${name}`, name, userId, avatarUrl: avatarOf(members, userId) })
     }
     return list.slice(0, MAX_SUGGESTIONS)
-  }, [query, hasMentionAll, c.type, c.memberIds, me.id, members, t])
+  }, [hasMentionAll, c.type, c.memberIds, me.id, members, t])
+  const suggestions = query ? suggest(query.query) : []
+  /** 选了谁：发送时正文里还有这个名字就 @ 他 */
+  const pick = (s: Suggestion) => {
+    if (s.userId) picked.current.set(s.userId, s.label)
+    else pickedAll.current = s.label
+  }
 
   // 点了某条消息的「回复」：光标放进输入框
   useEffect(() => {
@@ -801,8 +793,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     const insert = `${s.label} `
     const next = text.slice(0, query.start) + insert + text.slice(caret)
     const at = query.start + insert.length
-    if (s.userId) picked.current.set(s.userId, s.label)
-    else pickedAll.current = s.label
+    pick(s)
     update(next, at)
     focusAt(at)
   }
@@ -1164,35 +1155,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     {/* 不用 <form>：iPhone 的 Safari 看到表单里的输入框，会在键盘上面多出一条自动填充（密码、银行卡、地址），聊天用不着 */}
     <div className={`composer${expanded ? ' is-expanded' : ''}`}>
       {showList && (
-        <ul className="mention-list" id={listId} role="listbox" aria-label={t('chat.mentionSomeone')}>
-          {suggestions.map((s, i) => (
-            <li
-              key={s.key}
-              id={`${listId}-${i}`}
-              role="option"
-              aria-selected={i === highlight}
-              className={i === highlight ? 'is-highlighted' : undefined}
-              // 用 mousedown，不让输入框先失去焦点
-              onMouseDown={(e) => {
-                e.preventDefault()
-                choose(s)
-              }}
-              onMouseEnter={() => setHighlight(i)}
-            >
-              {s.userId ? (
-                <PersonAvatar name={s.name} userId={s.userId} size={24} src={s.avatarUrl} />
-              ) : (
-                <span className="mention-all-icon" aria-hidden="true">
-                  <AtIcon width={15} height={15} />
-                </span>
-              )}
-              <span className="mention-name name-clip" title={s.name}>
-                {s.name}
-              </span>
-              {s.hint && <span className="mention-hint">{s.hint}</span>}
-            </li>
-          ))}
-        </ul>
+        <MentionList id={listId} suggestions={suggestions} highlight={highlight} onHighlight={setHighlight} onChoose={choose} />
       )}
       {emojiOpen && (
         <ComposerEmojiPanel
@@ -1316,6 +1279,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
               useRecentEmoji.getState().use(emoji)
               writeCaptions({ ...captions, [key]: (captions[key] ?? '') + emoji })
             },
+            suggest,
+            onMention: pick,
             enterSends: !enterIsNewLine,
             focusCaption: !enterIsNewLine || narrowPc,
             onRemove: (key) => {

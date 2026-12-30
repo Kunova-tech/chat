@@ -3925,6 +3925,20 @@
   outline: none;
 }
 
+/* 说明里打 @ 的名单：贴着说明框上面，和它一样宽，盖在图上 */
+.send-preview-caption-box {
+  position: relative;
+}
+
+.send-preview-caption-box > .mention-list {
+  bottom: calc(100% + 8px);
+  left: 0;
+  width: 100%;
+  max-height: min(290px, 40dvh);
+  color: var(--mist);
+  pointer-events: auto;
+}
+
 .send-preview-caption {
   max-height: 120px;
   field-sizing: content;
