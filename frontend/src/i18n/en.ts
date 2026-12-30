@@ -1099,6 +1099,8 @@ export const en: Messages = {
     moreActions: 'More',
     moreOptions: 'More options',
     copyText: 'Copy',
+    selectText: 'Select text',
+    selectTextHint: 'Press and hold the text, then drag the handles.',
     copied: 'Copied',
     copyFailed: 'Couldn’t copy. Select the text and copy it yourself.',
     copyImage: 'Copy image',

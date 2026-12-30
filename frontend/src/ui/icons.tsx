@@ -109,6 +109,13 @@ export const CopyIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+/** 选择文字：两头的选区边界，中间一个 T */
+export const TextSelectIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M5 3v18M3 3h4M3 21h4M19 3v18M17 3h4M17 21h4M9 8h6M12 8v8" />
+  </svg>
+)
+
 export const CheckIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <path d="m5 12.5 4.5 4.5L19 7.5" />

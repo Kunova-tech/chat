@@ -200,6 +200,7 @@ describe('menu items for forward, pin and mark unread', () => {
       expect(within(sheet).getAllByRole('menuitem').map((b) => b.textContent)).toEqual([
         '回复',
         '复制',
+        '选择文字',
         '转发',
         '多选',
         '置顶到聊天顶部',

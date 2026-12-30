@@ -15,7 +15,7 @@ import { canCopyImage, copyImageFrom } from '../snip/imageClipboard'
 import { copyPicture } from './imageMenu'
 import { errorMessage } from '../lib/errors'
 import { passed } from '../lib/serverClock'
-import { CirclePlusIcon, CopyIcon, DownloadIcon, EyeIcon, EyeOffIcon, FolderIcon, ForwardIcon, ListChecksIcon, MoreIcon, PencilIcon, PinIcon, PinOffIcon, ReplyIcon, StarIcon, TrashIcon } from '../ui/icons'
+import { CirclePlusIcon, CopyIcon, DownloadIcon, EyeIcon, EyeOffIcon, FolderIcon, ForwardIcon, ListChecksIcon, MoreIcon, PencilIcon, PinIcon, PinOffIcon, ReplyIcon, StarIcon, TextSelectIcon, TrashIcon } from '../ui/icons'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
 import { Emoji, EmojiText } from './EmojiImg'
 import { EmojiPanel } from './EmojiPanel'
@@ -24,6 +24,7 @@ import { ReactionBar } from './ReactionBar'
 import { editedTime } from './messageFormat'
 import { plainText } from './inlineImages'
 import { startReply } from './replyDraft'
+import { SelectTextDialog } from './SelectTextDialog'
 import { prepareSticker } from './stickerImage'
 import { stickerError, stickerLabel } from './stickerText'
 import { useQuickRow } from './quickEmoji'
@@ -91,6 +92,8 @@ export function MessageActions(props: Props) {
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   const [note, setNote] = useState('')
   const [forwarding, setForwarding] = useState(false)
+  // 手机上「选择文字」：只复制这条里的几个字
+  const [selectingText, setSelectingText] = useState(false)
   // 「已读 n/m」点开的名单：点的那一刻谁读了（之后再有人读，关了重新点开）
   const [readBy, setReadBy] = useState<Receipt | null>(null)
   const plus = useRef<HTMLButtonElement>(null)
@@ -105,7 +108,7 @@ export function MessageActions(props: Props) {
   }, [note, t])
 
   // 弹窗开着时工具栏已经收了，关掉以后焦点没处可回：用键盘的人放回这一条的入口上，接着往下走
-  const dialogOpen = !!props.dialogOpen || forwarding || readBy !== null
+  const dialogOpen = !!props.dialogOpen || forwarding || selectingText || readBy !== null
   const wasOpen = useRef(false)
   useEffect(() => {
     const closed = wasOpen.current && !dialogOpen
@@ -118,7 +121,7 @@ export function MessageActions(props: Props) {
     return () => window.clearTimeout(id)
   }, [dialogOpen])
 
-  const items = useActionItems(props, setNote, () => setForwarding(true), setReadBy)
+  const items = useActionItems(props, setNote, () => setForwarding(true), setReadBy, () => setSelectingText(true))
   const toolbar = (props.toolbar ?? !phone) || picker || menuAt !== null
   // 那一排表情开着的时候不重排，收起来再打开才是新的顺序
   const quick = useQuickRow(toolbar || !!contextAt || !!sheet || !!props.bar, m, meId)
@@ -321,6 +324,18 @@ export function MessageActions(props: Props) {
           }}
         />
       )}
+      {selectingText && (
+        // 这一行会拦掉手指长按的系统菜单，而这个弹窗就是要用系统的长按选字：不传上去
+        <div onContextMenu={(e) => e.stopPropagation()}>
+          <SelectTextDialog
+            text={plainText(m.body, '\n')}
+            onClose={(copied) => {
+              setSelectingText(false)
+              if (copied) setNote(t('chat.copied'))
+            }}
+          />
+        </div>
+      )}
       {readBy && <ReadByDialog open onClose={() => setReadBy(null)} receipt={readBy} members={props.members} />}
       {/* 一直在页面里（里面的字才会被读屏软件念出来）；绝对定位，不占消息的位置 */}
       <span className="msg-note" role="status">
@@ -339,6 +354,7 @@ function useActionItems(
   setNote: (text: string) => void,
   openForward: () => void,
   openReadBy: (receipt: Receipt) => void,
+  openSelectText: () => void,
 ): ConvoMenuItem[] {
   const { t } = useTranslation()
   const client = useQueryClient()
@@ -403,6 +419,10 @@ function useActionItems(
         void copyText(plainText(m.body, '\n')).then((ok) => setNote(ok ? t('chat.copied') : t('chat.copyFailed')))
       },
     })
+    // 手机上聊天里不能长按选字，只要几个字的从这里选。鼠标的菜单里不放：本来就能拖着选
+    if (props.sheet) {
+      items.push({ key: 'selectText', label: t('chat.selectText'), icon: <TextSelectIcon />, onSelect: openSelectText })
+    }
   }
   // 图片消息：复制图片。剪贴板一次只能放一张：复制右键（长按）的那张，从工具栏「更多」打开时复制第一张。
   // 局域网 IP 这类不是 https 的地址浏览器不让写图片，点了给提示
