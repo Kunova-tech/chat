@@ -576,13 +576,13 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
         const { [userId]: _, ...rest } = presence
         return status === 'offline' ? rest : { ...rest, [userId]: status }
       })
-      // 刚离开、刚下线：「最后在线」换成新的时间
+      // 刚离开、刚下线、刚设了忙碌这些：「最后在线」换成新的时间
       const now = event.data.status ?? (event.data.online ? 'online' : 'offline')
-      if (now === 'offline' || now === 'away') {
+      if (now !== 'online') {
         const { userId } = event.data
         void queryClient.invalidateQueries({ queryKey: lastSeenKey(userId) })
-        // 成员名单上的先当作刚刚（本来就离开着的不动），免得闪一下很久以前的旧时间；准的时间一会儿一起拉
-        if (before && before !== 'away') {
+        // 成员名单上的先当作刚刚（本来不是在线的不动），免得闪一下很久以前的旧时间；准的时间一会儿一起拉
+        if (before === 'online') {
           queryClient.setQueryData<Record<string, string>>(allLastSeenKey, (all) => all && { ...all, [userId]: new Date().toISOString() })
         }
         refreshLastSeenList(queryClient)

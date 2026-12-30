@@ -304,6 +304,33 @@ class PresenceStatusTests extends IntegrationTest {
         }
     }
 
+    /** 设了忙碌的人：正在用时最后在线就是现在；一直没动就停在最后一次在用 */
+    @Test
+    void busyPeopleHaveALastSeenTimeToo() throws Exception {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var annId = idOf(ann);
+        java.time.Instant active;
+        try (var annSocket = StompTestClient.connect(port, ann)) {
+            ann.put("/api/me/presence", Map.of("status", "busy"));
+            assertThat(lastSeen(ben, annId)).isAfter(java.time.Instant.now().minusSeconds(5));
+            annSocket.send("/app/presence", Map.of("away", true, "seq", SEQ.incrementAndGet(), "idleMs", 600_000));
+            org.awaitility.Awaitility.await().untilAsserted(() ->
+                assertThat(lastSeen(ben, annId)).isBefore(java.time.Instant.now().minusSeconds(590)));
+            active = lastSeen(ben, annId);
+            assertThat(statusOf(ben, annId)).isEqualTo("busy");
+            assertThat(java.time.Instant.parse(ben.get("/api/presence/last-seen").json().path(annId).asString())).isEqualTo(active);
+
+            // 「显示为离开」：之后又动了，同事也看不出来
+            report(annSocket, false);
+            ann.put("/api/me/presence", Map.of("status", "away"));
+            var chosen = lastSeen(ben, annId);
+            assertThat(chosen).isAfter(active);
+            Thread.sleep(50);
+            assertThat(lastSeen(ben, annId)).isEqualTo(chosen);
+        }
+    }
+
     /** 自己设状态（像 Teams）：同事看到设的那个，「显示为离线」看着不在线，回到 auto 又按在用算；乱填的值 400 */
     @Test
     void aChosenStatusIsWhatColleaguesSee() throws Exception {
