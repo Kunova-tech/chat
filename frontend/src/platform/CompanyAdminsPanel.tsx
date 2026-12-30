@@ -13,7 +13,7 @@ import {
 } from '../api/platform'
 import { ConvoMenu } from '../chat/ConvoMenu'
 import { formatDateTime } from '../lib/format'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from '../chat/PersonAvatar'
 import { Button } from '../ui/Button'
 import { MailIcon, MoreIcon, SearchIcon, ShieldIcon } from '../ui/icons'
 import { Dialog } from '../ui/Dialog'
@@ -56,6 +56,7 @@ export function CompanyAdminsPanel({
   const [removing, setRemoving] = useState<CompanyAdmin | null>(null)
   const menuButtons = useRef(new Map<string, HTMLButtonElement>())
   const meId = useMe().data?.id
+  const ownCompany = !!admins.data?.some((a) => a.id === meId)
   const add = usePlatformAction(() =>
     addCompanyAdmin(company.id, {
       displayName: form.name.trim(),
@@ -176,7 +177,8 @@ export function CompanyAdminsPanel({
             const active = a.status === 'active'
             return (
               <li key={a.id} className={`platform-admin${active ? '' : ' is-disabled'}`}>
-                <Avatar name={a.displayName} seed={a.id} size={36} />
+                {/* 在线状态只有自己公司的查得到；别家公司的不带，免得人在线却显示离线 */}
+                <PersonAvatar name={a.displayName} userId={a.id} size={36} active={active && ownCompany} />
                 <div className="platform-admin-who">
                   <p className="admin-name name-wrap" id={nameId}>
                     {a.displayName}

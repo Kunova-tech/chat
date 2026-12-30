@@ -5,7 +5,7 @@ import { useTeams } from '../api/teams'
 import type { SearchHit } from '../api/types'
 import { avatarOf, conversationTitle, displayName, usePeopleMap } from '../chat/names'
 import { formatDateTime } from '../lib/format'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from '../chat/PersonAvatar'
 import { FileIcon } from '../ui/icons'
 import { EmojiText } from '../chat/EmojiImg'
 import { plainText } from '../chat/inlineImages'
@@ -32,7 +32,7 @@ export function SearchHitContent({ hit, q, compact = false }: { hit: SearchHit; 
   if (compact) {
     return (
       <>
-        <Avatar name={sender} seed={hit.senderId} size={30} src={avatarOf(members, hit.senderId)} />
+        <PersonAvatar name={sender} userId={hit.senderId} size={30} src={avatarOf(members, hit.senderId)} />
         <span className="search-result-main">
           <span className="search-result-line">
             {hit.fileName ? (
@@ -53,7 +53,7 @@ export function SearchHitContent({ hit, q, compact = false }: { hit: SearchHit; 
   }
   return (
     <>
-      <Avatar name={sender} seed={hit.senderId} size={32} src={avatarOf(members, hit.senderId)} />
+      <PersonAvatar name={sender} userId={hit.senderId} size={32} src={avatarOf(members, hit.senderId)} />
       <span className="search-result-main">
         <span className="search-result-meta">
           <span className="search-result-sender name-clip" title={sender}>

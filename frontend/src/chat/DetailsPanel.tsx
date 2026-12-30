@@ -8,7 +8,7 @@ import { thumbnailUrl } from '../api/files'
 import type { Conversation } from '../api/types'
 import { EventDialog } from '../calendar/EventDialog'
 import { useNow } from '../calendar/useNow'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from './PersonAvatar'
 import { CloseIcon, FileIcon, PlusIcon } from '../ui/icons'
 import { setDetailsOpen, useSharedFiles } from './detailsPanelState'
 import { DmProfile, PinnedSection, SharedFileRow } from './DetailsProfile'
@@ -218,7 +218,7 @@ function UpNext({ event: e, members, lang, onOpen }: { event: CalendarEvent; mem
       <div className="details-upnext-foot">
         <span className="details-upnext-people" aria-hidden="true">
           {going.slice(0, 3).map((id) => (
-            <Avatar key={id} name={displayName(members, id, t)} seed={id} size={20} src={members.get(id)?.avatarUrl ?? null} />
+            <PersonAvatar key={id} name={displayName(members, id, t)} userId={id} size={20} src={members.get(id)?.avatarUrl ?? null} />
           ))}
         </span>
         <span className="details-meta">{t('details.going', { count: going.length })}</span>

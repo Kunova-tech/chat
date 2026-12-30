@@ -3,6 +3,7 @@ import { Avatar } from '../ui/Avatar'
 import { GroupAvatar } from '../ui/GroupAvatar'
 import { BookmarkIcon } from '../ui/icons'
 import { conversationAvatar, othersIn, type MemberMap } from './names'
+import { PersonAvatar } from './PersonAvatar'
 
 /**
  * 私聊和小群的头像（频道用 # 或锁，不走这里）：私聊是对方的头像；
@@ -14,12 +15,15 @@ export function ConversationAvatar({
   meId,
   title,
   size,
+  status = true,
 }: {
   conversation: Conversation
   members: MemberMap
   meId: string
   title: string
   size: number
+  /** 私聊的头像带对方的状态；外面自己画了标记的（聊天列表）传 false */
+  status?: boolean
 }) {
   if (c.type === 'self') return <NotesAvatar size={size} />
   const others = othersIn(c, meId)
@@ -31,7 +35,9 @@ export function ConversationAvatar({
     }))
     return <GroupAvatar iconUrl={c.iconUrl} people={people} name={title} seed={c.id} size={size} />
   }
-  return <Avatar name={title} seed={others[0] ?? c.id} size={size} src={conversationAvatar(c, members, meId)} />
+  const src = conversationAvatar(c, members, meId)
+  if (!status || !others[0]) return <Avatar name={title} seed={others[0] ?? c.id} size={size} src={src} />
+  return <PersonAvatar name={title} userId={others[0]} size={size} src={src} active={members.get(others[0])?.active !== false} />
 }
 
 /** 「我的笔记」的头像：紫底白色书签 */

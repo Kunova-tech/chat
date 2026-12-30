@@ -22,7 +22,7 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
     /** 一个会话，以某个人的视角：lastReadSeq 和 unreadCount 是他的（不是成员时为 0）。 */
     record ConversationRow(UUID id, UUID teamId, String type, String name, String topic, boolean isPrivate,
                            boolean isDefault, long lastSeq, Instant lastMessageAt, boolean member,
-                           long lastReadSeq, boolean readHidden, long unreadCount, long mentionCount, boolean pinned, Double pinPosition,
+                           long lastReadSeq, long unreadCount, long mentionCount, boolean pinned, Double pinPosition,
                            String notifyLevel, String postPolicy, Double recentPosition, String iconKey,
                            UUID createdBy, long clearedSeq, UUID ownerId, List<UUID> adminIds, String managePolicy,
                            UUID parentId, String topicIcon, boolean closed, String topicPolicy, String parentName,
@@ -90,7 +90,7 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
     private static final String SELECT = """
         SELECT c.id, c.team_id, c.type, c.name, c.topic, c.is_private, c.is_default, c.last_seq, c.last_message_at,
                m.user_id IS NOT NULL AS member,
-               coalesce(m.last_read_seq, 0) AS last_read_seq, m.hidden_read_from IS NOT NULL AS read_hidden,
+               coalesce(m.last_read_seq, 0) AS last_read_seq,
                CASE WHEN m.user_id IS NULL THEN 0 ELSE (
                    SELECT count(*) FROM messages x
                    WHERE x.conversation_id = c.id AND x.seq > m.last_read_seq
@@ -309,11 +309,11 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
             .param("c", conversationId).query(UUID.class).list();
     }
 
-    /** 别人看到的「读到哪」（user_id → 位置），按加入时间排。标为未读往回退的不算，见 moveReadBack；显示为离线时读的也不算，见 markRead。 */
+    /** 别人看到的「读到哪」（user_id → 位置），按加入时间排。标为未读往回退的不算，见 moveReadBack。 */
     Map<UUID, Long> memberReads(UUID conversationId) {
         var result = new java.util.LinkedHashMap<UUID, Long>();
         jdbc.sql("""
-                SELECT user_id, coalesce(hidden_read_from, greatest(last_read_seq, shown_read_seq)) FROM conversation_members
+                SELECT user_id, greatest(last_read_seq, shown_read_seq) FROM conversation_members
                 WHERE conversation_id = :c ORDER BY joined_at
                 """)
             .param("c", conversationId)
@@ -335,7 +335,7 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
                         ORDER BY r.seq LIMIT 1) AS read_at
                 FROM conversation_members m
                 WHERE m.conversation_id = :c AND m.user_id <> :except
-                  AND coalesce(m.hidden_read_from, greatest(m.last_read_seq, m.shown_read_seq)) >= :seq
+                  AND greatest(m.last_read_seq, m.shown_read_seq) >= :seq
                 ORDER BY m.joined_at
                 """)
             .param("c", conversationId).param("seq", seq).param("except", exceptId)
@@ -774,75 +774,31 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
     }
 
     /**
-     * 报「读到哪」以后变成什么样。lastRead 是自己读到的位置；visible 是别人看到的，visibleMoved 是它有没有往前走；
-     * hidden 是还有没有藏着、别人不知道读了的。
-     */
-    record ReadMove(long lastRead, long visible, boolean visibleMoved, boolean hidden) {
-    }
-
-    private record ReadPosition(long target, long last, long shown, Long heldAt, boolean self) {
-
-        /** 别人看到的读到哪 */
-        long visible() {
-            return heldAt != null ? heldAt : Math.max(last, shown);
-        }
-    }
-
-    /**
-     * 读到的位置只往前走，也不会超过最新一条。什么都没变时返回空。要在事务里调（先锁住这一行）。
+     * 读到的位置只往前走，也不会超过最新一条。返回新的位置；没有变化时返回空。
      * late：当时没报上、后来补报的。这期间在别的设备上读过、又点了「标为未读」的话，以前就读到过的（shown_read_seq）不再算，
      * 不然刚标的未读过一会儿自己没了；比那还新的消息照常算读了。
-     * hidden：显示为离线时读的。自己的位置照走，别人看到的停在原地（hidden_read_from），直到不隐藏着再读一次。
-     * 别人看到的第一次走到这里时顺便记下几点（read_marks）；标为未读以后再读一遍的不记，时间还是第一次那个。「我的笔记」只有自己，不记。
+     * 第一次读到这里时顺便记下几点（read_marks）；标为未读以后再读一遍的不记，时间还是第一次那个。「我的笔记」只有自己，不记。
      */
-    Optional<ReadMove> markRead(UUID conversationId, UUID userId, long seq, boolean late, boolean hidden) {
-        var found = jdbc.sql("""
-                SELECT least(:seq, c.last_seq) AS target, m.last_read_seq, m.shown_read_seq, m.hidden_read_from, c.type
-                FROM conversation_members m JOIN conversations c ON c.id = m.conversation_id
-                WHERE m.conversation_id = :c AND m.user_id = :user
-                FOR UPDATE OF m
-                """)
-            .param("c", conversationId).param("user", userId).param("seq", seq)
-            .query((rs, i) -> new ReadPosition(rs.getLong("target"), rs.getLong("last_read_seq"), rs.getLong("shown_read_seq"),
-                rs.getObject("hidden_read_from", Long.class), "self".equals(rs.getString("type"))))
-            .optional();
-        if (found.isEmpty()) {
-            return Optional.empty();
-        }
-        var old = found.get();
-        long target = old.target();
-        boolean hide = hidden && !old.self();
-        boolean reveals = !hide && old.heldAt() != null && target > old.heldAt();
-        if ((late && target <= old.shown()) || (target <= old.last() && !reveals)) {
-            return Optional.empty();
-        }
-        long last = Math.max(target, old.last());
-        long shown = old.shown();
-        Long heldAt = old.heldAt();
-        if (reveals) {
-            // 藏着的时候标过未读的话，shown 里是藏着读到的地方，换成别人真的看到过的
-            shown = old.heldAt();
-            heldAt = target < last ? target : null;
-        } else if (hide && heldAt == null && target > old.visible()) {
-            heldAt = old.visible();
-        }
-        var now = new ReadPosition(target, last, shown, heldAt, old.self());
-        jdbc.sql("""
-                UPDATE conversation_members
-                SET last_read_seq = :last, shown_read_seq = :shown, hidden_read_from = CAST(:held AS bigint)
-                WHERE conversation_id = :c AND user_id = :user
-                """)
-            .param("c", conversationId).param("user", userId)
-            .param("last", last).param("shown", shown).param("held", heldAt).update();
-        boolean visibleMoved = now.visible() > old.visible();
-        if (visibleMoved && !old.self()) {
-            jdbc.sql("""
+    Optional<Long> markRead(UUID conversationId, UUID userId, long seq, boolean late) {
+        return jdbc.sql("""
+                WITH moved AS (
+                    UPDATE conversation_members m
+                    SET last_read_seq = least(:seq, c.last_seq)
+                    FROM conversations c
+                    WHERE c.id = m.conversation_id AND m.conversation_id = :c AND m.user_id = :user
+                      AND least(:seq, c.last_seq) > m.last_read_seq
+                      AND (NOT :late OR least(:seq, c.last_seq) > m.shown_read_seq)
+                    RETURNING m.last_read_seq, m.shown_read_seq, c.type
+                ), marked AS (
                     INSERT INTO read_marks (conversation_id, user_id, seq, read_at)
-                    VALUES (:c, :user, :seq, now()) ON CONFLICT DO NOTHING
-                    """)
-                .param("c", conversationId).param("user", userId).param("seq", now.visible()).update();
-        }
-        return Optional.of(new ReadMove(last, now.visible(), visibleMoved, heldAt != null));
+                    SELECT :c, :user, last_read_seq, now() FROM moved
+                    WHERE last_read_seq > shown_read_seq AND type <> 'self'
+                    ON CONFLICT DO NOTHING
+                )
+                SELECT last_read_seq FROM moved
+                """)
+            .param("c", conversationId).param("user", userId).param("seq", seq).param("late", late)
+            .query(Long.class).optional();
     }
 
     /**
@@ -909,7 +865,6 @@ class ConversationRepository implements ConversationAccess, UnreadTotals {
             lastMessageAt == null ? null : lastMessageAt.toInstant(),
             rs.getBoolean("member"),
             rs.getLong("last_read_seq"),
-            rs.getBoolean("read_hidden"),
             rs.getLong("unread_count"),
             rs.getLong("mention_count"),
             rs.getBoolean("pinned"),

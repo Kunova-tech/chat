@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router'
 import { useOpenChat } from '../api/chats'
 import { conversationPath } from '../api/conversations'
 import { useColleagues } from '../api/users'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from '../chat/PersonAvatar'
 import { ErrorNotice } from '../ui/ErrorNotice'
 
 /** 搜索页最多列几个同事：再多说明搜得太宽，换个更准的词 */
@@ -36,7 +36,7 @@ export function PeopleResults({ q }: { q: string }) {
                 openChat.mutate([p.id], { onSuccess: (conversation) => navigate(conversationPath(conversation)) })
               }
             >
-              <Avatar name={p.displayName} seed={p.id} size={32} src={p.avatarUrl} />
+              <PersonAvatar name={p.displayName} userId={p.id} size={32} src={p.avatarUrl} />
               <span className="search-result-main">
                 <span className="search-result-sender name-clip">{p.displayName}</span>
                 <span className="search-result-meta name-clip">{p.email}</span>

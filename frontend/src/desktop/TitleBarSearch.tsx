@@ -14,6 +14,7 @@ import { conversationTitle, othersIn, usePeopleMap } from '../chat/names'
 import { matchConversations } from '../search/matchConversations'
 import { SearchHitContent } from '../search/SearchHitContent'
 import { searchHitPath } from '../search/searchHitPath'
+import { PersonAvatar } from '../chat/PersonAvatar'
 import { Avatar } from '../ui/Avatar'
 import { HashIcon, SearchIcon } from '../ui/icons'
 import '../styles/search.css'
@@ -393,7 +394,7 @@ export function TitleBarSearch({ autoFocus = false }: { autoFocus?: boolean }) {
                       'titlebar-option-chat',
                       <>
                         <span className="titlebar-option-icon">
-                          <Avatar name={p.displayName} seed={p.id} size={24} src={p.avatarUrl} />
+                          <PersonAvatar name={p.displayName} userId={p.id} size={24} src={p.avatarUrl} />
                         </span>
                         <span className="titlebar-option-text name-clip" title={p.displayName}>
                           {p.displayName}

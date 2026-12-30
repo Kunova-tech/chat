@@ -7,7 +7,7 @@ import { useOpenChat } from '../api/chats'
 import { conversationPath } from '../api/conversations'
 import { fieldError } from '../lib/errors'
 import { PHONE_MAX, validPhone } from '../profile/details'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from '../chat/PersonAvatar'
 import { Button } from '../ui/Button'
 import { PickField } from '../ui/PickField'
 import { Dialog } from '../ui/Dialog'
@@ -179,7 +179,7 @@ export function EmployeePanel({
             <div className="field employee-photo-field">
               <span className="field-label">{t('admin.employees.photoSection')}</span>
               <div className="employee-photo-line">
-                <Avatar name={e.displayName} seed={e.id} size={36} src={e.avatarUrl} />
+                <PersonAvatar name={e.displayName} userId={e.id} size={36} src={e.avatarUrl} active={e.status === 'active'} />
                 <span className="field-hint">{t(e.avatarUrl ? 'admin.employees.photoHint' : 'admin.employees.noPhoto')}</span>
                 <Button variant="quiet" size="small" disabled={!e.avatarUrl} onClick={() => onAsk('deleteAvatar')}>
                   {t('admin.employees.deleteAvatar')}
@@ -289,7 +289,7 @@ export function EmployeePanel({
         <h3 id="ep-photo">{t('admin.employees.photoSection')}</h3>
         <div className="employee-line">
           <div className="admin-person">
-            <Avatar name={e.displayName} seed={e.id} size={40} src={e.avatarUrl} />
+            <PersonAvatar name={e.displayName} userId={e.id} size={40} src={e.avatarUrl} active={e.status === 'active'} />
             <p className="field-hint">{t(e.avatarUrl ? 'admin.employees.photoHint' : 'admin.employees.noPhoto')}</p>
           </div>
           <Button variant="quiet" size="small" disabled={!e.avatarUrl} onClick={() => onAsk('deleteAvatar')}>
@@ -379,7 +379,7 @@ export function EmployeePanel({
         <div className="employee-layout">
           <div className="employee-main">
             <header className="employee-panel-head">
-              <Avatar name={e.displayName} seed={e.id} size={84} src={e.avatarUrl} />
+              <PersonAvatar name={e.displayName} userId={e.id} size={84} src={e.avatarUrl} active={e.status === 'active'} />
               <div className="employee-panel-who">
                 <h2 id="ep-name" className="name-wrap">
                   {e.displayName}

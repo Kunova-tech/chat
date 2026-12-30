@@ -407,6 +407,12 @@ select.select {
   overflow: hidden;
 }
 
+/* 角上带状态标记（chat/PersonAvatar）：标记压在圆边上，不能切掉；照片自己有圆角 */
+.avatar.has-mark {
+  position: relative;
+  overflow: visible;
+}
+
 /* 头像照片：盖满整个头像，跟着头像的圆角（会话里的方圆角也一样） */
 .avatar-photo {
   display: block;

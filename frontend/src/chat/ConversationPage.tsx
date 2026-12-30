@@ -61,7 +61,8 @@ import { SelectionBar } from './SelectionBar'
 import { useMessageSelection } from './messageSelection'
 import { MOBILE, useMediaQuery } from './useMediaQuery'
 import { conversationTitle, othersIn, partnerInactive, usePeopleMap } from './names'
-import { presenceLabel, useStatusOf } from './presence'
+import { useStatusOf } from './presence'
+import { usePresenceText } from './usePresenceText'
 import { DissolveGroupDialog } from './GroupInfoPage'
 import { GroupPeopleButton } from './GroupPeopleButton'
 import {
@@ -125,6 +126,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const others = othersIn(c, me.id)
   const status = usePresenceOf(c.type === 'dm' ? others[0] : undefined)
   const inactive = partnerInactive(c, members, me.id)
+  const statusText = usePresenceText(others[0], status, c.type === 'dm' && !inactive)
   // 返回到哪：聊天回「聊天」；频道在电脑上回团队首页，手机外框里回「团队」页并展开这个团队
   const mobile = useMobileShell()
   const wallpaper = useWallpaper()
@@ -276,7 +278,7 @@ function ConversationView({ conversation: c }: { conversation: Conversation }) {
   const headSub = c.type === 'self'
     ? t('chats.notesSub')
     : c.type === 'dm'
-      ? inactive ? t('chat.inactiveShort') : presenceLabel(status, t)
+      ? inactive ? t('chat.inactiveShort') : statusText
       : isTopic
         ? `# ${isSub ? `${c.channelName ?? ''} › ${c.parentName ?? ''}` : `${c.parentName ?? ''}${t(c.workgroup ? 'workgroups.crumbSuffix' : 'topics.crumbSuffix')}`} · ${t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}`
         : `${c.type === 'channel' && team ? `${team.name} · ` : ''}${t('chat.onlineCount', { total: c.memberIds.length, online: onlineCount })}`

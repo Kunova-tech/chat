@@ -12,7 +12,7 @@ import {
 } from '../api/calendar'
 import { useOpenChat } from '../api/chats'
 import { useColleagues } from '../api/users'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from '../chat/PersonAvatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
@@ -576,7 +576,7 @@ export function EventDialog(props: Props) {
                           inviteInput.current?.focus()
                         }}
                       >
-                        <Avatar name={p.displayName} seed={p.id} size={28} src={p.avatarUrl} />
+                        <PersonAvatar name={p.displayName} userId={p.id} size={28} src={p.avatarUrl} />
                         <span className="pick-text">
                           <span className="pick-name name-clip">{p.displayName}</span>
                           <span className="pick-meta name-clip">{p.email}</span>

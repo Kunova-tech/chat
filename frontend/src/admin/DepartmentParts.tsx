@@ -18,7 +18,7 @@ import { Emoji } from '../chat/EmojiImg'
 import { avatarHue } from '../lib/format'
 import { departmentLabel } from '../profile/details'
 import { otherName } from './departments'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from '../chat/PersonAvatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
@@ -166,7 +166,7 @@ export function DepartmentDetail({
           <ul className="dept-members">
             {sorted.map((e) => (
               <li key={e.id} className="dept-member">
-                <Avatar name={e.displayName} seed={e.id} size={40} src={e.avatarUrl} />
+                <PersonAvatar name={e.displayName} userId={e.id} size={40} src={e.avatarUrl} active={e.status === 'active'} />
                 <span className="dept-member-text">
                   <span className="dept-member-name">
                     <Link to={`/admin?person=${e.id}`} replace className="name-clip">
@@ -400,7 +400,7 @@ function AddPeopleDialog({
                 <li key={e.id}>
                   <label className={on ? 'dept-person is-on' : 'dept-person'}>
                     <input type="checkbox" checked={on} onChange={() => toggle(e.id)} />
-                    <Avatar name={e.displayName} seed={e.id} size={32} src={e.avatarUrl} />
+                    <PersonAvatar name={e.displayName} userId={e.id} size={32} src={e.avatarUrl} active={e.status === 'active'} />
                     <span className="dept-member-text">
                       <span className="dept-member-name name-clip">{e.displayName}</span>
                       <span className="dept-sub name-clip">

@@ -10,7 +10,7 @@ import { ApiError } from '../api/client'
 import { fileUrl, formatSize, MAX_FILE_BYTES, MAX_FILES, MAX_GALLERY_BYTES, thumbnailUrl, uploadFile } from '../api/files'
 import type { Conversation, Message, StickerInfo } from '../api/types'
 import { errorMessage } from '../lib/errors'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from './PersonAvatar'
 import {
   AtIcon, BackspaceIcon, MaximizeIcon, MinimizeIcon, ChevronLeftIcon, ChevronUpIcon, LockOpenIcon, CalendarPlusIcon, CameraIcon, CheckIcon, CloseIcon, FileIcon, GalleryIcon, MicIcon, PaperclipIcon, PencilIcon, PlusIcon, ScissorsIcon,
   SearchIcon, ArrowUpIcon, SmileIcon, StickerIcon, KeyboardIcon, TrashIcon, UndoIcon, VideoIcon, CopyIcon, FileTextIcon, SlidesIcon, TableIcon, UploadIcon,
@@ -1170,7 +1170,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
               onMouseEnter={() => setHighlight(i)}
             >
               {s.userId ? (
-                <Avatar name={s.name} seed={s.userId} size={24} src={s.avatarUrl} />
+                <PersonAvatar name={s.name} userId={s.userId} size={24} src={s.avatarUrl} />
               ) : (
                 <span className="mention-all-icon" aria-hidden="true">
                   <AtIcon width={15} height={15} />

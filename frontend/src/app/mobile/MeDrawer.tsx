@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { useLogout, useMe } from '../../api/account'
 import { PresenceRow } from '../../chat/PresencePicker'
-import { Avatar } from '../../ui/Avatar'
+import { PersonAvatar } from '../../chat/PersonAvatar'
 import { ChevronRightIcon, LogOutIcon, SettingsIcon } from '../../ui/icons'
 import { Sheet } from '../../ui/Sheet'
 
@@ -20,7 +20,7 @@ export function MeDrawer({ open, onClose }: { open: boolean; onClose: () => void
     <Sheet open={open} onClose={onClose} side="left" label={t('mobile.me.title')}>
       {me && (
         <Link to="/settings/profile" className="me-card" aria-label={t('mobile.me.profile')} onClick={onClose}>
-          <Avatar name={me.displayName} seed={me.id} size={44} src={me.avatarUrl} />
+          <PersonAvatar name={me.displayName} userId={me.id} size={44} src={me.avatarUrl} />
           <span className="me-card-text">
             <span className="me-card-name name-wrap">{me.displayName}</span>
             <span className="me-card-email">{me.email}</span>

@@ -14,8 +14,9 @@ import { EmojiText } from './EmojiImg'
 import { filePicture } from './imageMenu'
 import { MenuImage } from './MenuImage'
 import { displayName, type MemberMap } from './names'
-import { presenceDotClass, presenceLabel } from './presence'
+import { presenceDotClass } from './presence'
 import { stickerLabel } from './stickerText'
+import { usePresenceText } from './usePresenceText'
 
 /**
  * 私聊详情面板最上面的个人资料（像 Teams 的 Employee Profile）：大头像带状态点、名字、状态文字，右边语音、视频两个按钮；
@@ -25,6 +26,7 @@ export function DmProfile({ userId, conversationId, onOpenCard }: { userId: stri
   const { t, i18n } = useTranslation()
   const person = usePeople([userId]).data?.find((p) => p.id === userId)
   const status = usePresenceOf(userId)
+  const statusText = usePresenceText(userId, status, person !== undefined && person.active !== false)
   const call = useStartCall()
   if (!person) return <p className="details-empty">{t('common.loading')}</p>
   const inactive = person.active === false
@@ -42,7 +44,7 @@ export function DmProfile({ userId, conversationId, onOpenCard }: { userId: stri
             {person.displayName}
           </button>
           <span className={`details-profile-status is-${inactive ? 'inactive' : status}`}>
-            {inactive ? t('chat.cardDeactivated') : presenceLabel(status, t)}
+            {inactive ? t('chat.cardDeactivated') : statusText}
           </span>
         </div>
         {!inactive && (
