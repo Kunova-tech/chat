@@ -11,7 +11,7 @@ const shot = (page: Page, name: string) =>
 /** 编辑器在两层 iframe 里：我们的外框，里面才是编辑器 */
 const editor = (page: Page) => page.frameLocator('.file-pane-editor iframe').frameLocator('iframe')
 
-test('edit a spreadsheet from the chat; everyone gets the new version and an old quote keeps its own', async ({ browser, request }) => {
+test('edit a spreadsheet from the chat; everyone gets the new version and an old quote opens it too', async ({ browser, request }) => {
   test.setTimeout(150_000)
   const stamp = Date.now()
   const [nameA, nameB] = [`林嘉怡 ${stamp}`, `陈凯 ${stamp}`]
@@ -55,15 +55,13 @@ test('edit a spreadsheet from the chat; everyone gets the new version and an old
   await expect(a.page.locator('.attachment-file-size')).toContainText('第 2 版')
   await shot(a.page, 'saved')
 
-  // 对方在手机上：引用打开的还是第一版，可以换到最新的
+  // 对方在手机上：引用是第一版时发的，点开就是最新的一版
   await b.page.getByRole('link', { name: new RegExp(nameA) }).first().click()
   await b.page.getByRole('button', { name: /补货明细 · B2：8/ }).click()
   const phone = b.page.getByRole('dialog', { name: /补货\.xlsx/ })
-  await expect(phone.getByText('正在看第 1 版，最新的是第 2 版。')).toBeVisible()
-  await expect(phone.locator('.sheet-cell', { hasText: /^8$/ })).toBeVisible()
-  await shot(b.page, 'phone-old')
-  await phone.getByRole('button', { name: '看最新的' }).click()
   await expect(phone.locator('.sheet-cell', { hasText: /^99$/ })).toBeVisible()
+  await expect(phone.getByText(/正在看第/)).toBeHidden()
+  await shot(b.page, 'phone-quote')
 
   // 手机上也能打开编辑器；没改就关掉，不多一版
   await phone.getByRole('button', { name: '编辑' }).click()

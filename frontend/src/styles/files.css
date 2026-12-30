@@ -1205,10 +1205,6 @@ h1.files-heading {
   font-weight: 600;
 }
 
-.files-tr[draggable='true'] {
-  cursor: grab;
-}
-
 .drive-selection {
   display: flex;
   align-items: center;

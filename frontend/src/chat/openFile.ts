@@ -6,8 +6,6 @@ import type { Attachment, FileQuote } from '../api/types'
 
 /** 打开到哪里：第几页，或者哪张工作表的哪一格 */
 export interface FilePlace {
-  /** 第几版（ADR-0039），不写是最新的 */
-  version?: number
   page?: number
   sheet?: string
   cell?: string

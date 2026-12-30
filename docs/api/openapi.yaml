@@ -5964,7 +5964,7 @@ components:
             messageId: { type: string, format: uuid, description: 文件在哪条消息里 }
             senderId: { type: string, format: uuid }
             sentAt: { type: string, format: date-time }
-            version: { type: integer, description: 引用的是第几版；没有就是第 1 版 }
+            version: { type: integer, description: 引用的是第几版；没有就是第 1 版。只是记着，页面点开的是最新的一版 }
             page: { type: integer }
             sheet: { type: string }
             cell: { type: string }

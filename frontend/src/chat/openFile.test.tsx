@@ -119,17 +119,35 @@ describe('opening files in a chat', () => {
     versions: Array.from({ length: latest }, (_, i) => ({ number: latest - i, current: i === 0, at: '2026-12-28T09:00:00Z', size: 2048 })),
   })
 
-  it('an old quote opens the version it was made on, and offers the latest', async () => {
-    const quote: FileQuote = { attachment: { ...book, version: 3 }, messageId: 'm1', senderId: 'u2', sentAt: '2026-12-28T08:00:00Z', version: 2, sheet: '明细', cell: 'B2', text: '8' }
+  it('an old quote opens the latest version at the quoted cell, even when this device only knew an older one', async () => {
+    const quote: FileQuote = { attachment: { ...book, version: 2 }, messageId: 'm1', senderId: 'u2', sentAt: '2026-12-28T08:00:00Z', version: 1, sheet: '明细', cell: 'B2', text: '8' }
     open([message('m2', 2, { body: '看这里', fileQuote: quote })], { status: 200, body: WORKBOOK }, () => versions(3))
     fireEvent.click(await screen.findByRole('button', { name: /明细 · B2：8/ }))
     const pane = await screen.findByRole('region', { name: /补货\.xlsx/ })
-    expect(await within(pane).findByText(/正在看第 2 版/)).toBeInTheDocument()
-    expect(within(pane).queryByRole('button', { name: '编辑' })).not.toBeInTheDocument()
-    expect(within(pane).getByRole('link', { name: '下载' })).toHaveAttribute('href', '/api/files/f1?download=true&version=2')
-    fireEvent.click(within(pane).getByRole('button', { name: '看最新的' }))
     expect(await within(pane).findByRole('button', { name: '编辑' })).toBeInTheDocument()
-    await waitFor(() => expect(sheetUrls).toEqual(['/api/files/f1/sheets?version=2', '/api/files/f1/sheets?version=3']))
+    expect(await within(pane).findByRole('button', { name: '引用 B2' })).toBeInTheDocument()
+    expect(within(pane).queryByText(/正在看第/)).not.toBeInTheDocument()
+    expect(within(pane).getByRole('link', { name: '下载' })).toHaveAttribute('href', '/api/files/f1?download=true&version=3')
+    expect(sheetUrls.at(-1)).toBe('/api/files/f1/sheets?version=3')
+    expect(sheetUrls).not.toContain('/api/files/f1/sheets?version=1')
+  })
+
+  it('an old version from the history says so; clicking the quote again goes back to the latest', async () => {
+    const quote: FileQuote = { attachment: { ...book, version: 3 }, messageId: 'm1', senderId: 'u2', sentAt: '2026-12-28T08:00:00Z', version: 1, sheet: '明细', cell: 'B2', text: '8' }
+    open([message('m2', 2, { body: '看这里', fileQuote: quote })], { status: 200, body: WORKBOOK }, () => versions(3))
+    const card = await screen.findByRole('button', { name: /明细 · B2：8/ })
+    fireEvent.click(card)
+    const pane = await screen.findByRole('region', { name: /补货\.xlsx/ })
+    await within(pane).findByRole('button', { name: '编辑' })
+    fireEvent.click(within(pane).getByRole('button', { name: '更多' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: '版本历史' }))
+    const history = await screen.findByRole('dialog', { name: '版本历史' })
+    fireEvent.click(within(history).getAllByRole('button', { name: '查看' }).at(-1)!)
+    expect(await within(pane).findByText(/正在看第 1 版/)).toBeInTheDocument()
+    expect(within(pane).queryByRole('button', { name: '编辑' })).not.toBeInTheDocument()
+    fireEvent.click(card)
+    expect(await within(pane).findByRole('button', { name: '编辑' })).toBeInTheDocument()
+    expect(within(pane).queryByText(/正在看第/)).not.toBeInTheDocument()
   })
 
   it('edits in a frame on the editor site, only trusts messages from it, then shows the saved version', async () => {

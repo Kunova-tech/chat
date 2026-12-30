@@ -6,7 +6,7 @@ import { FileIcon } from '../ui/icons'
 import { useMessageStore } from './messageStore'
 import { FileOpener, quotePlace } from './openFile'
 
-/** 气泡里引用的文件位置：点了打开那个文件、跳到那一页（那一格）。文件撤回了就只写一句 */
+/** 气泡里引用的文件位置：点了打开那个文件最新的一版、跳到那一页（那一格）。文件撤回了就只写一句 */
 export function FileQuoteCard({ quote }: { quote: FileQuote }) {
   const { t } = useTranslation()
   const opener = useContext(FileOpener)
@@ -27,7 +27,7 @@ export function FileQuoteCard({ quote }: { quote: FileQuote }) {
   const jump = (e: MouseEvent) => {
     e.stopPropagation()
     opener.open(file, { messageId: quote.messageId!, seq: 0, senderId: quote.senderId ?? '', sentAt: quote.sentAt ?? '' },
-      { version: quote.version, page: quote.page, sheet: quote.sheet, cell: quote.cell })
+      { page: quote.page, sheet: quote.sheet, cell: quote.cell })
   }
   return (
     <button type="button" className="quote file-quote" title={t('openFile.jump')} onClick={jump}>

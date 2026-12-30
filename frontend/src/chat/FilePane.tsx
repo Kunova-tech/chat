@@ -53,31 +53,35 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
   const [note, setNote] = useState<string | null>(null)
   const { saveAttachment } = useDriveActions()
 
-  // 看的是第几版。有人存了新的一版时不自动换（可能正看到一半），上面写一句、点了才换；自己改完的直接换
+  // 看的是第几版。点开（点文件、点引用）都是最新的一版；打开以后有人又存了新的不自动换（可能正看到一半），
+  // 上面写一句、点了才换；自己改完的直接换。picked 是定下来的那一版，没有是刚打开、还在问服务器最新是第几版
   const versioned = editableKind(file)
-  const [shown, setShown] = useState({ at: opened.at, version: opened.place?.version ?? file.version ?? 1 })
-  if (shown.at !== opened.at) setShown({ at: opened.at, version: opened.place?.version ?? file.version ?? 1 })
+  const [picked, setPicked] = useState<{ at: number; version?: number }>({ at: opened.at })
   const work = useFileEditing(opened.edit)
   const { editing, finishing, waiting } = work
   const [historyOpen, setHistoryOpen] = useState(false)
   const [touch, setTouch] = useState<PhoneState>({ undo: false, editing: false })
   const wasWide = useRef(false)
-  const { data: history, refetch } = useFileHistory(file.id, versioned, work.pollMs)
+  const { data: history, refetch, isFetching } = useFileHistory(file.id, versioned, work.pollMs)
   // 消息推来了更新的版本（别人改的）：重新问一次
   const pushed = useMessageStore((s) => s.byConversation[conversationId]?.messages.find((m) => m.id === source.messageId)
     ?.attachments.find((a) => a.id === file.id)?.version ?? 1)
   const latest = Math.max(history?.version ?? 1, pushed, file.version ?? 1)
   const stale = history !== undefined && pushed > history.version
+  // 引用里带的版本号可能是旧的（文件后来改过），等服务器说了才定；问不到就按知道的算
+  if (picked.at !== opened.at) setPicked({ at: opened.at })
+  else if (picked.version === undefined && !isFetching) setPicked({ at: opened.at, version: latest })
+  const shown = picked.version ?? latest
   useEffect(() => {
     if (stale) void refetch()
   }, [stale, refetch])
   if (waiting && latest > waiting.from) {
     work.settled()
-    setShown((old) => ({ ...old, version: latest }))
+    setPicked({ at: opened.at, version: latest })
     setNote(t('openFile.saved', { n: latest }))
   }
-  const version = versioned ? shown.version : undefined
-  const old = versioned && shown.version < latest
+  const version = versioned ? shown : undefined
+  const old = versioned && shown < latest
 
   const edit = () => {
     wasWide.current = wide
@@ -124,7 +128,7 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
       onError: (e) => setNote(errorMessage(e, t)),
     })
 
-  const size = formatSize(history?.versions.find((v) => v.number === shown.version)?.size ?? file.size, i18n.language)
+  const size = formatSize(history?.versions.find((v) => v.number === shown)?.size ?? file.size, i18n.language)
   const download = (
     <a className="btn btn-quiet" href={fileUrl(file.id, true, version)} download={file.fileName}>
       <DownloadIcon width={16} height={16} aria-hidden="true" />
@@ -146,7 +150,7 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
           <p className="name-clip">
             {editing ? t(work.offline ? `offlineEdits.${work.offline}` : finishing ? 'openFile.finishing' : 'openFile.editing')
               : `${displayName(members, source.senderId, t)} · ${fileTime(source.sentAt, i18n.language, t)} · ${size}${
-                latest > 1 ? ` · ${t('drive.versions.number', { n: shown.version })}` : ''}`}
+                latest > 1 ? ` · ${t('drive.versions.number', { n: shown })}` : ''}`}
           </p>
         </div>
         {editing && phone && (
@@ -192,8 +196,8 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
       {waiting && <p className="file-pane-note" role="status">{t(waiting.slow ? 'openFile.savingOthers' : 'openFile.saving')}</p>}
       {old && !editing && !waiting && (
         <p className="file-pane-note is-old">
-          <span>{t('openFile.oldVersion', { n: shown.version, latest })}</span>
-          <button type="button" className="btn btn-quiet btn-small" onClick={() => setShown((s) => ({ ...s, version: latest }))}>
+          <span>{t('openFile.oldVersion', { n: shown, latest })}</span>
+          <button type="button" className="btn btn-quiet btn-small" onClick={() => setPicked({ at: opened.at, version: latest })}>
             {t('openFile.seeLatest')}
           </button>
         </p>
@@ -248,10 +252,10 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
         </section>
       )}
       {historyOpen && history && (
-        <FileHistoryDialog history={history} fileName={file.fileName} shown={shown.version} onClose={() => setHistoryOpen(false)}
+        <FileHistoryDialog history={history} fileName={file.fileName} shown={shown} onClose={() => setHistoryOpen(false)}
           onView={(v) => {
             setHistoryOpen(false)
-            setShown((s) => ({ ...s, version: v }))
+            setPicked({ at: opened.at, version: v })
           }} />
       )}
       {forwarding && (

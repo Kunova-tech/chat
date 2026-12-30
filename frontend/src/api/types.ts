@@ -287,7 +287,7 @@ export interface FileQuote {
   messageId?: string
   senderId?: string
   sentAt?: string
-  /** 引用的是第几版（ADR-0039），点开还是那一版 */
+  /** 引用的是第几版（ADR-0039），只是记着；点开是最新的一版 */
   version?: number
   page?: number
   sheet?: string
