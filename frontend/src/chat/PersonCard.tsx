@@ -66,7 +66,7 @@ function CardBody({ userId, onClose, onNewGroup }: { userId: string; onClose: ()
   const me = useMe().data!
   const person = usePeople([userId]).data?.find((p) => p.id === userId)
   const status = useStatusOf()(userId)
-  // 离线时显示「最后在线 5 分钟前」（像 Teams、Telegram）；卡开着时每分钟刷新一下「几分钟前」
+  // 离开、离线时显示「最后在线 5 分钟前」；卡开着时每分钟刷新一下「几分钟前」
   const statusText = usePresenceText(userId, status, person?.active !== false && userId !== me.id)
   // 空闲忙碌、工作时间、当地时间（像 Teams 资料卡上那一块）
   const availability = useAvailability(userId, person !== undefined && person.active !== false).data

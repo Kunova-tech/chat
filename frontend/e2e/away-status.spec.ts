@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { newDevice, newEmployee, signInThroughUi, startChatThroughUi } from './helpers'
 
-// 离开（黄点）：甲的页面藏起来或在前台但没动，过了 3 分钟 → 乙在私聊标题和左栏看到黄点和「离开」；甲回来或一动 → 回到「在线」
+// 离开（黄点）：甲的页面藏起来或在前台但没动，过了 3 分钟 → 乙在私聊标题和左栏看到黄点和「最后在线：…」；甲回来或一动 → 回到「在线」
 
 /** 假装标签页被藏起来 / 回到前台：改 document 的可见状态再发 visibilitychange（和浏览器切标签时一样） */
 async function setPageHidden(page: Page, hidden: boolean) {
@@ -33,7 +33,7 @@ async function twoPeopleInDm(
   await startChatThroughUi(b.page, [userA.email])
   await expect(b.page).toHaveURL(/\/chat\/c\//)
   const sub = b.page.locator('.convo-sub')
-  await expect(sub).toContainText('在线', { timeout: 15_000 })
+  await expect(sub).toHaveText('在线', { timeout: 15_000 })
   return { a: a.page, b: b.page, sub, nameA }
 }
 
@@ -49,17 +49,16 @@ test('away: a page hidden for 3 minutes turns the colleague yellow, coming back 
   const dot = b.locator('.convo-item', { hasText: nameA }).locator('.presence-dot')
   await expect(dot).toHaveClass(/is-online/)
 
-  // 甲切走标签页（不马上变黄），过了 3 分钟：乙看到「离开」和黄点
+  // 甲切走标签页（不马上变黄），过了 3 分钟：乙看到「最后在线：…」和黄点
   await setPageHidden(a, true)
   await a.clock.fastForward('03:05')
-  await expect(sub).toContainText('离开', { timeout: 15_000 })
+  await expect(sub).toHaveText(/^最后在线：/, { timeout: 15_000 })
   await expect(dot).toHaveClass(/is-away/)
   await expect(dot).not.toHaveClass(/is-online/)
 
   // 甲切回来：马上算在用
   await setPageHidden(a, false)
-  await expect(sub).toContainText('在线', { timeout: 15_000 })
-  await expect(sub).not.toContainText('离开')
+  await expect(sub).toHaveText('在线', { timeout: 15_000 })
   await expect(dot).toHaveClass(/is-online/)
 })
 
@@ -71,10 +70,10 @@ test('away: three minutes without moving turns the colleague yellow, a mouse mov
 
   // 甲的页面一直在前台，但 3 分钟没动
   await a.clock.fastForward('03:05')
-  await expect(sub).toContainText('离开', { timeout: 15_000 })
+  await expect(sub).toHaveText(/^最后在线：/, { timeout: 15_000 })
 
   // 甲动一下鼠标：马上回来
   await a.mouse.move(100, 140)
   await a.mouse.move(160, 200)
-  await expect(sub).toContainText('在线', { timeout: 15_000 })
+  await expect(sub).toHaveText('在线', { timeout: 15_000 })
 })

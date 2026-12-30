@@ -202,17 +202,39 @@ describe('presence.changed', () => {
     expect(qc.getQueryData(myPresenceKey)).toBe('dnd')
   })
 
-  it('going offline refreshes that person last-seen time, going away does not', () => {
+  it('going away or offline refreshes last-seen times; the list is fetched again once for many people', () => {
+    stopRealtime()
+    vi.useFakeTimers()
     const qc = new QueryClient()
+    qc.setQueryData<PresenceMap>(presenceKey, { u2: 'online', u3: 'online' })
+    const refetch = vi.spyOn(qc, 'invalidateQueries')
     qc.setQueryData(lastSeenKey('u2'), '2026-12-07T07:00:00Z')
     qc.setQueryData(allLastSeenKey, { u2: '2020-01-01T00:00:00Z', u3: '2020-01-01T00:00:00Z' })
     handle(qc, 'u1', event({ userId: 'u2', online: true, status: 'away' }))
-    expect(qc.getQueryState(lastSeenKey('u2'))?.isInvalidated).toBe(false)
-    handle(qc, 'u1', event({ userId: 'u2', online: false, status: 'offline' }))
     expect(qc.getQueryState(lastSeenKey('u2'))?.isInvalidated).toBe(true)
     const all = qc.getQueryData<Record<string, string>>(allLastSeenKey)!
     expect(Date.now() - Date.parse(all.u2)).toBeLessThan(5000)
     expect(all.u3).toBe('2020-01-01T00:00:00Z')
+    // 离开着的人再下线：时间不变成刚刚
+    qc.setQueryData(allLastSeenKey, { u2: '2020-01-01T00:00:00Z' })
+    handle(qc, 'u1', event({ userId: 'u2', online: false, status: 'offline' }))
+    expect(qc.getQueryData(allLastSeenKey)).toEqual({ u2: '2020-01-01T00:00:00Z' })
+    vi.advanceTimersByTime(1000)
+    expect(refetch.mock.calls.filter(([f]) => f?.queryKey === allLastSeenKey)).toHaveLength(1)
+    vi.useRealTimers()
+  })
+
+  it('says how long I have been idle, counted from my last activity even after a reconnect', () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(url === '/api/calls/ringing' ? '[]' : '{}', { status: 200 })))
+    startRealtime(new QueryClient(), 'u1')
+    connect()
+    reportAway(true, Date.now() - 180_000)
+    disconnect()
+    connect()
+    const idle = fake.state.published.map((f) => JSON.parse(f.body).idleMs as number)
+    expect(idle).toHaveLength(2)
+    for (const ms of idle) expect(ms).toBeGreaterThanOrEqual(180_000)
+    stopRealtime()
   })
 
   it('an event without status (older server) falls back to online', () => {

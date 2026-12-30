@@ -4364,7 +4364,7 @@ paths:
     get:
       tags: [teams]
       summary: 自己公司的在职同事各自最后在线的时间（群和频道的成员名单一次要一批）
-      description: 时间的意思和 /api/presence/{userId}/last-seen 一样。还没记过的人不出现；人在线时是上一次下线的时间，前端只给离线的人显示。
+      description: 时间的意思和 /api/presence/{userId}/last-seen 一样。还没记过的人不出现；人在线时是以前的时间，前端只给离开、离线的人显示。
       responses:
         "200":
           description: 用户 ID → 最后在线
@@ -4378,8 +4378,9 @@ paths:
       tags: [teams]
       summary: 某个同事最后在线的时间（资料卡上显示「最后在线 5 分钟前」）
       description: |
-        最后一个连接断开（变成离线）的时刻，或者在线时自己选了「显示为离线」的时刻；服务器关闭时还连着的人也记成那一刻。还没记过时 lastSeenAt 为 null。
-        人在线时这里是上一次下线的时间，前端只在他离线时显示。只查得到在职同事。
+        最后一次在用的时刻：变成离开时从多久没动往回算，在用时直接断开的是断开那一刻，自己选「显示为离开」「显示为离线」的是选的那一刻；
+        离开着的人再断开，时间不变。服务器关闭时还在用的人也记成那一刻。还没记过时 lastSeenAt 为 null。
+        人在线时这里是以前的时间，前端只在他离开、离线时显示。只查得到在职同事。
       parameters:
         - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:

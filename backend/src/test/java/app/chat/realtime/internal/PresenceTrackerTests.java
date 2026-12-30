@@ -108,7 +108,7 @@ class PresenceTrackerTests {
             tracker.connected(desktopConnectedEvent(ben, "app"));
             assertThat(tracker.onDesktopAmong(List.of(ann, ben))).containsExactly(ben);
 
-            tracker.report(ben::toString, "app", true, null, 1L);
+            tracker.report(ben::toString, "app", true, null, 1L, java.time.Duration.ZERO);
             assertThat(tracker.onDesktopAmong(List.of(ben))).containsExactly(ben);
 
             tracker.disconnected(new SessionDisconnectEvent(this,
@@ -130,15 +130,15 @@ class PresenceTrackerTests {
             tracker.connected(connectedEvent(ann, "pc"));
             assertThat(tracker.viewingAmong(List.of(ann, ben), chat)).isEmpty();
 
-            tracker.report(ann::toString, "phone", false, chat, 2L);
+            tracker.report(ann::toString, "phone", false, chat, 2L, java.time.Duration.ZERO);
             assertThat(tracker.viewingAmong(List.of(ann, ben), chat)).containsExactly(ann);
             assertThat(tracker.viewingAmong(List.of(ann), UUID.randomUUID())).isEmpty();
-            tracker.report(ann::toString, "phone", false, null, 1L);
+            tracker.report(ann::toString, "phone", false, null, 1L, java.time.Duration.ZERO);
             assertThat(tracker.viewingAmong(List.of(ann), chat)).containsExactly(ann);
 
-            tracker.report(ann::toString, "phone", true, chat, 3L);
+            tracker.report(ann::toString, "phone", true, chat, 3L, java.time.Duration.ZERO);
             assertThat(tracker.viewingAmong(List.of(ann), chat)).isEmpty();
-            tracker.report(ann::toString, "phone", false, chat, 4L);
+            tracker.report(ann::toString, "phone", false, chat, 4L, java.time.Duration.ZERO);
             tracker.disconnected(new SessionDisconnectEvent(this,
                 MessageBuilder.createMessage(new byte[0], StompHeaderAccessor.create(StompCommand.DISCONNECT).getMessageHeaders()),
                 "phone", CloseStatus.NORMAL, ann::toString));
@@ -172,7 +172,7 @@ class PresenceTrackerTests {
 
             tracker.choose(ann, null);
             assertThat(tracker.statusAmong(List.of(ann))).containsEntry(ann, "online");
-            tracker.report(ann::toString, "s1", true, null, 1L);
+            tracker.report(ann::toString, "s1", true, null, 1L, java.time.Duration.ZERO);
             assertThat(tracker.statusAmong(List.of(ann))).containsEntry(ann, "away");
         } finally {
             tracker.shutdown();

@@ -269,6 +269,41 @@ class PresenceStatusTests extends IntegrationTest {
         }
     }
 
+    /** 离开的人也看得到最后在线：从最后一次在用算起；离开着关掉、或者重连后又报离开，都不会变成「刚刚」 */
+    @Test
+    void awayKeepsTheTimeThePersonWasLastActive() throws Exception {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var annId = idOf(ann);
+        var hour = 3_600_000L;
+        try (var benSocket = StompTestClient.connect(port, ben)) {
+            java.time.Instant active;
+            try (var annSocket = StompTestClient.connect(port, ann)) {
+                assertStatus(nextPresence(benSocket, annId), "online");
+                annSocket.send("/app/presence", Map.of("away", true, "seq", SEQ.incrementAndGet(), "idleMs", hour));
+                assertStatus(nextPresence(benSocket, annId), "away");
+                active = lastSeen(ben, annId);
+                assertThat(active).isBetween(java.time.Instant.now().minusSeconds(3_660), java.time.Instant.now().minusSeconds(3_590));
+            }
+            assertStatus(nextPresence(benSocket, annId), "offline");
+            assertThat(lastSeen(ben, annId)).isEqualTo(active);
+
+            try (var annSocket = StompTestClient.connect(port, ann)) {
+                assertStatus(nextPresence(benSocket, annId), "online");
+                annSocket.send("/app/presence", Map.of("away", true, "seq", SEQ.incrementAndGet(), "idleMs", hour + 60_000));
+                assertStatus(nextPresence(benSocket, annId), "away");
+                assertThat(lastSeen(ben, annId)).isEqualTo(active);
+
+                // 自己选「显示为离开」：从选的那一刻算
+                ann.put("/api/me/presence", Map.of("status", "auto"));
+                report(annSocket, false);
+                assertStatus(nextPresence(benSocket, annId), "online");
+                ann.put("/api/me/presence", Map.of("status", "away"));
+                assertThat(lastSeen(ben, annId)).isAfter(java.time.Instant.now().minusSeconds(30));
+            }
+        }
+    }
+
     /** 自己设状态（像 Teams）：同事看到设的那个，「显示为离线」看着不在线，回到 auto 又按在用算；乱填的值 400 */
     @Test
     void aChosenStatusIsWhatColleaguesSee() throws Exception {
