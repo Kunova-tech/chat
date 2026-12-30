@@ -52,6 +52,11 @@ class UploadSessions {
     static final int OPEN_PER_USER = 20;
     /** 每人每小时最多开始几个 */
     static final int STARTS_PER_HOUR = 200;
+    /**
+     * 名额满了时，自己多久没动静的先让位。电脑卡死、直接关掉 Chat 时没传完的没人来取消，不让位的话要等 24 小时才能再传大文件。
+     * 还在传的不会这么久没动静：网页一块最多等 90 秒，连着失败 8 次（十几分钟）就放弃了
+     */
+    static final Duration GIVE_WAY_AFTER = Duration.ofMinutes(20);
     /** 多久没动静算放弃了：连同内容一起删 */
     static final Duration IDLE_FOR = Duration.ofHours(24);
 
@@ -101,7 +106,9 @@ class UploadSessions {
             throw ApiException.tooManyAttempts(wait);
         }
         var id = UUID.randomUUID();
-        if (!sessions.insertWithin(OPEN_PER_USER, id, userId, AttachmentService.cleanName(fileName), size)) {
+        var name = AttachmentService.cleanName(fileName);
+        if (!sessions.insertWithin(OPEN_PER_USER, id, userId, name, size)
+            && !(makeRoom(userId) && sessions.insertWithin(OPEN_PER_USER, id, userId, name, size))) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "too_many_uploads",
                 "Too many unfinished uploads, finish or cancel some first");
         }
@@ -249,6 +256,13 @@ class UploadSessions {
     }
 
     // ---- 内部 ----
+
+    /** 删掉这个人很久没动静的上传（连同内容），返回有没有删掉的 */
+    private boolean makeRoom(UUID userId) {
+        var idle = sessions.deleteIdleOf(userId, Instant.now().minus(GIVE_WAY_AFTER));
+        idle.forEach(id -> deleteQuietly(partOf(id)));
+        return !idle.isEmpty();
+    }
 
     private SessionRow own(UUID id, UUID userId) {
         return sessions.find(id).filter(r -> r.userId().equals(userId)).orElseThrow(() ->

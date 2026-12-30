@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, api, csrfToken, del, ensureCsrf, post, put } from './client'
 import { MAX_FILE_BYTES } from './files'
 import type { Attachment } from './types'
-import { finishUpload, sendInParts, SINGLE_REQUEST_MAX, stopIfAborted } from './uploads'
+import { finishUpload, sendInParts, SINGLE_REQUEST_MAX, SINGLE_TIMEOUT_MS, stopIfAborted } from './uploads'
 
 /** 网盘里单个文件最大 2 GB（和后端、聊天附件一样；大文件分片传） */
 export const DRIVE_MAX_FILE_BYTES = MAX_FILE_BYTES
@@ -379,6 +379,7 @@ export async function uploadToDrive(
     const xhr = new XMLHttpRequest()
     xhr.open('POST', url)
     xhr.withCredentials = true
+    xhr.timeout = SINGLE_TIMEOUT_MS
     const token = csrfToken()
     if (token) xhr.setRequestHeader('X-XSRF-TOKEN', token)
     xhr.upload.onprogress = (e) => {
@@ -395,6 +396,7 @@ export async function uploadToDrive(
       else reject(new ApiError(xhr.status, body.code ?? (xhr.status === 413 ? 'file_too_large' : 'unknown')))
     }
     xhr.onerror = () => reject(new ApiError(0, 'network'))
+    xhr.ontimeout = () => reject(new ApiError(0, 'network'))
     xhr.onabort = () => reject(new ApiError(0, 'aborted'))
     signal?.addEventListener('abort', () => xhr.abort())
     const form = new FormData()

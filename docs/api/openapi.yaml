@@ -2556,7 +2556,7 @@ paths:
         "201": { description: 开始了, content: { application/json: { schema: { $ref: "#/components/schemas/UploadStatus" } } } }
         "400": { description: file_empty }
         "413": { description: file_too_large（超过 2 GB） }
-        "429": { description: too_many_attempts（每小时太多）、too_many_uploads（没传完的太多） }
+        "429": { description: too_many_attempts（每小时太多）、too_many_uploads（没传完的满 20 个；自己 20 分钟没动静的会先让位） }
 
   /api/uploads/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]

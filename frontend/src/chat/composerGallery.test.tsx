@@ -8,7 +8,7 @@ import type { ChatNativeBridge, GalleryItem, GallerySheetEvent, NativeInfo } fro
 import { resetGalleryForTests } from '../native/gallery'
 import { resetGallerySheetForTests } from '../native/gallerySheet'
 import { stubViewport } from '../test/media'
-import { useAttachmentDrafts } from './attachmentDrafts'
+import { forgetAttachmentDrafts, useAttachmentDrafts } from './attachmentDrafts'
 import type { MemberMap } from './names'
 
 // 手机上输入框的「+」：安卓 App（新外壳）弹自己的相册面板；浏览器和旧外壳弹「照片和视频 / 拍照 / 文件」
@@ -80,7 +80,8 @@ beforeEach(async () => {
   stubViewport(true)
   resetGalleryForTests()
   await resetGallerySheetForTests()
-  useAttachmentDrafts.setState({ byConversation: {}, queued: {} })
+  // 上一个测试没传完的也停掉，不然一直占着排队的位置
+  await forgetAttachmentDrafts()
   HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
     this.setAttribute('open', '')
   }

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { ApiError } from '../api/client'
 import { MAX_FILE_BYTES, MAX_FILES, editVideo, fileUrl, uploadFile, type VideoEdit } from '../api/files'
 import type { Attachment, FileQuote, Message } from '../api/types'
+import { SINGLE_REQUEST_MAX } from '../api/uploads'
 import { uuid } from '../lib/uuid'
 import { isShellFile, type ShellFile, uploadShellFile } from '../native/shellUpload'
 import {
@@ -27,6 +28,8 @@ export interface AttachmentDraft {
   /** 图片、视频在本地先有一个预览（blob: 地址），不用等上传完：图片直接显示，视频拿第一帧当封面、点开能先看一遍 */
   previewUrl: string | null
   status: 'uploading' | 'done' | 'failed'
+  /** 还没轮到（同时只传几个，见 pump），status 还是 uploading */
+  waiting?: boolean
   /** 上传进度（0–1）。视频传原片，服务器再转一份小的用来播放（后端 VideoPlays） */
   progress: number
   attachment?: Attachment
@@ -111,6 +114,23 @@ export const useAttachmentDrafts = create<State>()((set) => ({
 /** 草稿的文件：网页里的 File，或者还在安卓外壳那边、由外壳自己上传的大文件（ShellFile） */
 const files = new Map<string, File | ShellFile>()
 const uploads = new Map<string, AbortController>()
+
+/**
+ * 同时最多传几个，所有会话加起来算。一起传的越多，每个分到的网速越少：正式环境要求 60 秒内传完一块，
+ * 二十个大文件一起传，每一块都超时，谁也传不完，连消息都收不到。小文件另留一个位置，不用等大文件
+ */
+export const UPLOADS_AT_ONCE = 3
+export const BIG_AT_ONCE = 2
+interface UploadJob {
+  conversationId: string
+  key: string
+  file: File | ShellFile
+  controller: AbortController
+}
+const isBig = (job: UploadJob) => job.file.size > SINGLE_REQUEST_MAX
+/** 在排队的，先加的先传 */
+let line: UploadJob[] = []
+const running = new Set<UploadJob>()
 /** 什么时候传好的：刷新后恢复时，太久以前传的服务器可能已经删了，要重传 */
 const uploadedAt = new Map<string, number>()
 /** 草稿的文件不要了（移除、发出去、删除） */
@@ -317,18 +337,38 @@ function start(conversationId: string, key: string) {
   const controller = new AbortController()
   uploads.set(key, controller)
   useAttachmentDrafts.getState().update(conversationId, key, {
-    status: 'uploading', progress: 0, errorCode: undefined, source: undefined, attachment: undefined, processing: false,
+    status: 'uploading', progress: 0, errorCode: undefined, source: undefined, attachment: undefined, processing: false, waiting: true,
   })
-  upload(conversationId, key, file, controller)
+  line.push({ conversationId, key, file, controller })
+  pump()
 }
 
-function upload(conversationId: string, key: string, file: File | ShellFile, controller: AbortController) {
+/** 有空位就从队里拿下一个开始传；大文件的位置满了，先传后面的小文件 */
+function pump() {
+  line = line.filter((job) => !job.controller.signal.aborted)
+  while (running.size < UPLOADS_AT_ONCE) {
+    const bigFull = [...running].filter(isBig).length >= BIG_AT_ONCE
+    const next = line.find((job) => !bigFull || !isBig(job))
+    if (!next) return
+    line = line.filter((job) => job !== next)
+    running.add(next)
+    // 停掉的马上让出位置：网卡住时请求可能很久才结束。晚一步再看队，一次停掉一批时不会先把后面的开起来
+    const leave = () => {
+      if (running.delete(next)) queueMicrotask(pump)
+    }
+    next.controller.signal.addEventListener('abort', leave)
+    useAttachmentDrafts.getState().update(next.conversationId, next.key, { waiting: false })
+    void upload(next).finally(leave)
+  }
+}
+
+function upload({ conversationId, key, file, controller }: UploadJob): Promise<void> {
   const { update } = useAttachmentDrafts.getState()
   const onProgress = (progress: number) => update(conversationId, key, { progress })
   const sending = isShellFile(file)
     ? uploadShellFile(conversationId, file, onProgress, controller.signal)
     : uploadFile(conversationId, file, onProgress, controller.signal)
-  sending
+  return sending
     .then((attachment) => {
       // 编辑过换了新文件：旧文件的上传结果不要了
       if (controller.signal.aborted) return
@@ -442,6 +482,7 @@ export function replaceDraftFile(conversationId: string, key: string, file: File
 
 export function removeDraft(conversationId: string, key: string) {
   uploads.get(key)?.abort()
+  uploads.delete(key)
   const list = drafts(conversationId)
   const gone = list.find((d) => d.key === key)
   if (gone?.previewUrl) URL.revokeObjectURL(gone.previewUrl)

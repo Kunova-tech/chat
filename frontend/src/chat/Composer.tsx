@@ -1977,7 +1977,7 @@ function FileChip({ draft: f, conversationId, onEdit, onView }: {
   const meta =
     f.processing ? t('chat.videoProcessing')
     : f.status === 'uploading'
-      ? t('chat.uploading', { percent })
+      ? f.waiting ? t('chat.uploadWaiting') : t('chat.uploading', { percent })
       : f.status === 'failed'
         ? t('chat.uploadFailed', { reason: errorMessage(new ApiError(0, f.errorCode ?? 'unknown'), t) })
         : seconds > 0 ? `${formatSize(f.size, i18n.language)} · ${formatClock(seconds * 1000)}` : formatSize(f.size, i18n.language)
@@ -2106,7 +2106,7 @@ function PhotoTile({ draft: f, conversationId, onView, onEdit }: {
       {f.processing && <span className="composer-photo-processing">{t('chat.videoProcessingShort')}</span>}
       {f.status === 'uploading' && (
         <span className="composer-photo-progress" role="progressbar"
-          aria-label={f.processing ? t('chat.videoProcessing') : t('chat.uploading', { percent })}
+          aria-label={f.processing ? t('chat.videoProcessing') : f.waiting ? t('chat.uploadWaiting') : t('chat.uploading', { percent })}
           aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
           <span style={{ width: `${percent}%` }} />
         </span>

@@ -80,6 +80,15 @@ class UploadSessionRepository {
             .list();
     }
 
+    /** 删掉这个人 cutoff 以后就没动过的，返回它们的 id */
+    List<UUID> deleteIdleOf(UUID userId, Instant cutoff) {
+        return jdbc.sql("DELETE FROM upload_sessions WHERE user_id = :user AND updated_at < :cutoff RETURNING id")
+            .param("user", userId)
+            .param("cutoff", OffsetDateTime.ofInstant(cutoff, ZoneOffset.UTC))
+            .query((rs, n) -> rs.getObject("id", UUID.class))
+            .list();
+    }
+
     /** ids 里哪些还有记录 */
     Set<UUID> existing(Collection<UUID> ids) {
         if (ids.isEmpty()) {

@@ -3,7 +3,7 @@
 // 传完网页再拿 uploadId 发到会话。像 Teams 那样，2 GB 的视频也不占网页内存。
 import { ApiError, del, ensureCsrf, post } from '../api/client'
 import type { Attachment } from '../api/types'
-import { finishUpload, stopIfAborted } from '../api/uploads'
+import { finishUpload, startUpload, stopIfAborted } from '../api/uploads'
 import { native, type ListenerHandle, type ShellSource } from './bridge'
 import { nativeInfo } from './nativeInfo'
 
@@ -41,7 +41,7 @@ export async function sendFromShell(file: ShellFile, onProgress: (fraction: numb
   // 外壳用 WebView 的 Cookie 和防伪令牌：先确保有令牌
   await ensureCsrf()
   stopIfAborted(signal)
-  const { id } = await post<{ id: string }>('/api/uploads', { fileName: file.name || 'file', size: file.size })
+  const { id } = await startUpload(file.name || 'file', file.size, signal)
   let listener: ListenerHandle | undefined
   const stop = () => void shell.cancelUpload?.({ uploadId: id })?.catch(() => undefined)
   signal?.addEventListener('abort', stop)

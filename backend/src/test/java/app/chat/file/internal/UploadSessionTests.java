@@ -136,6 +136,32 @@ class UploadSessionTests extends IntegrationTest {
     }
 
     /** 取消以后迟到的块、重复的取消：不留下锁 */
+    /** 电脑卡死、直接关掉时没传完的没人取消：名额满了，自己 20 分钟没动静的让位，还在传的和别人的不动 */
+    @Test
+    void abandonedUploadsGiveWayWhenTheLimitIsReached() {
+        var me = signedUp(uniqueEmail("stuck-parts"), "Stuck");
+        var other = signedUp(uniqueEmail("other-parts"), "Other");
+        var body = Map.of("fileName", "a.ARW", "size", 100);
+        var mine = new ArrayList<String>();
+        for (int i = 0; i < UploadSessions.OPEN_PER_USER; i++) {
+            mine.add(me.post("/api/uploads", body).json().path("id").asString());
+        }
+        var others = other.post("/api/uploads", body).json().path("id").asString();
+        assertThat(me.post("/api/uploads", body).status()).isEqualTo(429);
+
+        var stuck = mine.getFirst();
+        assertThat(me.putBytes("/api/uploads/" + stuck + "?offset=0", new byte[10]).status()).isEqualTo(200);
+        jdbc.sql("UPDATE upload_sessions SET updated_at = now() - interval '21 minutes' WHERE id IN (:ids)")
+            .param("ids", List.of(UUID.fromString(stuck), UUID.fromString(others))).update();
+        assertThat(me.post("/api/uploads", body).status()).isEqualTo(201);
+        assertThat(me.get("/api/uploads/" + stuck).status()).isEqualTo(404);
+        assertThat(partOf(stuck)).doesNotExist();
+        assertThat(me.get("/api/uploads/" + mine.get(1)).status()).isEqualTo(200);
+        assertThat(other.get("/api/uploads/" + others).status()).isEqualTo(200);
+        // 剩下的都是刚开始的：照样不让再开
+        assertThat(me.post("/api/uploads", body).status()).isEqualTo(429);
+    }
+
     @Test
     void lateRequestsLeaveNoLocksBehind() {
         var me = signedUp(uniqueEmail("late-parts"), "Late");

@@ -1416,6 +1416,8 @@ export const en: Messages = {
     video: 'Video: {{name}}',
     dropHere: 'Drop to add files to your message',
     uploading: 'Uploading {{percent}}%',
+    uploadWaiting: 'Waiting to upload',
+    uploadWaitingShort: 'Waiting',
     uploadFailed: 'Upload failed: {{reason}}',
     removeFile: 'Remove {{name}}',
     retryUpload: 'Upload again',

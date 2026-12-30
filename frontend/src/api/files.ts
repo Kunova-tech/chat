@@ -1,7 +1,7 @@
 // 上传和打开附件。上传用 XMLHttpRequest：fetch 拿不到上传进度
 import { ApiError, api, csrfToken, ensureCsrf, post } from './client'
 import type { Attachment } from './types'
-import { finishUpload, sendInParts, SINGLE_REQUEST_MAX, stopIfAborted } from './uploads'
+import { finishUpload, sendInParts, SINGLE_REQUEST_MAX, SINGLE_TIMEOUT_MS, stopIfAborted } from './uploads'
 
 /** 和后端一样：单个文件最大 2 GB，什么类型都一样（大文件分片传，见 uploads.ts）；一条消息最多 10 个 */
 export const MAX_FILE_BYTES = 2 * 1024 * 1024 * 1024
@@ -73,6 +73,7 @@ export async function uploadFile(
     const xhr = new XMLHttpRequest()
     xhr.open('POST', `/api/conversations/${conversationId}/attachments${query}`)
     xhr.withCredentials = true
+    xhr.timeout = SINGLE_TIMEOUT_MS
     const token = csrfToken()
     if (token) xhr.setRequestHeader('X-XSRF-TOKEN', token)
     xhr.upload.onprogress = (e) => {
@@ -89,6 +90,7 @@ export async function uploadFile(
       else reject(new ApiError(xhr.status, body.code ?? (xhr.status === 413 ? 'file_too_large' : 'unknown')))
     }
     xhr.onerror = () => reject(new ApiError(0, 'network'))
+    xhr.ontimeout = () => reject(new ApiError(0, 'network'))
     xhr.onabort = () => reject(new ApiError(0, 'aborted'))
     signal?.addEventListener('abort', () => xhr.abort())
     const form = new FormData()

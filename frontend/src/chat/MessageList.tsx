@@ -529,11 +529,15 @@ function uploadingView(q: QueuedSend) {
     url: d.previewUrl,
     progress: d.status === 'done' ? 1 : d.progress,
     failed: d.status === 'failed',
+    waiting: d.status === 'uploading' && !!d.waiting,
   }]))
   const total = ordered.reduce((n, d) => n + Math.max(d.size, 1), 0)
   const done = ordered.reduce((n, d) => n + uploads.get(d.key)!.progress * Math.max(d.size, 1), 0)
+  const left = ordered.filter((d) => d.status !== 'done')
   return {
     body, attachments: ordered.map(draftAsAttachment), uploads,
+    // 一个都还没轮到：写「等待上传」，不写停着不动的 0%
+    waiting: left.length > 0 && left.every((d) => uploads.get(d.key)!.waiting),
     percent: total === 0 ? 100 : Math.round((100 * done) / total),
   }
 }
@@ -577,7 +581,7 @@ export function PendingRow({ conversationId, clientMsgId, members }: { conversat
   ) : q!.state === 'waiting' ? (
     // 还在传：进度和「取消」（不发了，字和文件放回输入框）。只有字、在等前面那条的，写「发送中」
     <p className="msg-status is-uploading">
-      {q!.drafts.length === 0 ? t('chat.sending') : t('chat.uploading', { percent: upload!.percent })}
+      {q!.drafts.length === 0 ? t('chat.sending') : upload!.waiting ? t('chat.uploadWaiting') : t('chat.uploading', { percent: upload!.percent })}
       <button type="button" className="link-button" title={t('chat.queuedCancel')} onClick={() => cancelQueued(conversationId, clientMsgId)}>
         {t('chat.cancelSend')}
       </button>

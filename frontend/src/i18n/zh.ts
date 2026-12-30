@@ -1405,6 +1405,8 @@ export const zh = {
     video: '视频：{{name}}',
     dropHere: '松开鼠标，把文件加到消息里',
     uploading: '上传中 {{percent}}%',
+    uploadWaiting: '等待上传',
+    uploadWaitingShort: '等待中',
     uploadFailed: '上传失败：{{reason}}',
     removeFile: '移除 {{name}}',
     retryUpload: '重新上传',

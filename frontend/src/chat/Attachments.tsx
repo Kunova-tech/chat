@@ -29,6 +29,8 @@ export interface UploadState {
   url: string | null
   progress: number
   failed: boolean
+  /** 还没轮到，在排队 */
+  waiting?: boolean
 }
 
 /** 看大图里转发、编辑要知道这张图是哪条消息的：在本机的消息里找（还在发的那条找不到，只能下载） */
@@ -223,7 +225,7 @@ function AttachmentBlock({ voices, rounds, media, files, lang, imageButton, onOp
             <FileFace file={a} lang={lang} />
             <span className={`attachment-file-progress${upload.failed ? ' is-failed' : ''}`} role="progressbar"
               aria-label={a.fileName} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent(upload)}>
-              {upload.failed ? '!' : `${percent(upload)}%`}
+              {upload.failed ? '!' : upload.waiting ? t('chat.uploadWaitingShort') : `${percent(upload)}%`}
             </span>
           </a>
         )
@@ -295,14 +297,14 @@ function UploadRing({ name, upload }: { name: string; upload: UploadState }) {
   return (
     <span className={`upload-ring${upload.failed ? ' is-failed' : ''}`} role="progressbar"
       aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value}
-      aria-valuetext={upload.failed ? undefined : t('chat.uploading', { percent: value })}>
+      aria-valuetext={upload.failed ? undefined : upload.waiting ? t('chat.uploadWaiting') : t('chat.uploading', { percent: value })}>
       <svg viewBox="0 0 40 40" aria-hidden="true">
         <circle className="upload-ring-track" cx="20" cy="20" r="17" />
         {!upload.failed && (
           <circle className="upload-ring-bar" cx="20" cy="20" r="17" pathLength={100} strokeDasharray={`${value} 100`} />
         )}
       </svg>
-      <span className="upload-ring-text" aria-hidden="true">{upload.failed ? '!' : `${value}%`}</span>
+      <span className="upload-ring-text" aria-hidden="true">{upload.failed ? '!' : upload.waiting ? '···' : `${value}%`}</span>
     </span>
   )
 }

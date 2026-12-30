@@ -7,7 +7,7 @@ import type { Outgoing } from '../api/conversations'
 import type { Attachment, Conversation, Message } from '../api/types'
 import i18n from '../i18n'
 import { stubViewport } from '../test/media'
-import { addFiles, sendDrafts, useAttachmentDrafts } from './attachmentDrafts'
+import { addFiles, sendDrafts, useAttachmentDrafts, forgetAttachmentDrafts } from './attachmentDrafts'
 import { IMAGE_MARK } from './inlineImages'
 import { dropAllPreviews } from './localPreviews'
 import { useMessageStore } from './messageStore'
@@ -119,7 +119,8 @@ const quoted = {
 beforeEach(async () => {
   await i18n.changeLanguage('en')
   stubViewport(false)
-  useAttachmentDrafts.setState({ byConversation: {}, queued: {} })
+  // 上一个测试没传完的也停掉，不然一直占着排队的位置
+  await forgetAttachmentDrafts()
   useMessageStore.getState().reset()
   useReplyDraft.setState({ byConversation: {} })
   dropAllPreviews()
@@ -210,6 +211,22 @@ describe('sending while uploading', () => {
     await echo(0)
     expect(log().querySelector('.msg:not(.is-pending) video')).toHaveAttribute('src', 'blob:clip.mp4#t=0.1')
     expect(log().querySelector('.attachment-video-play')).not.toBeNull()
+  })
+
+  it('files whose turn has not come say they are waiting, not 0%', async () => {
+    setup()
+    type('raw files')
+    for (const name of ['1.zip', '2.zip', '3.zip', '4.zip']) await attach(name)
+    fireEvent.click(sendButton())
+    const first = bubble('raw files')
+    expect(within(first).getByRole('progressbar', { name: '3.zip' })).toHaveTextContent('0%')
+    expect(within(first).getByRole('progressbar', { name: '4.zip' })).toHaveTextContent('Waiting')
+    expect(within(first).getByText('Uploading 0%')).toBeInTheDocument()
+
+    type('one more')
+    await attach('5.zip')
+    fireEvent.click(sendButton())
+    expect(within(bubble('one more')).getByText('Waiting to upload')).toBeInTheDocument()
   })
 
   it('still sends after switching to another conversation', async () => {
