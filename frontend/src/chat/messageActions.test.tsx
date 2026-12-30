@@ -1155,7 +1155,7 @@ describe('message actions: phone', () => {
     act(() => void vi.advanceTimersByTime(2))
     const sheet = screen.getByRole('dialog', { name: '消息操作' })
     expect(within(sheet).getAllByRole('button', { name: /^(👍|❤️|😆|😮|😢|😡)$/ })).toHaveLength(6)
-    expect(within(sheet).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['回复', '复制', '转发', '多选', '置顶到聊天顶部', '编辑', '删除'])
+    expect(within(sheet).getAllByRole('menuitem').map((b) => b.textContent)).toEqual(['回复', '复制', '选择文字', '转发', '多选', '置顶到聊天顶部', '编辑', '删除'])
     expect(within(sheet).queryByText(/^编辑于/)).not.toBeInTheDocument()
   })
 
@@ -1221,6 +1221,70 @@ describe('message actions: phone', () => {
     expect(copyText).toHaveBeenCalledWith('你好，世界')
     expect(screen.queryByRole('dialog', { name: '消息操作' })).not.toBeInTheDocument()
     expect(screen.getByText('已复制')).toBeInTheDocument()
+  })
+
+  describe('select text: copy only a few words', () => {
+    const open = (m: Message) => {
+      show(m)
+      fireEvent.touchStart(body(), touch(1, 1))
+      act(() => void vi.advanceTimersByTime(450))
+      fireEvent.click(within(screen.getByRole('dialog', { name: '消息操作' })).getByRole('menuitem', { name: '选择文字' }))
+      const dialog = screen.getByRole('dialog', { name: '选择文字' })
+      return { dialog, text: dialog.querySelector<HTMLElement>('.select-text-body')!, copy: within(dialog).getByRole('button', { name: '复制' }) }
+    }
+    const select = (from: Node, start: number, to: Node, end: number) => {
+      window.getSelection()!.setBaseAndExtent(from, start, to, end)
+      fireEvent(document, new Event('selectionchange'))
+    }
+    const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(0)))
+    afterEach(() => window.getSelection()?.removeAllRanges())
+
+    it('copies the selected part, then closes and says 已复制; with nothing selected it does nothing', async () => {
+      const { text, copy } = open(message())
+      expect(copy).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(copy)
+      await settle()
+      expect(copyText).not.toHaveBeenCalled()
+
+      select(text.firstChild!, 3, text.firstChild!, 5)
+      expect(copy).toHaveAttribute('aria-disabled', 'false')
+      fireEvent.click(copy)
+      await settle()
+      expect(copyText).toHaveBeenCalledWith('世界')
+      expect(screen.queryByRole('dialog', { name: '选择文字' })).not.toBeInTheDocument()
+      expect(screen.getByText('已复制')).toBeInTheDocument()
+    })
+
+    it('still copies when pressing the button drops the selection first', async () => {
+      const { text, copy } = open(message())
+      select(text.firstChild!, 0, text.firstChild!, 2)
+      fireEvent.pointerDown(copy)
+      window.getSelection()!.removeAllRanges()
+      fireEvent(document, new Event('selectionchange'))
+      fireEvent.click(copy)
+      await settle()
+      expect(copyText).toHaveBeenCalledWith('你好')
+    })
+
+    it('keeps emoji, and leaves out what is outside the message text', async () => {
+      const { dialog, text, copy } = open(message({ body: '好的👍明天见' }))
+      select(text.firstChild!, 1, dialog, dialog.childNodes.length)
+      fireEvent.click(copy)
+      await settle()
+      expect(copyText).toHaveBeenCalledWith('的👍明天见')
+    })
+
+    it('lets the system long-press menu through (the chat itself blocks it)', () => {
+      const { text } = open(message())
+      expect(fireEvent.contextMenu(text)).toBe(true)
+    })
+
+    it('a picture without words has no such item', () => {
+      show(message({ body: '', attachments: [{ id: 'a1', fileName: 'a.png', mimeType: 'image/png', size: 1, image: true }] as Message['attachments'] }))
+      fireEvent.touchStart(body(), touch(1, 1))
+      act(() => void vi.advanceTimersByTime(450))
+      expect(menuNames()).not.toContain('选择文字')
+    })
   })
 
   it('sheet: Esc closes it and focus goes back to where it was', () => {

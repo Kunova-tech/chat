@@ -1087,6 +1087,8 @@ export const zh = {
     moreActions: '更多',
     moreOptions: '更多操作',
     copyText: '复制',
+    selectText: '选择文字',
+    selectTextHint: '长按文字，再拖两头的圆点选范围',
     copied: '已复制',
     copyFailed: '没能复制，请手动选中文字',
     copyImage: '复制图片',

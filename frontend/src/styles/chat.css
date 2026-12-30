@@ -2769,6 +2769,59 @@
   color: var(--slate);
 }
 
+/* 手机上「选择文字」：一条消息的字单独摊开，能长按选（聊天里关掉了选字） */
+.dialog.select-text-dialog {
+  width: min(560px, calc(100vw - 32px));
+  overflow: hidden;
+}
+
+.select-text-dialog .dialog-body {
+  display: flex;
+  flex-direction: column;
+  max-height: min(640px, calc(var(--vvh, 100dvh) - 48px));
+}
+
+.select-text-dialog .dialog-body > * {
+  flex: none;
+}
+
+.select-text-hint {
+  margin: 0 0 10px;
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.select-text-dialog .select-text-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--deep-2);
+  color: var(--mist);
+  font-size: 1.0625rem;
+  line-height: 1.7;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+
+.select-text-dialog .btn[aria-disabled='true'] {
+  opacity: 0.45;
+}
+
+/* 选字拖过了头也只选正文 */
+.select-text-dialog :is(.dialog-title, .select-text-hint, .dialog-actions) {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 /* 输入 @ 时的候选人 */
 .composer {
   position: relative;
