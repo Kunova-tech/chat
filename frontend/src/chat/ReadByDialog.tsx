@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useReadTimes } from '../api/conversations'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from './PersonAvatar'
 import { Dialog } from '../ui/Dialog'
 import { CloseIcon } from '../ui/icons'
 import { editedTime, fullTime } from './messageFormat'
@@ -100,7 +100,7 @@ export function ReadByDialog({ open, onClose, receipt, members }: {
             const at = shown === 'read' ? times?.get(id) : undefined
             return (
               <li key={id} className="readby-person">
-                <Avatar name={displayName(members, id, t)} seed={id} size={32} src={avatarOf(members, id)} />
+                <PersonAvatar name={displayName(members, id, t)} userId={id} size={32} src={avatarOf(members, id)} />
                 <span className="name-clip" title={displayName(members, id, t)}>
                   {displayName(members, id, t)}
                 </span>

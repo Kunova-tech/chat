@@ -4,7 +4,7 @@ import { useMe } from '../api/account'
 import { groupRoles } from '../api/chats'
 import type { Conversation } from '../api/types'
 import { useMobileShell } from '../app/mobile/useMobileShell'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from './PersonAvatar'
 import { UserPlusIcon, UsersIcon } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
@@ -44,7 +44,7 @@ export function GroupPeopleButton({ conversation: c, onAdd }: { conversation: Co
       section: i === 0 ? t('chat.groupMembers', { count: c.memberIds.length }) : undefined,
       content: (
         <>
-          <Avatar name={nameOf(id)} seed={id} size={24} src={members.get(id)?.avatarUrl} />
+          <PersonAvatar name={nameOf(id)} userId={id} size={24} src={members.get(id)?.avatarUrl} active={members.get(id)?.active !== false} />
           <span className="convo-menu-label name-clip">
             {nameOf(id)}
             {id === me.id && t('common.you')}
@@ -102,7 +102,7 @@ export function GroupPeopleButton({ conversation: c, onAdd }: { conversation: Co
                   setCardFor(id)
                 }}
               >
-                <Avatar name={nameOf(id)} seed={id} size={28} src={members.get(id)?.avatarUrl} />
+                <PersonAvatar name={nameOf(id)} userId={id} size={28} src={members.get(id)?.avatarUrl} active={members.get(id)?.active !== false} />
                 <span className="name-clip">
                   {nameOf(id)}
                   {id === me.id && t('common.you')}

@@ -3,7 +3,7 @@ import type { FileHistory } from '../api/fileVersions'
 import { useRestoreVersion } from '../api/fileVersions'
 import { fileUrl, formatSize } from '../api/files'
 import { fileTime } from '../files/fileKind'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from './PersonAvatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
@@ -30,7 +30,7 @@ export function FileHistoryDialog({ history, fileName, shown, onView, onClose }:
           const looking = v.number === shown
           return (
             <li key={v.number} className={`drive-version${looking ? ' is-viewing' : ''}`}>
-              <Avatar name={name} seed={v.by} size={28} />
+              <PersonAvatar name={name} userId={v.by} size={28} />
               <div className="drive-version-main">
                 <p className="drive-version-title">
                   <strong>{t('drive.versions.number', { n: v.number })}</strong>

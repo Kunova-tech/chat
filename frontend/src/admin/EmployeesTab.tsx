@@ -20,7 +20,7 @@ import {
 import { useStickerEditors } from '../api/stickers'
 import { formatDateTime } from '../lib/format'
 import { MoreIcon, PlusIcon, SearchIcon } from '../ui/icons'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from '../chat/PersonAvatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
@@ -365,7 +365,7 @@ export function EmployeesTab({
                       setManagingId(e.id)
                     }}
                   >
-                    <Avatar name={e.displayName} seed={e.id} size={36} src={e.avatarUrl} />
+                    <PersonAvatar name={e.displayName} userId={e.id} size={36} src={e.avatarUrl} active={e.status === 'active'} />
                     <span className="employee-item-text">
                       <span className="employee-item-name">
                         <span className="admin-name-text name-clip">{e.displayName}</span>
@@ -479,7 +479,7 @@ export function EmployeesTab({
                   <tr key={e.id} className={active ? undefined : 'is-disabled'}>
                     <td data-label={t('admin.employees.name')}>
                       <div className="admin-person">
-                        <Avatar name={e.displayName} seed={e.id} size={30} src={e.avatarUrl} />
+                        <PersonAvatar name={e.displayName} userId={e.id} size={30} src={e.avatarUrl} active={e.status === 'active'} />
                         <p className="admin-name name-wrap" id={nameId}>
                           <span className="admin-name-text" title={e.displayName}>
                             {e.displayName}

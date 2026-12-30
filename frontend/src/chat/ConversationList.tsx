@@ -1535,7 +1535,7 @@ const ConvoRowContent = memo(function ConvoRowContent({ conversation: c, pinMark
           <ChannelIcon conversation={c} />
         ) : (
           <span className="convo-avatar">
-            <ConversationAvatar conversation={c} members={members} meId={me.id} title={title} size={card ? 54 : mobile ? 40 : 36} />
+            <ConversationAvatar conversation={c} members={members} meId={me.id} title={title} size={card ? 54 : mobile ? 40 : 36} status={false} />
             {c.type === 'dm' && <span className={presenceDotClass(status)} aria-hidden="true" />}
           </span>
         )}

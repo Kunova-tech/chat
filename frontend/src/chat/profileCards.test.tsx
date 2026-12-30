@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Conversation, Message } from '../api/types'
 import i18n from '../i18n'
@@ -193,6 +193,16 @@ describe('profile cards and group info', () => {
     fireEvent.click(await screen.findByRole('button', { name: /王芳/ }))
     const card = await screen.findByRole('dialog')
     expect(await within(card).findByText('最后在线：5 分钟前')).toBeInTheDocument()
+  })
+
+  it('lastSeen: the chat header says it too, and says nothing extra while they are online', async () => {
+    renderAt('/chat/c/c1', backend([chat({})]))
+    await waitFor(() => expect(document.querySelector('.convo-sub')).toHaveTextContent('最后在线：5 分钟前'))
+    cleanup()
+    const { fetchMock } = renderAt('/chat/c/c1', backend([chat({})], [], { u2: 'online' }))
+    await waitFor(() => expect(document.querySelector('.convo-sub')).toHaveTextContent('在线'))
+    expect(document.querySelector('.convo-sub')).not.toHaveTextContent('最后')
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('last-seen'))).toBe(false)
   })
 
   it('availability: the card shows free / busy and work hours like Teams', async () => {

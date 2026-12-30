@@ -7,7 +7,7 @@ import { useAddChannelMembers, useConversations, useRemoveChannelMember, useTran
 import { useMembers, useTeams } from '../api/teams'
 import type { Conversation } from '../api/types'
 import { FullPageLoading } from '../app/FullPageLoading'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from './PersonAvatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
@@ -140,7 +140,7 @@ function ChannelAddPeopleCard({ conversation: c }: { conversation: Conversation 
             <div className="group-member-line">
               <div className="group-member">
                 <span className="group-member-avatar">
-                  <Avatar name={p.name} seed={p.id} size={36} src={p.avatarUrl} />
+                  <PersonAvatar name={p.name} userId={p.id} size={36} src={p.avatarUrl} />
                 </span>
                 <span className="group-member-name name-clip" title={p.name}>
                   {p.name}
@@ -219,7 +219,7 @@ function ChannelMembersCard({ conversation: c, canManage, onPerson }: {
           const row = (
             <>
               <span className="group-member-avatar">
-                <Avatar name={label} seed={id} size={36} src={person?.avatarUrl} />
+                <PersonAvatar name={label} userId={id} size={36} src={person?.avatarUrl} active={person?.active !== false} />
               </span>
               <span className="group-member-name name-clip" title={label}>
                 {label}

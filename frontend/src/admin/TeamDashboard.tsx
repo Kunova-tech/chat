@@ -10,7 +10,7 @@ import { formatListTime } from '../lib/format'
 import { TeamIconPicker } from '../teams/TeamIconPicker'
 import { TeamManageBody } from '../teams/ManageTeamPage'
 import { AddTeamMembersDialog } from '../teams/MembersPage'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from '../chat/PersonAvatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
@@ -228,12 +228,10 @@ function TeamOverview({ team, onRemoving, onDeleted }: { team: AdminTeam; onRemo
             </div>
             <ul className="td-wall">
               {list.slice(0, WALL).map((m) => {
-                const status = statusOf(m.userId)
                 return (
                   <li key={m.userId} className={m.role === 'admin' ? 'is-leader' : undefined}>
                     <span className="td-face">
-                      <Avatar name={m.displayName} seed={m.userId} size={48} src={m.avatarUrl} />
-                      {status !== 'offline' && <i className={`td-dot is-${status}`} aria-hidden="true" />}
+                      <PersonAvatar name={m.displayName} userId={m.userId} size={48} src={m.avatarUrl} />
                     </span>
                     <span className="td-wall-name name-clip">{m.displayName}</span>
                     {m.role === 'admin' && <span className="td-wall-role">{t('admin.teams.dash.leader')}</span>}
@@ -471,7 +469,7 @@ function Activity({ joins, channels, files, names, faces }: {
     <ul className="td-activity">
       {shown.map((e) => (
         <li key={e.key}>
-          <Avatar name={names.get(e.who) ?? e.text} seed={e.who} size={30} src={faces.get(e.who)} />
+          <PersonAvatar name={names.get(e.who) ?? e.text} userId={e.who} size={30} src={faces.get(e.who)} />
           <span className="td-activity-text">
             <span>{e.text}</span>
             <span className="dash-sub">{formatListTime(e.at, i18n.language, t('chat.yesterday'))}</span>

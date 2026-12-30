@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useComments, useDriveExtras, useShareTargets, type CommentPerson, type DriveComment, type DriveItem } from '../../api/drive'
-import { Avatar } from '../../ui/Avatar'
+import { PersonAvatar } from '../../chat/PersonAvatar'
 import { ErrorNotice } from '../../ui/ErrorNotice'
 import { AtIcon, CloseIcon, ArrowUpIcon } from '../../ui/icons'
 import { fileTime } from '../fileKind'
@@ -118,12 +118,12 @@ export function CommentsPanel({
         {shown.length === 0 && comments.isSuccess && <li className="files-meta drive-comment-empty">{t('drive.comments.empty')}</li>}
         {shown.map((c) => (
           <li key={c.id} className={`drive-comment${c.resolved ? ' is-resolved' : ''}`}>
-            <Avatar name={name(c.author)} seed={c.author?.id} src={c.author?.avatarUrl} size={28} />
+            <PersonAvatar name={name(c.author)} userId={c.author?.id} src={c.author?.avatarUrl} size={28} />
             <div>
               {entry(c)}
               {c.replies.map((r) => (
                 <div key={r.id} className="drive-reply-row">
-                  <Avatar name={name(r.author)} seed={r.author?.id} src={r.author?.avatarUrl} size={20} />
+                  <PersonAvatar name={name(r.author)} userId={r.author?.id} src={r.author?.avatarUrl} size={20} />
                   {entry(r, true)}
                   {r.canDelete && (
                     <button type="button" className="drive-comment-link" onClick={() => removeComment.mutate({ id: item.id, commentId: r.id })}>
@@ -177,7 +177,7 @@ export function CommentsPanel({
             {people.data!.people.slice(0, 6).map((p) => (
               <li key={p.id} role="option" aria-selected={false}>
                 <button type="button" onClick={() => pick({ id: p.id, name: p.name, avatarUrl: p.avatarUrl })}>
-                  <Avatar name={p.name} seed={p.id} src={p.avatarUrl} size={22} />
+                  <PersonAvatar name={p.name} userId={p.id} src={p.avatarUrl} size={22} />
                   {p.name}
                 </button>
               </li>

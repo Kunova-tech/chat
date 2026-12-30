@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { markActivityRead, readLocally, activityKey, type ActivityItem, type ActivityKind } from '../api/activity'
 import { Emoji, EmojiText } from '../chat/EmojiImg'
+import { PersonAvatar } from '../chat/PersonAvatar'
 import { Avatar } from '../ui/Avatar'
 import { AtIcon, CalendarIcon, CommentIcon, FolderIcon, ReplyIcon, UsersIcon } from '../ui/icons'
 import { formatDateTime, formatListTime, formatDate, teamInitials } from '../lib/format'
@@ -61,7 +62,7 @@ export function ActivityRow({ item, also = [], where, mobile }: {
     <>
       <span className="activity-avatar">
         {item.actor ? (
-          <Avatar name={person} seed={item.actor.id} size={mobile ? 40 : 32} src={item.actor.avatarUrl} />
+          <PersonAvatar name={person} userId={item.actor.id} size={mobile ? 40 : 32} src={item.actor.avatarUrl} corner="top" />
         ) : (
           <Avatar name={person} text={teamInitials(person)} seed={item.team?.id} size={mobile ? 40 : 32} />
         )}

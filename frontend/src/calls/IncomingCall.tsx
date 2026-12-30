@@ -5,7 +5,7 @@ import { usePeople } from '../api/users'
 import { isNativeApp } from '../native/bridge'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { departmentLabel } from '../profile/details'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from '../chat/PersonAvatar'
 import { PhoneIcon, PhoneOffIcon, VideoIcon } from '../ui/icons'
 import { DEFAULT_CALL_SOUND, useNotificationSettings } from '../notifications/sounds'
 import { useCallStore } from './callStore'
@@ -130,7 +130,7 @@ export function IncomingCall() {
         onCancel={(e) => e.preventDefault()}>
         <div className="incoming-call-hero">
           <span className="incoming-call-rings" aria-hidden="true">
-            <Avatar name={name} seed={incoming.callerId} size={124} src={caller?.avatarUrl} />
+            <PersonAvatar name={name} userId={incoming.callerId} size={124} src={caller?.avatarUrl} />
           </span>
           <span className="incoming-call-name name-clip">{name}</span>
           <span className="incoming-call-kind">{departmentLabel(caller?.department, i18n.language) ? `${departmentLabel(caller?.department, i18n.language)} · ${invite}` : invite}</span>
@@ -167,7 +167,7 @@ export function IncomingCall() {
     // Esc 不关：关了窗口铃声还在响，要拒绝就点「拒绝」
     <dialog ref={ref} className="incoming-call" role="alertdialog" aria-label={t('calls.incoming', { name })}
       onCancel={(e) => e.preventDefault()}>
-      <Avatar name={name} seed={incoming.callerId} size={44} src={caller?.avatarUrl} />
+      <PersonAvatar name={name} userId={incoming.callerId} size={44} src={caller?.avatarUrl} />
       <div className="incoming-call-text">
         <span className="incoming-call-name name-clip">{t('calls.incoming', { name })}</span>
         <span className="incoming-call-kind">

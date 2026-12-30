@@ -3502,27 +3502,6 @@ label.dept-person.is-on .dept-check {
   box-shadow: 0 0 0 2px var(--warn);
 }
 
-.td-dot {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--card-solid);
-  border-radius: 50%;
-  background: var(--ok);
-}
-
-.td-dot.is-away,
-.td-dot.is-brb {
-  background: var(--away);
-}
-
-.td-dot.is-busy,
-.td-dot.is-dnd {
-  background: var(--danger);
-}
-
 .td-wall-name {
   max-width: 100%;
 }

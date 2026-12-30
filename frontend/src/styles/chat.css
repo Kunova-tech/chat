@@ -10574,8 +10574,9 @@ button.camera-glass:disabled {
   box-shadow: 0 0 0 2px var(--card-solid);
 }
 
+/* 头像带着状态，叠起来会盖住前一个人的 */
 .details-upnext-people .avatar + .avatar {
-  margin-left: -6px;
+  margin-left: 4px;
 }
 
 .details-upnext-join {

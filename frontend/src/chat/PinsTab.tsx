@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router'
 import { conversationKey, conversationPath, fetchMessages, unpinMessage, usePinnedMessages } from '../api/conversations'
 import type { Conversation, Message, PinnedMessage } from '../api/types'
 import { errorMessage } from '../lib/errors'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from './PersonAvatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ArrowRightIcon } from '../ui/icons'
@@ -127,7 +127,7 @@ export function PinsTab({ conversation: c, members, canPin = true }: { conversat
                 ) : (
                   // 还在拉、或者拉不到（被我删掉了）：先显示摘要，点了跳过去
                   <button type="button" className="convo-tab-row" onClick={() => jump(p)} aria-busy={query?.isPending || undefined}>
-                    <Avatar name={displayName(members, p.senderId, t)} seed={p.senderId} size={36} src={members.get(p.senderId)?.avatarUrl ?? null} />
+                    <PersonAvatar name={displayName(members, p.senderId, t)} userId={p.senderId} size={36} src={members.get(p.senderId)?.avatarUrl ?? null} />
                     <span className="convo-tab-text">
                       <span className="convo-tab-meta">
                         {displayName(members, p.senderId, t)} · {new Date(p.createdAt).toLocaleDateString(i18n.language)}

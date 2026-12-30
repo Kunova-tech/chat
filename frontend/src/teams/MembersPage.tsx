@@ -9,7 +9,7 @@ import { ConvoMenu } from '../chat/ConvoMenu'
 import { PersonCard } from '../chat/PersonCard'
 import { TeamPeoplePicker } from '../chat/dialogs'
 import { formatDate } from '../lib/format'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from '../chat/PersonAvatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
@@ -128,7 +128,7 @@ function PeopleCard({ teamId, teamName }: { teamId: string; teamName: string }) 
           {shown.map((m) => (
             <li key={m.userId}>
               <button type="button" className="group-member" aria-haspopup="dialog" onClick={() => setCardFor(m.userId)}>
-                <Avatar name={m.displayName} seed={m.userId} size={36} src={m.avatarUrl} />
+                <PersonAvatar name={m.displayName} userId={m.userId} size={36} src={m.avatarUrl} />
                 <span className="people-card-text">
                   <span className="group-member-name name-clip" title={m.displayName}>
                     {m.displayName}
@@ -256,7 +256,7 @@ export function TeamMembers({ teamId, teamName, manage, title }: {
               <tr key={m.userId}>
                 <td className="member-cell">
                   <span className="row-person">
-                    <Avatar name={m.displayName} seed={m.userId} size={32} src={m.avatarUrl} />
+                    <PersonAvatar name={m.displayName} userId={m.userId} size={32} src={m.avatarUrl} />
                     {/* 邮箱放在名字下面：少一列，窄的地方名字也不会被挤成一字一行 */}
                     <span className="member-who">
                       <span className="name-wrap">
