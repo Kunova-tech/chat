@@ -17,6 +17,8 @@ import { EmojiPanel } from '../chat/EmojiPanel'
 import { Emoji } from '../chat/EmojiImg'
 import { avatarHue } from '../lib/format'
 import { departmentLabel } from '../profile/details'
+import type { AiosState } from '../api/aios'
+import { AiosPageLink, GoneDepartment } from './AiosParts'
 import { otherName } from './departments'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
@@ -29,6 +31,8 @@ import {
   ChevronDownIcon,
   ClockIcon,
   HashIcon,
+  LinkIcon,
+  LockIcon,
   PencilIcon,
   PlusIcon,
   SearchIcon,
@@ -81,22 +85,28 @@ export function DepartmentIconDialog({ department, onClose }: { department: Depa
 
 /**
  * 右边的详情：顶上大图标（点了换图标）、名字、修改和删除；两张数字卡（人数、负责人）；
- * 「名称」卡片（两种界面各显示什么）；「成员」卡片（设负责人、移到别的部门、加人）
+ * 「名称」卡片（两种界面各显示什么）；「成员」卡片（设负责人、移到别的部门、加人）。
+ * 跟着 AIOS 的部门：名字去 AIOS 改，这里只改中文名和图标，不能删；AIOS 已经删了的多一张卡片，把人都移走
  */
 export function DepartmentDetail({
   department: d,
   departments,
   members,
   employees,
+  aios,
   onEdit,
   onDelete,
+  onPair,
 }: {
   department: DepartmentRow
   departments: DepartmentRow[]
   members: Employee[]
   employees: Employee[]
+  /** 部门跟不跟着 AIOS（ADR-0042） */
+  aios: AiosState | undefined
   onEdit: () => void
   onDelete: () => void
+  onPair: () => void
 }) {
   const { t, i18n } = useTranslation()
   const lang = i18n.language
@@ -105,8 +115,10 @@ export function DepartmentDetail({
   const move = useAdminAction(({ to, userId }: { to: string; userId: string }) => moveToDepartment(to, [userId]))
   const name = departmentLabel(d, lang)
   const other = otherName(d, lang)
+  const linked = !!aios?.link
+  const fromAios = !!d.aiosId && !d.aiosGone
   const elsewhere = departments
-    .filter((x) => x.id !== d.id)
+    .filter((x) => x.id !== d.id && !x.aiosGone)
     .map((x) => ({ value: x.id, label: departmentLabel(x, lang) }))
     .sort((a, b) => a.label.localeCompare(b.label, lang))
   const sorted = [...members].sort((a, b) => a.displayName.localeCompare(b.displayName, lang))
@@ -130,34 +142,59 @@ export function DepartmentDetail({
           <h2 id="dp-name" className="name-wrap">
             {name}
           </h2>
-          <p>{[other, t('admin.departments.people', { count: d.memberCount })].filter(Boolean).join(' · ')}</p>
+          {fromAios ? (
+            <p className="aios-from">
+              <span role="img" aria-label={t('admin.aios.from')} title={t('admin.aios.from')}>
+                <LockIcon width={13} height={13} aria-hidden="true" />
+              </span>
+              {[other ?? d.nameEn, t('admin.departments.people', { count: d.memberCount })].join(' · ')}
+            </p>
+          ) : (
+            <p>{[other, t('admin.departments.people', { count: d.memberCount })].filter(Boolean).join(' · ')}</p>
+          )}
         </div>
         <div className="department-actions">
-          <Button variant="quiet" onClick={onEdit}>
-            <PencilIcon width={16} height={16} aria-hidden="true" />
-            {t('admin.departments.edit')}
-          </Button>
-          <Button
-            variant="quiet"
-            className="dept-delete"
-            disabled={d.memberCount > 0}
-            title={d.memberCount > 0 ? t('admin.departments.inUse') : undefined}
-            onClick={onDelete}
-          >
-            {t('admin.departments.delete')}
-          </Button>
+          {linked && !d.aiosId && aios.canManage && (
+            <Button variant="quiet" onClick={onPair}>
+              <LinkIcon width={16} height={16} aria-hidden="true" />
+              {t('admin.aios.pair')}
+            </Button>
+          )}
+          {!d.aiosGone && (
+            <Button variant="quiet" onClick={onEdit}>
+              <PencilIcon width={16} height={16} aria-hidden="true" />
+              {t(!fromAios ? 'admin.departments.edit' : d.nameZh ? 'admin.aios.editZh' : 'admin.aios.addZh')}
+            </Button>
+          )}
+          {fromAios ? (
+            <AiosPageLink page={aios?.page}>{t('admin.aios.editThere')}</AiosPageLink>
+          ) : (
+            <Button
+              variant="quiet"
+              className="dept-delete"
+              disabled={d.memberCount > 0}
+              title={d.memberCount > 0 ? t('admin.departments.inUse') : undefined}
+              onClick={onDelete}
+            >
+              {t('admin.departments.delete')}
+            </Button>
+          )}
         </div>
       </header>
+
+      {d.aiosGone && <GoneDepartment department={d} departments={departments} members={members} />}
 
       <DepartmentChannel department={d} />
 
       <section className="dept-card" aria-labelledby="dp-members">
         <div className="dept-card-head">
           <h3 id="dp-members">{t('admin.departments.people')}</h3>
-          <Button variant="quiet" size="small" onClick={() => setAdding(true)}>
-            <PlusIcon width={15} height={15} aria-hidden="true" />
-            {t('admin.departments.addPeople')}
-          </Button>
+          {!d.aiosGone && (
+            <Button variant="quiet" size="small" onClick={() => setAdding(true)}>
+              <PlusIcon width={15} height={15} aria-hidden="true" />
+              {t('admin.departments.addPeople')}
+            </Button>
+          )}
         </div>
         <ErrorNotice error={move.error} />
         {sorted.length === 0 ? (

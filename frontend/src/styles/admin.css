@@ -2078,14 +2078,16 @@
   padding: 24px 28px 32px;
 }
 
+/* 名字至少留 220px：按钮多、放不下时整排按钮换到下一行，不把名字挤成几行 */
 .dept-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 12px 16px;
 }
 
 .dept-head-text {
-  flex: 1;
+  flex: 1 1 220px;
   min-width: 0;
 }
 
@@ -2393,6 +2395,342 @@
 @media (prefers-reduced-motion: reduce) {
   .dept-move {
     transition: none;
+  }
+}
+
+/* 部门跟着 AIOS（ADR-0042）：名单上面的一条、对照表、AIOS 已经删了的部门 */
+.aios-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 6px;
+  padding: 6px 6px 6px 12px;
+  border-radius: 10px;
+  background: var(--hover);
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.aios-strip > svg {
+  flex: none;
+}
+
+.aios-strip.is-on > svg {
+  color: var(--ok);
+}
+
+.aios-strip.is-warn > svg,
+.aios-strip.is-warn .aios-strip-text {
+  color: var(--warn);
+}
+
+.aios-strip-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.aios-strip-text small {
+  color: var(--slate);
+  font-size: var(--text-xs);
+  line-height: 1.45;
+}
+
+.aios-strip .btn,
+.aios-link.btn {
+  flex: none;
+  white-space: nowrap;
+}
+
+.aios-link.btn {
+  gap: 6px;
+}
+
+.employee-list-pane > .aios-link {
+  align-self: flex-start;
+  margin: 0 6px 6px;
+}
+
+.aios-only {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 9px;
+  background: var(--tag);
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.departments-table .aios-only,
+.departments-table .employee-tag {
+  margin-left: 8px;
+}
+
+.aios-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--warn);
+}
+
+.dept-head .aios-from {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.aios-from > span {
+  display: inline-flex;
+  flex: none;
+}
+
+.dept-card.aios-gone {
+  border-color: color-mix(in srgb, var(--warn) 45%, transparent);
+}
+
+.aios-gone h3 {
+  margin: 0 0 6px;
+  color: var(--warn);
+}
+
+.aios-gone p,
+.aios-tip p {
+  margin: 0;
+  color: var(--slate);
+  line-height: 1.6;
+}
+
+.aios-move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.aios-pairing {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.aios-pairing-body {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 16px;
+  min-height: 0;
+  padding: 28px max(28px, calc((100% - 804px) / 2)) 32px;
+  overflow-y: auto;
+}
+
+.aios-pairing-body .dept-card {
+  margin: 0;
+}
+
+.aios-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.aios-head h2 {
+  margin: 0 0 4px;
+  font-size: var(--text-xl);
+}
+
+.aios-head p {
+  margin: 0;
+  color: var(--slate);
+  line-height: 1.6;
+}
+
+.aios-head .btn {
+  flex: none;
+}
+
+.aios-failed {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+
+.aios-entity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.aios-pairs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.aios-pair,
+.aios-new {
+  padding: 9px 0;
+}
+
+.aios-pair + .aios-pair,
+.aios-new + .aios-new {
+  border-top: 1px solid var(--line);
+}
+
+.aios-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1.2fr) 112px;
+  align-items: center;
+  gap: 12px;
+}
+
+.aios-pair > svg {
+  color: var(--slate);
+}
+
+.aios-pick.select-menu {
+  justify-content: space-between;
+  min-width: 0;
+}
+
+/* 还没对上的淡一点，对上的才显眼 */
+.aios-pick.is-empty {
+  color: var(--slate);
+  font-weight: 400;
+}
+
+.aios-into {
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.aios-new {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.aios-side {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.aios-who {
+  display: grid;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+
+.aios-who b,
+.aios-who small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aios-who b {
+  font-weight: 600;
+}
+
+.aios-who small {
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.aios-tag {
+  justify-self: end;
+  padding: 3px 9px;
+  border-radius: 10px;
+  background: var(--tag);
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.aios-tag.is-ok {
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  color: var(--ok);
+}
+
+.aios-tag.is-auto {
+  background: var(--violet-soft);
+  color: var(--accent-text);
+}
+
+.aios-tip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+
+.aios-tip p {
+  flex: 1;
+  min-width: 240px;
+}
+
+.aios-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 14px 28px;
+  border-top: 1px solid var(--line);
+  color: var(--slate);
+}
+
+.aios-foot-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.aios-foot .btn {
+  white-space: nowrap;
+}
+
+/* 手机：对照的选择换到下一行，整页一起滑 */
+@media (max-width: 760px) {
+  .aios-pairing-body {
+    padding: 4px 0 20px;
+    overflow: visible;
+  }
+
+  .aios-pair {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .aios-pair > svg {
+    display: none;
+  }
+
+  .aios-pair > .aios-pick {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .aios-foot {
+    padding: 14px 0;
+  }
+
+  .admin-page .aios-strip {
+    margin: 0 0 12px;
+  }
+
+  .departments-table .aios-only,
+  .departments-table .employee-tag {
+    justify-self: start;
+    margin-left: 0;
   }
 }
 

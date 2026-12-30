@@ -17,6 +17,7 @@ import { Switch } from '../ui/Switch'
 import { ChatIcon, LockIcon, LogOutIcon, MailIcon } from '../ui/icons'
 import { departmentLabel } from '../profile/details'
 import { formatDateTime } from '../lib/format'
+import { useAios } from '../api/aios'
 import { useDepartmentOptions } from './departments'
 import { DriveQuotaSection } from './DriveQuotaSection'
 import { EmployeeActivity } from './EmployeeActivity'
@@ -73,6 +74,7 @@ export function EmployeePanel({
   // 超级管理员：别人不能在这里停用、删除、取消管理员、改他的邮箱（服务器也拒绝）；他自己改自己的邮箱可以
   const guarded = e.platformAdmin === true && !isMe
   const departments = useDepartmentOptions()
+  const followsAios = !!useAios().data?.link
   // 部门按界面语言显示名字，交给服务器的也是这个名字（服务器认中文名、英文名）
   const currentDepartment = departmentLabel(e.department, i18n.language)
   const latest: Record<Field, string> = { displayName: e.displayName, department: currentDepartment, phone: e.phone ?? '' }
@@ -163,6 +165,7 @@ export function EmployeePanel({
             value={form.department}
             options={departments}
             placeholder={t('admin.departments.none')}
+            hint={followsAios ? t('admin.aios.employeeHint') : undefined}
             error={fieldError(save.error, 'department', t)}
             onChange={(department) => edit('department', department)}
           />

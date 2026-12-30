@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { useMe } from '../api/account'
 import { useDepartments, useEmployees } from '../api/admin'
+import { useAios } from '../api/aios'
 import { useAdminTeams } from '../api/teams'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { Button } from '../ui/Button'
@@ -49,9 +50,13 @@ export function AdminPage() {
   const tabs: Tab[] = [...ownTabs, ...(platformAdmin ? (['companies', 'updates'] as const) : [])]
   const tab: Tab = tabs.find((x) => x === asked) ?? tabs[0] ?? 'employees'
   const employees = useEmployees(companyAdmin).data
+  const departments = useDepartments(companyAdmin).data
+  const followsAios = !!useAios(companyAdmin).data?.link
+  // AIOS 删了、里面还有人的部门：「部门」旁边一个点，提醒去处理
+  const toSort = departments?.some((d) => d.aiosGone) ?? false
   const counts: Record<Tab, number | undefined> = {
     employees: employees?.length,
-    departments: useDepartments(companyAdmin).data?.length,
+    departments: departments?.length,
     teams: useAdminTeams(companyAdmin).data?.length,
     storage: undefined,
     companies: undefined,
@@ -77,7 +82,8 @@ export function AdminPage() {
   }, [tab, mobile, counts.employees, counts.departments, counts.teams])
   const addLabel =
     tab === 'teams' ? t('admin.teams.create') : tab === 'departments' ? t('admin.departments.create') : t('admin.employees.add')
-  const hasAdd = tab !== 'storage' && tab !== 'companies' && tab !== 'updates'
+  // 部门跟着 AIOS 时在 AIOS 新建（ADR-0042）
+  const hasAdd = tab !== 'storage' && tab !== 'companies' && tab !== 'updates' && !(tab === 'departments' && followsAios)
   const add = () => (tab === 'employees' ? setAdding(true) : setCreating(true))
 
   const content =
@@ -118,6 +124,7 @@ export function AdminPage() {
               >
                 {TAB_ICONS[x]}
                 <span className="files-nav-label">{t(`admin.tab.${x}`)}</span>
+                {x === 'departments' && toSort && <span className="aios-dot" role="img" aria-label={t('admin.aios.dot')} title={t('admin.aios.dot')} />}
                 {counts[x] !== undefined && (
                   <span className="files-nav-count" aria-hidden="true">
                     {counts[x]}

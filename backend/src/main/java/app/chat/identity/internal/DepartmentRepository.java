@@ -16,8 +16,9 @@ class DepartmentRepository {
     /**
      * 管理后台的一行：部门、图标（一个表情，没有是 null）、负责人（还在这个部门里才算，没有是 null）
      * 和现在有几个人（能用的和停用的员工）在里面。
+     * aiosId 是对上的 AIOS 部门（ADR-0042），没有是 null；aiosGone 是 AIOS 已经删了它、因为还有人先留着。
      */
-    record Row(UUID id, String nameZh, String nameEn, String icon, int memberCount) {
+    record Row(UUID id, String nameZh, String nameEn, String icon, int memberCount, String aiosId, boolean aiosGone) {
     }
 
     private final JdbcClient jdbc;
@@ -43,7 +44,7 @@ class DepartmentRepository {
     /** 本公司的部门和人数，按中文名（没有就英文名）排。 */
     List<Row> list(UUID companyId) {
         return jdbc.sql("""
-                SELECT d.id, d.name_zh, d.name_en, d.icon,
+                SELECT d.id, d.name_zh, d.name_en, d.icon, d.aios_id, d.aios_gone_at IS NOT NULL AS aios_gone,
                        (SELECT count(*) FROM users u
                          WHERE u.department_id = d.id AND u.status IN ('active', 'disabled')) AS members
                   FROM departments d
@@ -52,7 +53,7 @@ class DepartmentRepository {
                 """)
             .param("company", companyId)
             .query((rs, n) -> new Row(rs.getObject("id", UUID.class), rs.getString("name_zh"), rs.getString("name_en"),
-                rs.getString("icon"), rs.getInt("members")))
+                rs.getString("icon"), rs.getInt("members"), rs.getString("aios_id"), rs.getBoolean("aios_gone")))
             .list();
     }
 
@@ -98,6 +99,41 @@ class DepartmentRepository {
             .update();
     }
 
+    /** 对上 AIOS 的部门并用它的名字（ADR-0042）。 */
+    void follow(UUID id, String aiosId, String name) {
+        jdbc.sql("""
+                UPDATE departments SET aios_id = :aios, aios_gone_at = NULL, name_en = :name, updated_at = now() WHERE id = :id
+                """)
+            .param("id", id)
+            .param("aios", aiosId)
+            .param("name", name)
+            .update();
+    }
+
+    /** 同一个事务里马上要用 follow 写新的编号和名字：先腾出现在的，免得两个部门对调时撞上唯一索引。 */
+    void stepAside(UUID id) {
+        jdbc.sql("UPDATE departments SET aios_id = NULL, name_en = '~' || id WHERE id = :id").param("id", id).update();
+    }
+
+    /** aiosId 空的是「只在 chat」；gone 是 AIOS 已经删了，记下第一次发现的时间。 */
+    void setAios(UUID id, String aiosId, boolean gone) {
+        jdbc.sql("""
+                UPDATE departments
+                   SET aios_id = :aios, aios_gone_at = CASE WHEN :gone THEN coalesce(aios_gone_at, now()) END
+                 WHERE id = :id
+                """)
+            .param("id", id)
+            .param("aios", aiosId)
+            .param("gone", gone)
+            .update();
+    }
+
+    /** 不跟 AIOS 了：都变回只在 chat 的部门，名字留着。 */
+    void forgetAios(UUID companyId) {
+        jdbc.sql("UPDATE departments SET aios_id = NULL, aios_gone_at = NULL WHERE company_id = :company AND aios_id IS NOT NULL")
+            .param("company", companyId)
+            .update();
+    }
 
     /** 永久删除公司时（账号已经删掉以后）删掉这家公司的所有部门。 */
     void deleteAllOf(UUID companyId) {

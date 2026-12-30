@@ -122,6 +122,10 @@ export interface DepartmentRow extends Department {
   memberCount: number
   /** 部门图标，一个表情；没有是 null（画默认的楼） */
   icon: string | null
+  /** 对上的 AIOS 部门（ADR-0042）：英文名就是 AIOS 的名字，这里改不了。只在 chat 有的是 null */
+  aiosId?: string | null
+  /** AIOS 已经删了它，因为里面还有人先留着 */
+  aiosGone?: boolean
 }
 
 export const departmentsKey = ['admin', 'departments'] as const

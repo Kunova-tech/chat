@@ -39,6 +39,14 @@ class AdminAccess {
             .orElseThrow(AdminAccess::notFound);
     }
 
+    /** 是不是能用的超级管理员：只用来决定给不给看按钮，真的要做时还是用 requirePlatformAdmin。 */
+    boolean isPlatformAdmin(UUID userId) {
+        return users.findById(userId)
+            .filter(user -> user.status() == AccountStatus.active && user.platformAdmin())
+            .filter(this::companyEnabled)
+            .isPresent();
+    }
+
     private boolean companyEnabled(UserRow user) {
         return companies.findById(user.companyId()).map(c -> c.disabledAt() == null).orElse(false);
     }

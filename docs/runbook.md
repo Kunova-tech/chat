@@ -233,6 +233,35 @@ MAIL_FROM="Chat <你的地址@gmail.com>"
 
 开发：`docker compose -f deploy/compose.dev.yml up -d office`（本机 8096 端口）。没起时点「编辑」会说编辑器打不开。
 
+## 部门跟着 AIOS
+
+chat 的后端每分钟去 AIOS 拿一次部门名单（ADR-0042）。只有部门和公司的名字，没有员工。两台服务器各填一把**同样的**密钥，不用开端口、不用连对方的数据库。
+
+### 开通步骤
+
+1. **生成密钥**：在 chat 服务器的 `deploy/` 里（没有这两行先照 `.env.example` 加上空的；网址换成 AIOS 的）：
+   ```bash
+   sed -i "s|^AIOS_KEY=.*|AIOS_KEY=$(openssl rand -hex 32)|; s|^AIOS_URL=.*|AIOS_URL=https://aiosnova.com|" .env
+   ```
+2. **把同一把密钥交给管 AIOS 服务器的人**：填进 AIOS 后端 `.env` 的 `DEPARTMENT_FEED_KEY`。
+   当面给或者用能阅后即焚的方式，不要发在群里、不要写进 GitHub。最好先填密钥、再合并 AIOS 的改动：合并后它自动发布，会一起读到。发布以后才填的，要重新创建后端容器（`up -d --force-recreate backend`），只 `docker restart` 读不到。
+3. **让 chat 读到**：`bash rollout.sh`（不停机换上，见「部署怎么做到不停机」）。
+4. **试一下**：在 `deploy/` 里跑（只显示状态码，不显示密钥）：
+   ```bash
+   (. <(grep -E '^AIOS_(URL|KEY)=' .env); curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $AIOS_KEY" "$AIOS_URL/api/identity/department-feed")
+   ```
+   `200` 是通了；`401` 是两边密钥不一样；`404` 是 AIOS 还没发布这个接口，或者还没填密钥（不到 32 个字符也算没填）。
+5. **对照**：超级管理员在「管理 → 部门」点「连接 AIOS」，对好以后按「开始跟着 AIOS」。按之前什么都不会变。
+
+### 平时要知道的
+
+- **连不上**：「部门」页那一条会变黄、写明原因，部门保持上一次的样子，恢复以后自己接上。日志里是 `aios.unavailable`，只在刚出问题时记一行。
+- **改了什么**：日志 `aios.departments` 记加了、改名、删了几个。
+- **不想跟了**：在「对照表」里点「不再跟着 AIOS」，部门和人都留着。只清空 `.env` 不会停，部门还锁着，页面会写「还没填 AIOS 的地址和密钥」。
+- **换密钥**：两边一起换，中间那几分钟只是不更新。
+
+开发：`AIOS_URL` 可以写 `http://localhost:<端口>`（只有本机能用 http）。
+
 ## 视频封面（ffmpeg）
 
 上传视频时后端用 ffmpeg 截第 0.1 秒那一帧当封面（按手机拍的方向转正，缩到最长边 480），同时量出画面尺寸和时长（表 `attachments` 的 `video_ms`），

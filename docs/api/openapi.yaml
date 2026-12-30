@@ -439,6 +439,102 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
 
+  /api/admin/aios:
+    get:
+      tags: [admin]
+      summary: 本公司的部门现在跟不跟着 AIOS（ADR-0042）
+      responses:
+        "200":
+          description: 现在的状态
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiosState" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/AdminNotFound" }
+    put:
+      tags: [admin]
+      summary: 照对照表开始跟着 AIOS，或者改对照表（只有超级管理员）
+      description: |
+        服务器重新拿一次名单，按现在的来。matches 里没写的部门：AIOS 有同名的自动对上，没有的是「只在 chat」；AIOS 多出来的部门新建。
+        自动加进来、还空着的部门（没人、没中文名、没图标），它的 AIOS 部门这次给了别的部门时删掉。
+        名字变了的部门，里面的人照改部门名推 me.updated、user.updated。之后每分钟自动更新一次。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [entityId, matches]
+              properties:
+                entityId: { type: string, maxLength: 64, description: 跟着 AIOS 的哪个集团或公司 }
+                matches:
+                  type: array
+                  maxItems: 1000
+                  items:
+                    type: object
+                    required: [departmentId, aiosId]
+                    properties:
+                      departmentId: { type: string, format: uuid }
+                      aiosId: { type: string, maxLength: 64 }
+      responses:
+        "200":
+          description: 现在的状态
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiosState" }
+        "400":
+          description: aios_match_twice（一个部门对了两次）或 validation_failed
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: department_not_found：没有这个部门；不是超级管理员是 not_found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: aios_changed：选的公司或部门刚从 AIOS 的名单里消失
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: 拿不到名单，aios_ 加上 AiosState.link.problem 里的一种原因
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      tags: [admin]
+      summary: 不再跟着 AIOS（只有超级管理员）；部门、名字和里面的人都留着，没跟着时也是 204
+      responses:
+        "204": { description: 已停止 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/AdminNotFound" }
+
+  /api/admin/aios/departments:
+    get:
+      tags: [admin]
+      summary: 对照时用的：AIOS 现在有哪些集团、公司和部门（只有超级管理员）
+      responses:
+        "200":
+          description: AIOS 现在的名单
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entities]
+                properties:
+                  entities:
+                    type: array
+                    items: { $ref: "#/components/schemas/AiosEntity" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/AdminNotFound" }
+        "503":
+          description: 拿不到名单，错误码同 PUT /api/admin/aios
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /api/admin/departments:
     get:
       tags: [admin]
@@ -456,7 +552,7 @@ paths:
     post:
       tags: [admin]
       summary: 新建部门
-      description: 中文名、英文名先去掉前后空格，空的当没填，至少要有一个。同一家公司里中文名、英文名各自不能重复（大小写不同算一样）。
+      description: 中文名、英文名先去掉前后空格，空的当没填，至少要有一个。同一家公司里中文名、英文名各自不能重复（大小写不同算一样）。部门跟着 AIOS 时（ADR-0042）不能在这里建。
       requestBody:
         required: true
         content:
@@ -476,7 +572,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/AdminNotFound" }
         "409":
-          description: department_name_taken：本公司已经有部门用了这个中文名或英文名
+          description: department_name_taken：本公司已经有部门用了这个中文名或英文名；departments_follow_aios：部门跟着 AIOS，到 AIOS 建
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
@@ -493,6 +589,7 @@ paths:
       description: |
         规则同新建。icon 不交或空的是去掉图标。名字变了时部门里的人的资料马上变：给每个人推 me.updated（本人的设备）和 user.updated（在线的同事），docs/events.md；
         只换图标不推。
+        对上 AIOS 的部门（aiosId 不是 null）英文名是 AIOS 的名字，交上来的 nameEn 不算数，只改中文名和图标。
       requestBody:
         required: true
         content:
@@ -5414,10 +5511,50 @@ components:
       allOf:
         - $ref: "#/components/schemas/Department"
         - type: object
-          required: [memberCount, icon]
+          required: [memberCount, icon, aiosId, aiosGone]
           properties:
             memberCount: { type: integer, description: 部门里能用的和停用的员工人数 }
             icon: { type: [string, "null"], description: 部门图标，一个表情；没有是 null }
+            aiosId:
+              type: [string, "null"]
+              description: 对上的 AIOS 部门的编号（ADR-0042），这时 nameEn 是 AIOS 的名字。只在 chat 有的部门是 null
+            aiosGone: { type: boolean, description: AIOS 已经删了（或停用了）它，因为里面还有人先留着 }
+    AiosState:
+      type: object
+      description: 本公司的部门跟不跟着 AIOS（ADR-0042）
+      required: [canManage, page, link]
+      properties:
+        canManage: { type: boolean, description: 能连接、改对照表、停止：是超级管理员，而且服务器填了 AIOS（或者已经连着） }
+        page: { type: [string, "null"], description: AIOS 的组织架构页；没填 AIOS、或者没连着又不能连的是 null }
+        link:
+          type: [object, "null"]
+          description: 没跟着是 null
+          required: [entityId, entityName, lastOkAt, problem]
+          properties:
+            entityId: { type: string }
+            entityName: { type: string, description: 跟着的集团或公司 }
+            lastOkAt: { type: string, format: date-time, description: 上一次拿到名单的时间 }
+            problem:
+              type: [string, "null"]
+              description: 现在拿不到名单的原因，拿得到是 null。这时部门保持上一次的样子
+              enum: [not_configured, unreachable, key_rejected, not_ready, bad_answer, entity_missing, empty_list, null]
+    AiosEntity:
+      type: object
+      description: AIOS 里的一个集团或公司和它在用的部门
+      required: [id, type, name, departments]
+      properties:
+        id: { type: string }
+        type: { type: string, example: group, description: group 是集团，company 是公司 }
+        name: { type: string }
+        departments:
+          type: array
+          items:
+            type: object
+            required: [id, parentId, name]
+            properties:
+              id: { type: string }
+              parentId: { type: [string, "null"], description: 上一级部门，最上面一级是 null }
+              name: { type: string }
     DepartmentChannelLink:
       type: object
       description: 部门用来写日报的频道（部门频道）

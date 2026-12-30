@@ -45,3 +45,4 @@
 | [0039](0039-edit-files-in-chat.md) | 在聊天里编辑 Excel、Word、PPT、PDF：用 Euro-Office（接法和 ONLYOFFICE 一样，能换），在单独的域名和隔离的网络里；改完存成新的一版，引用记着是第几版 |
 | [0040](0040-edit-files-offline.md) | 断网时接着改 Excel、Word、PPT：改动存在这台设备上，连上网自动存成新的一版，别人改过就另存一份 |
 | [0041](0041-new-files-from-chat.md) | 从聊天里新建表格、文档、演示：空白文件放在前端，走平时的上传和发送，一建好就发、发到了就打开编辑器 |
+| [0042](0042-departments-follow-aios.md) | 部门跟着 AIOS：chat 每分钟去主系统拿一次部门名单，先对照、按了才生效；员工和谁在哪个部门还在 chat 管，拿不到名单就不动 |

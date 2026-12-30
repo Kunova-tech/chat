@@ -23,7 +23,8 @@ export function useDepartmentOptions(): string[] {
   const { i18n } = useTranslation()
   const language = i18n.language
   const departments = useDepartments().data
-  return useMemo(() => departmentOptions(departments, language), [departments, language])
+  // AIOS 已经删了的部门不再给选（ADR-0042）
+  return useMemo(() => departmentOptions(departments?.filter((d) => !d.aiosGone), language), [departments, language])
 }
 
 /** 当前界面语言以外的那个名字；只填了一个的返回空（上面已经显示它了） */

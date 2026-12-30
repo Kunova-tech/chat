@@ -77,6 +77,9 @@ services:
       OFFICE_JWT_SECRET: ${OFFICE_JWT_SECRET:-}
       OFFICE_API_URL: ${OFFICE_API_URL:-http://office}
       OFFICE_CALLBACK_URL: ${OFFICE_CALLBACK_URL:-http://app:8080}
+      # 部门跟着主系统 AIOS（ADR-0042）。没设时是空：部门照常在 chat 里管
+      AIOS_URL: ${AIOS_URL:-}
+      AIOS_KEY: ${AIOS_KEY:-}
     volumes:
       # 上传的文件存在 VPS 的 /opt/chat/data/files，每天随数据库一起备份（ADR-0008）
       - ../data/files:/var/lib/chat/files

@@ -31,6 +31,8 @@ import static org.assertj.core.api.Assertions.assertThat;
     // 测试里没有转换服务：Word、Excel、PPT 的预览回 503
     "chat.preview.url=",
     "chat.office.secret=" + FakeOffice.SECRET, "chat.office.callback-url=http://backend.test",
+    // 部门名单从假的 AIOS 拿，测试自己决定什么时候去拿（ADR-0042）
+    "chat.aios.key=" + FakeAios.KEY, "chat.aios.sync.enabled=false",
     // 链接卡片的测试网站开在本机（正式环境不抓内网地址）
     "chat.link-previews.allow-private-addresses=true"})
 @Import(IntegrationTest.Infra.class)
@@ -56,6 +58,11 @@ public abstract class IntegrationTest {
         @Bean
         org.springframework.test.context.DynamicPropertyRegistrar office() {
             return registry -> registry.add("chat.office.api-url", FakeOffice::url);
+        }
+
+        @Bean
+        org.springframework.test.context.DynamicPropertyRegistrar aios() {
+            return registry -> registry.add("chat.aios.url", FakeAios::url);
         }
 
         @Bean

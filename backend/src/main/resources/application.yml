@@ -109,6 +109,11 @@ chat:
     api-url: ${OFFICE_API_URL:}
     callback-url: ${OFFICE_CALLBACK_URL:http://host.docker.internal:${server.port:8080}}
     secret: ${OFFICE_JWT_SECRET:dev-only-office-secret-not-for-production}
+  aios:
+    # 主系统 AIOS（ADR-0042）：部门名单从那里来。地址写 https://aiosnova.com，密钥和 AIOS 服务器上的 DEPARTMENT_FEED_KEY 一样；
+    # 有一样空着就是没有这个功能，部门照常在 chat 里管
+    url: ${AIOS_URL:}
+    key: ${AIOS_KEY:}
   avatars:
     # 头像照片存放的目录（AvatarStorage）。正式环境放在文件卷里的 avatars 子目录，跟着文件一起备份
     root: ${CHAT_AVATARS_ROOT:./data/avatars}

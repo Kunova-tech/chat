@@ -1,11 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { deleteDepartment, useAdminAction, useDepartments, useEmployees, type DepartmentRow } from '../api/admin'
+import { useQueryClient } from '@tanstack/react-query'
+import { deleteDepartment, departmentsKey, employeesKey, useAdminAction, useDepartments, useEmployees, type DepartmentRow } from '../api/admin'
+import { useAios } from '../api/aios'
 import { departmentLabel } from '../profile/details'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { PlusIcon, SearchIcon, SortIcon } from '../ui/icons'
 import { ErrorNotice } from '../ui/ErrorNotice'
+import { AiosPairing } from './AiosPairing'
+import { AiosPageLink, AiosStrip } from './AiosParts'
 import { DepartmentDialog } from './DepartmentDialog'
 import { DepartmentDetail, DepartmentIcon } from './DepartmentParts'
 import { otherName } from './departments'
@@ -16,6 +20,9 @@ import { otherName } from './departments'
  * 改名马上在资料卡、员工列表里生效；还有人的部门删不了（按钮灰着，写明原因）。
  * split（电脑，和员工页一样的名单加详情，照设计系统里的部门页画）：左边名单（搜索、＋新建部门、A–Z / 人数最多、
  * 有人没部门时一条提醒加「分配」），右边是选中的部门（DepartmentParts.tsx）：图标、两个名字、人数、负责人、成员（设负责人、移到别的部门、加人）
+ *
+ * 部门可以跟着 AIOS（ADR-0042）：名单上面一条写着连着没有，超级管理员从那里打开对照表（AiosPairing.tsx）；
+ * 连着时新部门去 AIOS 建，AIOS 来的部门只改中文名和图标
  */
 export function DepartmentsTab({
   creating,
@@ -38,6 +45,20 @@ export function DepartmentsTab({
   const [sort, setSort] = useState<'az' | 'largest'>('az')
   const sortName = sort === 'az' ? t('admin.departments.sortAz') : t('admin.departments.sortLargest')
   const remove = useAdminAction((id: string) => deleteDepartment(id))
+  const aios = useAios().data
+  const link = aios?.link ?? null
+  const [pairing, setPairing] = useState(false)
+  // 服务器刚从 AIOS 更新过：部门名单（和员工身上的部门名）也重新拉
+  const client = useQueryClient()
+  const updatedAt = link?.lastOkAt
+  const seen = useRef(updatedAt)
+  useEffect(() => {
+    if (seen.current && updatedAt && seen.current !== updatedAt) {
+      void client.invalidateQueries({ queryKey: departmentsKey })
+      void client.invalidateQueries({ queryKey: employeesKey })
+    }
+    seen.current = updatedAt
+  }, [client, updatedAt])
   const words = query.trim().toLowerCase()
   const rows = [...(departments.data ?? [])]
     .filter((d) => !words || [d.nameZh, d.nameEn].some((n) => n?.toLowerCase().includes(words)))
@@ -46,6 +67,13 @@ export function DepartmentsTab({
         (sort === 'largest' ? b.memberCount - a.memberCount : 0) ||
         departmentLabel(a, i18n.language).localeCompare(departmentLabel(b, i18n.language), i18n.language),
     )
+
+  const mark = (d: DepartmentRow) =>
+    d.aiosGone ? (
+      <span className="employee-tag is-waiting">{t('admin.aios.goneTag')}</span>
+    ) : link && !d.aiosId ? (
+      <span className="aios-only">{t('admin.aios.onlyTag')}</span>
+    ) : null
 
   const askDelete = (d: DepartmentRow) => {
     remove.reset()
@@ -82,6 +110,10 @@ export function DepartmentsTab({
     </>
   )
 
+  if (pairing && aios?.canManage && departments.data) {
+    return <AiosPairing departments={departments.data} state={aios} onClose={() => setPairing(false)} />
+  }
+
   if (split) {
     // 选的部门被搜掉了就看第一个
     const picked = rows.find((d) => d.id === pickedId) ?? rows[0] ?? null
@@ -112,15 +144,18 @@ export function DepartmentsTab({
               <SortIcon width={15} height={15} aria-hidden="true" />
               {sortName}
             </button>
-            <Button
-              className="employee-add"
-              aria-label={t('admin.departments.create')}
-              title={t('admin.departments.create')}
-              onClick={() => onCreating(true)}
-            >
-              <PlusIcon width={17} height={17} />
-            </Button>
+            {!link && (
+              <Button
+                className="employee-add"
+                aria-label={t('admin.departments.create')}
+                title={t('admin.departments.create')}
+                onClick={() => onCreating(true)}
+              >
+                <PlusIcon width={17} height={17} />
+              </Button>
+            )}
           </div>
+          <AiosStrip state={aios} onPair={() => setPairing(true)} />
           <ErrorNotice error={departments.error} />
           {departments.isPending && <p className="empty">{t('common.loading')}</p>}
           {departments.data?.length === 0 && <p className="empty">{t('admin.departments.empty')}</p>}
@@ -142,9 +177,10 @@ export function DepartmentsTab({
                       <span className="admin-name-text name-clip">{departmentLabel(d, i18n.language)}</span>
                     </span>
                     <span className="employee-item-sub name-clip">
-                      {otherName(d, i18n.language)}
+                      {d.aiosId && !d.nameZh && i18n.language.startsWith('zh') ? t('admin.aios.noZh') : otherName(d, i18n.language)}
                     </span>
                   </span>
+                  {mark(d)}
                   <span className="dept-count" aria-label={t('admin.departments.people', { count: d.memberCount })}>
                     {d.memberCount}
                   </span>
@@ -152,6 +188,11 @@ export function DepartmentsTab({
               </li>
             ))}
           </ul>
+          {link && (
+            <AiosPageLink page={aios?.page} small>
+              {t('admin.aios.create')}
+            </AiosPageLink>
+          )}
         </section>
         <div className="employee-detail-pane">
           {picked && (
@@ -161,6 +202,8 @@ export function DepartmentsTab({
               departments={departments.data ?? []}
               members={members}
               employees={staff}
+              aios={aios}
+              onPair={() => setPairing(true)}
               onEdit={() => setEditing(picked)}
               onDelete={() => askDelete(picked)}
             />
@@ -188,6 +231,7 @@ export function DepartmentsTab({
         </span>
         <p className="field-hint departments-lead">{t('admin.departments.lead')}</p>
       </div>
+      <AiosStrip state={aios} onPair={() => setPairing(true)} />
       <ErrorNotice error={departments.error} />
       {departments.isPending && <p className="empty">{t('common.loading')}</p>}
       {departments.data?.length === 0 && <p className="empty">{t('admin.departments.empty')}</p>}
@@ -218,25 +262,30 @@ export function DepartmentsTab({
                     <span className="admin-name name-wrap" id={nameId}>
                       {d.nameZh || t('admin.departments.missing')}
                     </span>
+                    {mark(d)}
                   </td>
                   <td data-label={t('admin.departments.nameEn')} className={d.nameEn ? undefined : 'muted'}>
                     {d.nameEn || t('admin.departments.missing')}
                   </td>
                   <td data-label={t('admin.departments.members')}>{d.memberCount}</td>
                   <td className="admin-actions">
-                    <Button variant="quiet" size="small" aria-describedby={nameId} onClick={() => setEditing(d)}>
-                      {t('admin.departments.edit')}
-                    </Button>
-                    <Button
-                      variant="quiet"
-                      size="small"
-                      aria-describedby={nameId}
-                      disabled={d.memberCount > 0}
-                      title={d.memberCount > 0 ? t('admin.departments.inUse') : undefined}
-                      onClick={() => askDelete(d)}
-                    >
-                      {t('admin.departments.delete')}
-                    </Button>
+                    {!d.aiosGone && (
+                      <Button variant="quiet" size="small" aria-describedby={nameId} onClick={() => setEditing(d)}>
+                        {t(!d.aiosId ? 'admin.departments.edit' : d.nameZh ? 'admin.aios.editZh' : 'admin.aios.addZh')}
+                      </Button>
+                    )}
+                    {(!d.aiosId || d.aiosGone) && (
+                      <Button
+                        variant="quiet"
+                        size="small"
+                        aria-describedby={nameId}
+                        disabled={d.memberCount > 0}
+                        title={d.memberCount > 0 ? t('admin.departments.inUse') : undefined}
+                        onClick={() => askDelete(d)}
+                      >
+                        {t('admin.departments.delete')}
+                      </Button>
+                    )}
                   </td>
                 </tr>
               )
