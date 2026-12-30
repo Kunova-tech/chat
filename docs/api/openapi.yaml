@@ -2952,7 +2952,7 @@ paths:
       summary: 恢复成旧的一版：把它再存成新的一版，中间的都还在。推 message.updated
       responses:
         "200": { description: 恢复以后的版本, content: { application/json: { schema: { $ref: "#/components/schemas/FileHistory" } } } }
-        "403": { description: 不能在这个会话里发消息 }
+        "403": { description: 不能在这个会话里发消息，或者是别人发的 PDF（只有发的人能改、能恢复） }
         "404": { description: file_not_found / version_not_found }
         "415": { description: not_editable（不是 docx、xlsx、pptx、pdf） }
 
@@ -2984,7 +2984,7 @@ paths:
                 properties:
                   url: { type: string, example: https://office.example.com }
                   config: { type: object, additionalProperties: true }
-        "403": { description: 不能在这个会话里发消息 }
+        "403": { description: 不能在这个会话里发消息，或者是别人发的 PDF（只有发的人能改、能恢复） }
         "404": { description: file_not_found }
         "413": { description: preview_too_large（超过 50 MB） }
         "415": { description: not_editable }
@@ -6465,8 +6465,8 @@ components:
       properties:
         id: { type: string, format: uuid }
         version: { type: integer, description: 最新的是第几版 }
-        canEdit: { type: boolean, description: 能在线编辑：开了文档服务器、文件不太大、能在这个会话里发消息 }
-        canRestore: { type: boolean }
+        canEdit: { type: boolean, description: 能在线编辑：开了文档服务器、文件不太大、能在这个会话里发消息；PDF 只有发的人自己能 }
+        canRestore: { type: boolean, description: 能恢复旧版：能在这个会话里发消息；PDF 只有发的人自己能 }
         versions:
           type: array
           items:

@@ -14,7 +14,7 @@ export interface FileVersion {
 export interface FileHistory {
   id: string
   version: number
-  /** 能不能在线编辑：开了文档服务器、文件不太大、能在这个会话里发消息 */
+  /** 能不能在线编辑：开了文档服务器、文件不太大、能在这个会话里发消息；PDF 只有发的人自己能 */
   canEdit: boolean
   canRestore: boolean
   versions: FileVersion[]
