@@ -8,6 +8,7 @@ import { CallRecordCard } from '../calls/CallRecordCard'
 import { Avatar } from '../ui/Avatar'
 import { AttachmentList } from './Attachments'
 import { FileQuoteCard } from './FileQuoteCard'
+import { captionBelow } from './imageGallery'
 import { IMAGE_MARK, plainText } from './inlineImages'
 import { centerInList, flashMessage } from './flash'
 import { ErrorNotice } from '../ui/ErrorNotice'
@@ -672,8 +673,23 @@ function MessageItemView({
   const showCard = !!m.linkPreview && !m.deletedAt && m.body.includes(m.linkPreview.url)
   const attachments = m.attachments ?? []
   const bare = m.body === '' && ((!m.replyToId && !m.forwardedFrom && !m.fileQuote && attachments.length > 0) || !!m.sticker)
-  // 链接卡片下面只有文字时，时间跟在文字最后一行；还有附件的话在附件下面
-  const stampInCard = phone && showCard && attachments.length === 0
+  // 图片、视频的说明在它们下面
+  const caption = captionBelow(m.body, attachments)
+  // 链接卡片下面只有文字、或者最下面是图的说明时，时间跟在文字最后一行；还有附件的话在附件下面
+  const stampInText = phone && (caption || (showCard && attachments.length === 0))
+  const plainBody = m.body !== '' && !m.body.includes(IMAGE_MARK)
+  const words = plainBody && (
+    <>
+      <MessageText body={m.body} tokens={tokens} />
+      {stampInText && <MessageStamp at={m.createdAt} lang={i18n.language} place="in" />}
+    </>
+  )
+  const textBlock = (
+    <>
+      {showCard && <LinkCard preview={m.linkPreview!} />}
+      {words && (showCard ? <div className="msg-card-text">{words}</div> : caption ? <div className="msg-caption">{words}</div> : words)}
+    </>
+  )
   // 鼠标右键一行（气泡或旁边的空白）：在鼠标的位置弹出操作菜单（像 Telegram），里面有「多选」
   const openMenu = (e: MouseEvent) => {
     if (!within(e.currentTarget, e.target) || nativeContextMenu(e)) return
@@ -793,7 +809,7 @@ function MessageItemView({
         editing={editing}
         bare={bare}
         stamp={phone ? stampPlace(bare, !!m.sticker, attachments) : undefined}
-        stampInside={stampInCard}
+        stampInside={stampInText}
         nameless={phone && conversationType === 'dm' && !mine}
         sticker={!!m.sticker}
         card={showCard}
@@ -830,17 +846,9 @@ function MessageItemView({
         selected={selecting ? selected : undefined}
       >
         {m.sticker && <StickerMessage sticker={m.sticker} />}
-        {showCard && <LinkCard preview={m.linkPreview!} />}
-        {m.body !== '' && !m.body.includes(IMAGE_MARK) &&
-          (showCard ? (
-            <div className="msg-card-text">
-              <MessageText body={m.body} tokens={tokens} />
-              {stampInCard && <MessageStamp at={m.createdAt} lang={i18n.language} place="in" />}
-            </div>
-          ) : (
-            <MessageText body={m.body} tokens={tokens} />
-          ))}
+        {!caption && textBlock}
         <AttachmentList source={m} attachments={attachments} body={m.body} renderText={(text) => <MessageText body={text} tokens={tokens} />} />
+        {caption && textBlock}
       </Bubble>
       {card !== 'never' && <PersonCard userId={m.senderId} open={card === 'open'} onClose={() => setCard('closed')} />}
       {history !== 'never' && (

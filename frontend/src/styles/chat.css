@@ -3165,6 +3165,25 @@
   margin-top: 0;
 }
 
+/* 图片、视频的说明在它们下面（像 WhatsApp）。字多了在图的宽度里折行，不把气泡撑得比图宽；图很小时留够写字的宽度 */
+.msg-caption {
+  display: flow-root;
+  width: 0;
+  min-width: max(100%, min(220px, 60vw));
+}
+
+.msg-body > .attachments:has(+ :is(.msg-caption, .link-card)) {
+  margin: 2px 0 6px;
+}
+
+.msg.is-mine .msg-body:has(> .msg-caption) .attachment-images.is-single .attachment-image {
+  justify-self: start;
+}
+
+.msg.is-mine .msg-body:has(> .msg-caption) .attachment-album {
+  align-self: flex-start;
+}
+
 .msg.is-bare .msg-body {
   padding: 0;
   border: 0;
@@ -3998,6 +4017,24 @@
 .send-preview-thumb[aria-pressed='true'] {
   border-color: var(--violet);
   opacity: 1;
+}
+
+.send-preview-thumb {
+  position: relative;
+}
+
+/* 这张写了说明：右下角两行小横线 */
+.send-preview-thumb-note {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 16px;
+  height: 14px;
+  border-radius: 4px;
+  background:
+    linear-gradient(#fff, #fff) 3px 4px / 10px 2px no-repeat,
+    linear-gradient(#fff, #fff) 3px 8px / 6px 2px no-repeat,
+    var(--accent);
 }
 
 .send-preview-thumb.is-add {

@@ -1110,6 +1110,7 @@ export const en: Messages = {
     editImage: 'Edit this picture and send it',
     editImageFailed: "Couldn't download the picture. Try again later.",
     addCaption: 'Add a caption…',
+    addCaptionThis: 'Caption for this one…',
     viewerYou: 'You',
     viewerTools: 'Picture actions',
     zoomIn: 'Zoom in',

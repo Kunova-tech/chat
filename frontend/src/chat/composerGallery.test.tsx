@@ -296,7 +296,7 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     vi.unstubAllGlobals()
   })
 
-  it('reads what was picked in the sheet, closes it and opens the send preview, where a caption goes out with the photos', async () => {
+  it('reads what was picked in the sheet, closes it and opens the send preview, where a caption belongs to the photo shown', async () => {
     const { bridge, emit } = nativeSheet()
     setup()
     fireEvent.click(plus())
@@ -310,8 +310,28 @@ describe('native gallery sheet in the Android app (0.5.0+)', () => {
     fireEvent.click(within(document.querySelector<HTMLElement>('.send-preview')!).getByRole('button', { name: 'View IMG_1.jpg' }))
     await waitFor(() => expect(within(bar()).getByRole('button', { name: 'Remove IMG_1.jpg' })).toBeInTheDocument())
     await sendFromPreview('Which one is better?')
-    expect(queuedDrafts().map((d) => d.name)).toEqual(['IMG_2.jpg', 'IMG_1.jpg'])
-    expect(useAttachmentDrafts.getState().queued.c1?.[0].text).toBe('Which one is better?')
+    // 说明写在第二张上：第一张自己一条，第二张带着说明一条
+    expect((useAttachmentDrafts.getState().queued.c1 ?? []).map((q) => [q.text, q.drafts.map((d) => d.name)]))
+      .toEqual([['', ['IMG_2.jpg']], ['Which one is better?', ['IMG_1.jpg']]])
+  })
+
+  it('two captions survive closing the preview: sending from the composer still sends each photo with its own words', async () => {
+    const { bridge, emit } = nativeSheet()
+    setup()
+    fireEvent.click(plus())
+    await waitFor(() => expect(bridge.openGallerySheet).toHaveBeenCalled())
+    emit({ action: 'send', items: [photo(2), photo(1)] })
+    const box = await screen.findByRole('textbox', { name: 'Add a caption…' })
+    fireEvent.change(box, { target: { value: 'two' } })
+    const viewer = within(document.querySelector<HTMLElement>('.draft-photo-viewer')!)
+    fireEvent.click(viewer.getByRole('button', { name: 'View IMG_1.jpg' }))
+    await waitFor(() => expect(box).toHaveValue(''))
+    fireEvent.change(box, { target: { value: 'one' } })
+    fireEvent.click(viewer.getByRole('button', { name: 'Close' }))
+    expect(document.querySelector('.composer textarea')).toHaveValue('two\none')
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect((useAttachmentDrafts.getState().queued.c1 ?? []).map((q) => [q.text, q.drafts.map((d) => d.name)]))
+      .toEqual([['two', ['IMG_2.jpg']], ['one', ['IMG_1.jpg']]])
   })
 
   it('closing the send preview keeps the photos and the caption in the composer; removing all closes it', async () => {

@@ -7,6 +7,7 @@ import { TOOLS } from '../snip/tools'
 import { CloseIcon, PencilIcon, PlusIcon, ScissorsIcon, ArrowUpIcon, SmileIcon, TrashIcon } from '../ui/icons'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { isPhotoDraft, type AttachmentDraft } from './attachmentDrafts'
+import type { Captions } from './captions'
 import { EmojiPanel } from './EmojiPanel'
 import { useConvoBounds } from './chatPane'
 import { ImageViewer, type ViewerInfo } from './ImageViewer'
@@ -21,11 +22,11 @@ const asAttachment = (d: AttachmentDraft): Attachment => ({
 
 /** 发图预览（像 WhatsApp）：下面是回复哪条、说明框、缩略图和发送 */
 export interface SendPreview {
-  /** 说明就是输入框里的字，和图一起发成一条消息 */
-  caption: string
-  onCaption: (text: string) => void
-  /** 在说明框最后加一个表情 */
-  onEmoji: (emoji: string) => void
+  /** 每张各写各的说明（草稿的 key → 字），见 captions.ts */
+  captions: Captions
+  onCaption: (key: string, text: string) => void
+  /** 在这张的说明最后加一个表情 */
+  onEmoji: (key: string, emoji: string) => void
   onRemove: (key: string) => void
   /** 再加几张（关掉预览、打开选图，选好回到预览） */
   onAdd?: () => void
@@ -161,6 +162,20 @@ function PreviewFooter({ drafts, info, preview }: { drafts: AttachmentDraft[]; i
   const [emojiOpen, setEmojiOpen] = useState(false)
   // 电脑上像 WhatsApp 网页版：最下面一整条横线，缩略图在中间，发送键在右下角
   const mobile = useMobileShell()
+  const current = drafts[info.index]?.key ?? ''
+  const caption = preview.captions[current] ?? ''
+  // 电脑上翻到另一张（点缩略图、两边的按钮、粘了新的）：光标跟着回到说明框，直接写这张的
+  const box = useRef<HTMLTextAreaElement>(null)
+  const keepFocus = preview.focusCaption
+  const shownBefore = useRef(current)
+  useEffect(() => {
+    if (shownBefore.current === current) return
+    shownBefore.current = current
+    const el = box.current
+    if (!keepFocus || !el) return
+    el.focus()
+    el.setSelectionRange(el.value.length, el.value.length)
+  }, [current, keepFocus])
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (!preview.enterSends || e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return
     e.preventDefault()
@@ -171,7 +186,7 @@ function PreviewFooter({ drafts, info, preview }: { drafts: AttachmentDraft[]; i
     <div className={`send-preview${mobile ? '' : ' is-desktop'}`}>
       {emojiOpen && (
         <div className="viewer-emoji">
-          <EmojiPanel onPick={preview.onEmoji} />
+          <EmojiPanel onPick={(emoji) => preview.onEmoji(current, emoji)} />
         </div>
       )}
       {preview.reply && (
@@ -188,15 +203,16 @@ function PreviewFooter({ drafts, info, preview }: { drafts: AttachmentDraft[]; i
       )}
       <div className="send-preview-caption-box">
         <textarea
+          ref={box}
           className="send-preview-caption"
           rows={1}
-          value={preview.caption}
-          placeholder={t('chat.addCaption')}
+          value={caption}
+          placeholder={t(drafts.length > 1 ? 'chat.addCaptionThis' : 'chat.addCaption')}
           aria-label={t('chat.addCaption')}
           maxLength={4000}
           // 焦点由看图打开弹窗之后来放
           data-autofocus={preview.focusCaption || undefined}
-          onChange={(e) => preview.onCaption(e.target.value)}
+          onChange={(e) => preview.onCaption(current, e.target.value)}
           onKeyDown={onKeyDown}
         />
         <button type="button" className="send-preview-emoji" aria-expanded={emojiOpen} aria-label={t('chat.emojiPanel')} title={t('chat.emojiPanel')}
@@ -209,9 +225,12 @@ function PreviewFooter({ drafts, info, preview }: { drafts: AttachmentDraft[]; i
           {drafts.map((d, i) => (
             <li key={d.key}>
               <button type="button" className="send-preview-thumb" aria-pressed={i === info.index}
-                aria-label={t(isPhotoDraft(d) ? 'chat.openImage' : 'chat.openVideo', { name: d.name })} onClick={() => info.show(d.key)}>
+                aria-label={t(isPhotoDraft(d) ? 'chat.openImage' : 'chat.openVideo', { name: d.name })}
+                aria-description={preview.captions[d.key]?.trim() || undefined} onClick={() => info.show(d.key)}>
                 {isPhotoDraft(d) ? <img src={d.previewUrl ?? undefined} alt="" draggable={false} />
                   : <video src={d.previewUrl ?? undefined} muted playsInline preload="metadata" />}
+                {/* 写了说明的角上有个小标记，看得出哪几张写过 */}
+                {preview.captions[d.key]?.trim() && <span className="send-preview-thumb-note" aria-hidden="true" />}
               </button>
             </li>
           ))}

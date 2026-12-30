@@ -1098,6 +1098,7 @@ export const zh = {
     editImage: '编辑这张图，改好再发',
     editImageFailed: '图片没下载下来，稍后再试',
     addCaption: '添加说明…',
+    addCaptionThis: '给这张写说明…',
     viewerYou: '你',
     viewerTools: '图片操作',
     zoomIn: '放大',

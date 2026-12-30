@@ -43,12 +43,12 @@ export function alignMarks(text: string, images: number): string {
 }
 
 /**
- * 发送前整理正文：图片前后的空行、空格去掉（图片本来就单独占一块）；
- * 最后一段字后面的图片不用记位置（没写位置的图片本来就显示在字下面）；只有图没有字时正文是空的
+ * 发送前整理正文：图片前后的空行、空格去掉（图片本来就单独占一块）；只有图没有字时正文是空的。
+ * 字后面的图也记着位置：没记位置的图显示在字上面（说明在图下面，像 WhatsApp）
  */
 export function bodyToSend(text: string): string {
   if (!text.includes(IMAGE_MARK)) return text.trim()
-  const out = text.replace(/\s*￼\s*/g, IMAGE_MARK).replace(/￼+$/, '').trim()
+  const out = text.replace(/\s*￼\s*/g, IMAGE_MARK).trim()
   return withoutMarks(out).trim() === '' ? '' : out
 }
 

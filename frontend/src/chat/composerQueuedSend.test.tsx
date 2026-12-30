@@ -170,7 +170,7 @@ describe.each([
 
     // 传完：同一个气泡、同一张图变成「发送中」，用的是点发送时定好的 clientMsgId
     await finish('photo.png')
-    expect(posts.map((p) => [p.clientMsgId, p.message.body, p.message.attachmentIds])).toEqual([[id, 'look at this', ['id-photo.png']]])
+    expect(posts.map((p) => [p.clientMsgId, p.message.body, p.message.attachmentIds])).toEqual([[id, phone ? 'look at this' : `look at this${IMAGE_MARK}`, ['id-photo.png']]])
     expect(bubble('look at this')).toBe(mine)
     expect(within(mine).getByText('Sending…')).toBeInTheDocument()
     expect(within(mine).queryByRole('progressbar')).not.toBeInTheDocument()

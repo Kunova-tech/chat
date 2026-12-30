@@ -23,6 +23,7 @@ import { useBackClose } from '../native/backStack'
 import { stopEdit, useEditDraft } from './editDraft'
 import { mentionAllIn, OLD_MENTION_ALL_LABELS } from './messageFormat'
 import { CameraDialog } from './CameraDialog'
+import { captionsOf, mergeCaptions, splitByCaption, type Captions } from './captions'
 import type { Clip } from './clipRecorder'
 import { roundSupport } from './roundSupport'
 import { GalleryPanel } from './GalleryPanel'
@@ -344,6 +345,16 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const [sendPreview, setSendPreview] = useState(false)
   // 发图预览里能看的：有本地预览的照片和视频（外壳直接传的大文件没有，看不了，照样一起发）
   const previewable = useMemo(() => files.filter((f) => isPhotoDraft(f) || isVideoDraft(f)), [files])
+  // 每张各写各的说明（captions.ts）：和框里的字是同一份，savedCaptions 记着哪句是哪张的；captionHome 是打开预览时看的那张，已经打的字归它
+  const [savedCaptions, setSavedCaptions] = useState<Captions>({})
+  const [captionHome, setCaptionHome] = useState<string>()
+  const captionItems = files.map((f) => ({ key: f.key, inline: !mobile && isInlineImage(f.type) }))
+  const captions = captionsOf(text, captionItems, savedCaptions,
+    previewable.some((f) => f.key === captionHome) ? captionHome : previewable[0]?.key)
+  const writeCaptions = (next: Captions, items = captionItems) => {
+    setSavedCaptions(next)
+    update(mergeCaptions(items, next))
+  }
   // 编辑完：从发图预览点进来的回到预览（在那里写说明、发），别的回输入框
   const afterEdit = (key: string) => {
     if (sendPreview) setViewingPhoto(key)
@@ -353,6 +364,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     input()?.blur()
     setViewingPhoto(key)
     setSendPreview(true)
+    // 接着加图时不换：打过的字还是原来那张的
+    const now = useAttachmentDrafts.getState().byConversation[c.id] ?? []
+    setCaptionHome((home) => (now.some((d) => d.key === home) ? home : key))
   }
   /** 现在输入框里有哪些草稿（加文件前记一下，加完就知道新加了哪些） */
   const draftKeys = () => new Set((useAttachmentDrafts.getState().byConversation[c.id] ?? []).map((d) => d.key))
@@ -946,13 +960,21 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     )
   }
 
-  /** auto：相机、相册里点「发送」替用户点的：刚出的「太大没加上」提示留着 */
-  const submit = (auto = false) => {
-    if (editingId) return void saveEdit()
-    if (!canSend) return
-    // 只记正文里还留着名字的 @。附件传好了马上发；还在传就整条收起来，传完自动发（正文里记了图片位置时，这些图排在附件最前面）
-    const keep = [...picked.current].filter(([, label]) => body.includes(label))
-    sendDrafts(c.id, { text, replyTo: replyTo ?? null, picked: keep, pickedAll: allIn(body), ...(link.skip ? { noLinkPreview: true } : {}), ...(savedQuote ? { fileQuote: savedQuote } : {}) })
+  const captionParts = splitByCaption(files.map((f) => f.key), captions, previewable[0]?.key)
+  /** 发出去：一般是一条；发图预览里几张各写了说明时分成几条，按图的顺序，回复和引用只跟着第一条 */
+  const submitParts = (parts: { text: string; keys?: string[] }[], auto = false) => {
+    parts.forEach((part, i) => {
+      // 只记正文里还留着名字的 @。附件传好了马上发；还在传就整条收起来，传完自动发（正文里记了图片位置时，这些图排在附件最前面）
+      const words = bodyToSend(part.text)
+      sendDrafts(c.id, {
+        text: part.text,
+        replyTo: i === 0 ? (replyTo ?? null) : null,
+        picked: [...picked.current].filter(([, label]) => words.includes(label)),
+        pickedAll: allIn(words),
+        ...(link.skip ? { noLinkPreview: true } : {}),
+        ...(savedQuote && i === 0 ? { fileQuote: savedQuote } : {}),
+      }, part.keys)
+    })
     link.reset()
     if (!auto) setFileNotice(null)
     setQueueNotice(null)
@@ -964,12 +986,26 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     collapse()
   }
 
+  /** auto：相机、相册里点「发送」替用户点的：刚出的「太大没加上」提示留着 */
+  const submit = (auto = false) => {
+    if (editingId) return void saveEdit()
+    if (!canSend) return
+    // 手机上预览里给几张写了说明、关掉预览再点发送：框里的字没再改过，照样各发各的
+    const split = mobile && captions === savedCaptions && captionParts.length > 1
+    submitParts(split ? captionParts : [{ text }], auto)
+  }
+
   // 没发出去的（气泡上点了取消、放回输入框，刷新前还在等上传）放回输入框：字放在最前面，后来打的字接在后面；
   // 附件放回最前面（失败的能重试），回复、@ 也放回来。正在编辑消息时先不放，编辑完再放
   const putBack = () => {
     const back = takeBackQueued(c.id)
     if (back.length === 0) return
-    const merged = [...back.map((q) => q.text), text].filter((s) => s !== '').join('\n')
+    // 说明在图下面的那种（字里没记图的位置）：电脑上放回框里时图在前、字在后，和发的样子一样
+    const words = (q: QueuedSend) =>
+      mobile || q.text === '' || q.text.includes(IMAGE_MARK) ? q.text : IMAGE_MARK.repeat(inlineOf(q.drafts).length) + q.text
+    // 手机上框里看不出哪句是哪张的：记着，再打开预览、再发时还是各归各的
+    if (mobile) setSavedCaptions(Object.fromEntries(back.flatMap((q) => (q.text && q.drafts[0] ? [[q.drafts[0].key, q.text]] : []))))
+    const merged = [...back.map(words), text].filter((s) => s !== '').join('\n')
     setText(merged)
     setCaret(merged.length)
     drafts.set(draftKey, merged)
@@ -1264,12 +1300,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             editDraft(key, tool)
           }}
           preview={sendPreview ? {
-            // 电脑上图的位置是字里的占位符：说明框里不显示，改了说明图都排到最后（发出去是图在上、字在下）
-            caption: withoutMarks(text),
-            onCaption: (value) => update(withoutMarks(value)),
-            onEmoji: (emoji) => {
+            captions,
+            onCaption: (key, value) => writeCaptions({ ...captions, [key]: withoutMarks(value) }),
+            onEmoji: (key, emoji) => {
               useRecentEmoji.getState().use(emoji)
-              update(withoutMarks(text) + emoji)
+              writeCaptions({ ...captions, [key]: (captions[key] ?? '') + emoji })
             },
             enterSends: !enterIsNewLine,
             focusCaption: !enterIsNewLine || narrowPc,
@@ -1278,6 +1313,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
               removeDraft(c.id, key)
               const at = previewable.findIndex((f) => f.key === key)
               const next = left[Math.min(at, left.length - 1)]
+              // 去掉的那张写的说明跟着没；只有它写了字时字留着，归接着看的那张，免得打好的字丢了
+              const { [key]: words = '', ...others } = captions
+              const alone = Object.values(others).every((s) => s.trim() === '')
+              if (next) writeCaptions(alone ? { ...others, [next.key]: words } : others, captionItems.filter((i) => i.key !== key))
+              else update(words)
               if (next) setViewingPhoto(next.key)
               else closePhoto()
             },
@@ -1285,13 +1325,13 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
               closePhoto()
               onPlus()
             } : undefined,
-            // 预览里接着粘贴：加在最后（说明框里不显示图的位置，发出去图在上、字在下），预览翻到新粘的那张
+            // 预览里接着粘贴：加在最后，预览翻到新粘的那张，接着写它的说明
             onPasteFiles: (list) => attachAndPreview(list, text.length),
             onSend: () => {
               closePhoto()
-              submitRef.current()
+              submitParts(captionParts)
             },
-            canSend,
+            canSend: files.length > 0 && !brokenFile && !tooManyFiles && captionParts.every((p) => p.text.length <= MAX),
             reply: replyTo && !editingMsg ? { title: replyingTo, text: replyText, onCancel: () => setReply(c.id, undefined) } : undefined,
           } : undefined}
           onClose={closePhoto}

@@ -34,9 +34,9 @@ vi.mock('../api/files', async (original) => ({
 
 describe('inline image marks', () => {
   it('tidies the body before sending', () => {
-    // 图片前后的换行去掉；最后一段字后面的图不用记位置；只有图没有字时正文为空
+    // 图片前后的换行去掉；字后面的图也记着位置（没记的图显示在字上面）；只有图没有字时正文为空
     expect(bodyToSend(`第一段${M}\n第二段\n${M}\n第三段\n`)).toBe(`第一段${M}第二段${M}第三段`)
-    expect(bodyToSend(`第一段${M}${M}\n`)).toBe('第一段')
+    expect(bodyToSend(`第一段${M}${M}\n`)).toBe(`第一段${M}${M}`)
     expect(bodyToSend(`${M}\n文字`)).toBe(`${M}文字`)
     expect(bodyToSend(` ${M}\n${M} `)).toBe('')
     expect(bodyToSend('  只有字  ')).toBe('只有字')
@@ -132,8 +132,8 @@ describe('images inside the composer (like Teams)', () => {
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: '发送' }))
     })
-    // 字在前、图在后：不用记位置，和以前的消息一样
-    expect(send).toHaveBeenCalledWith('c1', expect.objectContaining({ body: '说明' }))
+    // 在输入框里发：框里字在前、图在后，发出去也是（记着图的位置）
+    expect(send).toHaveBeenCalledWith('c1', expect.objectContaining({ body: `说明${M}` }))
   })
 
   it('pasting a picture opens the send preview: the words typed are the caption, Enter sends them together', async () => {
@@ -156,6 +156,32 @@ describe('images inside the composer (like Teams)', () => {
       attachments: [expect.objectContaining({ id: 'id-a.png' })],
     }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('each pasted picture has its own caption: turning to another shows its own words, and they go out one by one', async () => {
+    setup()
+    pasteOnly(boxes()[0], png('a.png'))
+    const caption = () => within(screen.getByRole('dialog')).getByRole('textbox', { name: '添加说明…' })
+    fireEvent.change(caption(), { target: { value: '第一张' } })
+    fireEvent.paste(caption(), { clipboardData: { files: [png('b.png')], types: ['Files'] } })
+    // 新粘的那张是空的，光标已经在说明框里
+    expect(caption()).toHaveValue('')
+    expect(caption()).toHaveFocus()
+    fireEvent.change(caption(), { target: { value: '第二张' } })
+    fireEvent.paste(caption(), { clipboardData: { files: [png('c.png')], types: ['Files'] } })
+    expect(caption()).toHaveValue('')
+    // 翻回第一张：还是它自己的，光标跟过来
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '查看大图：a.png' }))
+    expect(caption()).toHaveValue('第一张')
+    expect(caption()).toHaveFocus()
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('button', { name: '发送' })).toBeEnabled())
+    await waitFor(() => expect(useAttachmentDrafts.getState().byConversation.c1?.every((d) => d.status === 'done')).toBe(true))
+    fireEvent.keyDown(caption(), { key: 'Enter' })
+    expect(vi.mocked(send).mock.calls.map(([, m]) => [m.body, m.attachments?.map((a) => a.fileName)])).toEqual([
+      ['第一张', ['a.png']], ['第二张', ['b.png']], ['', ['c.png']],
+    ])
+    expect(useAttachmentDrafts.getState().byConversation.c1).toEqual([])
+    expect(boxes()[0].value).toBe('')
   })
 
   it('the click or key that opened the preview never sends: a held Enter and the second click of a double click are ignored', async () => {

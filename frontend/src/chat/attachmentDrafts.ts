@@ -514,18 +514,21 @@ function post(conversationId: string, message: OutgoingDraft, list: AttachmentDr
 /**
  * 点了发送：附件都传好了、前面也没有在等的消息，马上发；不然整条（字、回复、@、附件）先收起来，
  * 附件接着传，传完自动发出去（切到别的会话、别的页也照样发）。收起来的马上出现在消息列表最下面（「上传中」的气泡）。
- * 同一个会话里按点发送的顺序发：后点的（哪怕只有字）等前面的发出去再发。输入框由调用方清空
+ * 同一个会话里按点发送的顺序发：后点的（哪怕只有字）等前面的发出去再发。输入框由调用方清空。
+ * keys：只发这几个附件（每张图各写各的说明时分成几条发），别的留着
  */
-export function sendDrafts(conversationId: string, message: OutgoingDraft) {
-  const list = drafts(conversationId)
+export function sendDrafts(conversationId: string, message: OutgoingDraft, keys?: string[]) {
+  const all = drafts(conversationId)
+  const list = keys ? all.filter((d) => keys.includes(d.key)) : all
+  const rest = all.filter((d) => !list.includes(d))
   const ahead = queuedIn(conversationId).some((q) => q.state === 'waiting')
   if (!ahead && list.every((d) => d.status === 'done')) {
-    useAttachmentDrafts.getState().set(conversationId, [])
+    useAttachmentDrafts.getState().set(conversationId, rest)
     persist(conversationId)
     post(conversationId, message, list)
   } else {
     const item: QueuedSend = { ...message, id: uuid(), conversationId, drafts: list, state: 'waiting', createdAt: new Date().toISOString() }
-    useAttachmentDrafts.setState((s) => ({ byConversation: { ...s.byConversation, [conversationId]: [] } }))
+    useAttachmentDrafts.setState((s) => ({ byConversation: { ...s.byConversation, [conversationId]: rest } }))
     setQueued(conversationId, [...queuedIn(conversationId), item])
     persist(conversationId)
     advance(conversationId)

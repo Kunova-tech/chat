@@ -21,7 +21,7 @@ import {
 } from './attachmentDrafts'
 import { AttachmentList, type UploadState } from './Attachments'
 import { FileQuoteCard } from './FileQuoteCard'
-import { ChatPeople, ImageGallery, isMediaAttachment } from './imageGallery'
+import { ChatPeople, ImageGallery, captionBelow, isMediaAttachment } from './imageGallery'
 import { IMAGE_MARK, bodyToSend, isInlineImage } from './inlineImages'
 import { centerInList, flashMessage } from './flash'
 import { Bubble, MessageItem, Quote } from './MessageItem'
@@ -35,6 +35,7 @@ import { reportRead } from './reportRead'
 import { showConversation } from './realtime'
 import { loadOlder, openConversation, retry, trimOlder } from './sync'
 import { StickerMessage } from './StickerMessage'
+import { MessageStamp } from './MessageStamp'
 import { stampPlace } from './stampPlace'
 import { isUnreadHeld, releaseUnread } from './unreadHold'
 import { SelectionBar } from './SelectionBar'
@@ -605,15 +606,23 @@ export function PendingRow({ conversationId, clientMsgId, members }: { conversat
     </p>
   )
   const fileQuote = p ? p.fileQuote : q!.fileQuote
+  const caption = captionBelow(body, attachments)
   const bare = body === '' && ((!replyToId && !fileQuote && attachments.length > 0) || !!sticker)
   return (
     <Bubble mine grouped={false} author={me.displayName} authorId={me.id} createdAt={p?.createdAt ?? q!.createdAt} lang={i18n.language}
-      below={status} dim bare={bare} sticker={!!sticker} stamp={phone ? stampPlace(bare, !!sticker, attachments) : undefined}>
+      below={status} dim bare={bare} sticker={!!sticker} stamp={phone ? stampPlace(bare, !!sticker, attachments) : undefined}
+      stampInside={phone && caption}>
       {replyToId && <Quote conversationId={conversationId} replyToId={replyToId} preview={preview} members={members} />}
       {fileQuote && <FileQuoteCard quote={fileQuote} />}
       {sticker && <StickerMessage sticker={sticker} interactive={false} />}
-      {!body.includes(IMAGE_MARK) && body}
+      {!caption && !body.includes(IMAGE_MARK) && body}
       <AttachmentList attachments={attachments} body={body} renderText={(text) => text} uploads={upload?.uploads} />
+      {caption && (
+        <div className="msg-caption">
+          {body}
+          {phone && <MessageStamp at={p?.createdAt ?? q!.createdAt} lang={i18n.language} place="in" />}
+        </div>
+      )}
     </Bubble>
   )
 }
