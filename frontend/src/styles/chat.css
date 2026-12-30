@@ -3218,11 +3218,17 @@
   margin-top: 0;
 }
 
-/* 图片、视频的说明在它们下面（像 WhatsApp）。字多了在图的宽度里折行，不把气泡撑得比图宽；图很小时留够写字的宽度 */
+/* 图片、视频的说明在它们下面（像 WhatsApp）。字多了在图的宽度里折行，不把气泡撑得比图宽 */
 .msg-caption {
   display: flow-root;
   width: 0;
-  min-width: max(100%, min(220px, 60vw));
+  min-width: 100%;
+}
+
+/* 图很窄、很小时留够写字的宽度。放在图这一块上、只写固定的宽度：和百分比一起写在说明的 max() 里，
+   iPhone（Safari）量气泡多宽时不算它，画说明时又用上，字就伸到气泡外面 */
+.msg-body > .attachments:has(+ .msg-caption) {
+  min-width: min(220px, 60vw);
 }
 
 .msg-body > .attachments:has(+ :is(.msg-caption, .link-card)) {
