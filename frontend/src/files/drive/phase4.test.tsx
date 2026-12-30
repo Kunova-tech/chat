@@ -1,10 +1,11 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AdminDriveUsage, DriveComments, DriveFolder, DriveItem, VersionHistory } from '../../api/drive'
 import type { Me, Message } from '../../api/types'
 import { previewOf } from '../../chat/lastMessage'
 import i18n from '../../i18n'
 import { stubViewport } from '../../test/media'
+import { officeFrame } from '../../test/officeFrame'
 import { renderAt } from '../../test/render'
 import { resetUploads } from './uploads'
 
@@ -256,16 +257,8 @@ describe('version history', () => {
     // 编辑时占满：右边那一栏、分享这些先收起来，左右键不换文件
     expect(within(viewer()).queryByRole('complementary', h)).not.toBeInTheDocument()
     expect(within(viewer()).queryByRole('button', { name: '发到聊天', ...h })).not.toBeInTheDocument()
-    const frame = await waitFor(() => {
-      const found = viewer().querySelector('iframe')
-      expect(found).not.toBeNull()
-      return found!
-    })
+    const { post, say } = await officeFrame(viewer)
     expect(state.calls).toContain('open editor')
-    const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
-    const say = (type: string, value?: unknown) =>
-      act(() => void window.dispatchEvent(new MessageEvent('message', { data: { type, value }, origin: 'https://office.k.example', source: frame.contentWindow })))
-    say('office:ready')
     say('office:app')
     expect(within(viewer()).queryByText('正在打开编辑器')).not.toBeInTheDocument()
     say('office:opened')
