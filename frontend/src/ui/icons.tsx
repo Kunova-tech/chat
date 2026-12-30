@@ -729,6 +729,13 @@ export const ArrowUpRightIcon = (p: SVGProps<SVGSVGElement>) => (
   </svg>
 )
 
+/** 开在新标签页、新窗口里 */
+export const NewTabIcon = (p: SVGProps<SVGSVGElement>) => (
+  <svg {...base} {...p}>
+    <path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />
+  </svg>
+)
+
 export const BrushIcon = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base} {...p}>
     <path d="M4 18c3 1 5-1 5.5-3.5L19 5a1.4 1.4 0 0 0-2-2L7.5 12.5C5 13 3 15 4 18Z" />

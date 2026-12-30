@@ -9,6 +9,29 @@ export function isAppUrl(url: string, appUrl: string): boolean {
   }
 }
 
+/** 开成自己的窗口的地址：单独打开的一个文件（/open/file/…、/open/chat/…，ADR-0043） */
+export function isFileWindowUrl(url: string, appUrl: string): boolean {
+  return isAppUrl(url, appUrl) && /^\/open\/(file|chat)\/[A-Za-z0-9/-]+$/.test(new URL(url).pathname)
+}
+
+interface Area {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** 新窗口和原来的一样大，往右下错开一点，看得出多了一个；放不下就从屏幕左上角重新排 */
+export function nextWindowBounds(from: Area, screen: Area): Area {
+  const step = 32
+  const width = Math.min(from.width, screen.width)
+  const height = Math.min(from.height, screen.height)
+  const x = from.x + step
+  const y = from.y + step
+  const fits = x >= screen.x && y >= screen.y && x + width <= screen.x + screen.width && y + height <= screen.y + screen.height
+  return fits ? { x, y, width, height } : { x: screen.x, y: screen.y, width, height }
+}
+
 /** 只允许用系统浏览器打开 http / https 链接，防止 file:、javascript: 之类被滥用。 */
 export function isSafeExternalUrl(url: string): boolean {
   try {

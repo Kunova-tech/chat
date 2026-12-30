@@ -30,6 +30,7 @@ import { fileTime } from '../fileKind'
 import { DriveArt } from '../parts'
 import { ConfirmDialog, MoveDialog, NameDialog, SendToChatDialog, ShareDialog } from './DriveDialogs'
 import { DrivePreview } from './DrivePreview'
+import { OpenFile } from './OpenFile'
 import { permissions, useItemActions, usePreviewer, type Pending } from './itemActions'
 import { shareSummary } from './shareText'
 import { enqueueUploads, fromDrop } from './uploads'
@@ -119,9 +120,9 @@ function ItemLink({ item, className, children, label, folderHref, onPreview }: {
   }
   if (item.preview && onPreview) {
     return (
-      <button type="button" className={className} aria-label={label} onClick={() => onPreview(item)}>
+      <OpenFile item={item} className={className} label={label} onOpen={() => onPreview(item)}>
         {children}
-      </button>
+      </OpenFile>
     )
   }
   return (

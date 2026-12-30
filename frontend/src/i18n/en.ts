@@ -859,6 +859,8 @@ export const en: Messages = {
     more: 'More',
     expand: 'Expand',
     shrink: 'Back to side by side',
+    apartTab: 'Open in a new tab',
+    apartWindow: 'Open in a new window',
     downloadOriginal: 'Download original',
     sheets: 'Sheets',
     sheetLabel: 'Sheet {{name}}, use the arrow keys to select a cell',

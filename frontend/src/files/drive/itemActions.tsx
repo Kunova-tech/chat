@@ -14,6 +14,7 @@ import {
   TrashIcon,
   UsersIcon,
 } from '../../ui/icons'
+import { driveFilePath, openApart, opensApart } from '../apart'
 import type { PreviewPanel } from './DrivePreview'
 
 /** 打开着的弹窗：一项或几项（多选时）上要做的事 */
@@ -85,7 +86,8 @@ export function useItemActions(
 
 /**
  * 预览开着哪个文件、右边先显示什么。能预览的文件在同一处的能预览的文件里左右切换；
- * 不能预览的（只看版本历史、评论）单独打开。all 是现在列表里的（传了新版本后拿到的是新的）
+ * 不能预览的（只看版本历史、评论）单独打开。all 是现在列表里的（传了新版本后拿到的是新的）。
+ * 电脑上的表格、文档、PDF 不在这一页开，开成新的标签页、窗口（ADR-0043）
  */
 export function usePreviewer(previewable: DriveItem[], all: DriveItem[]) {
   const [state, setState] = useState<{ id: string; panel: PreviewPanel } | null>(null)
@@ -93,7 +95,10 @@ export function usePreviewer(previewable: DriveItem[], all: DriveItem[]) {
   const list = item && !item.preview ? [item] : previewable
   const index = item ? list.findIndex((i) => i.id === item.id) : -1
   return {
-    open: (target: DriveItem, panel: PreviewPanel = null) => setState({ id: target.id, panel }),
+    open: (target: DriveItem, panel: PreviewPanel = null) => {
+      if (target.preview && opensApart(target)) openApart(driveFilePath(target.id, panel))
+      else setState({ id: target.id, panel })
+    },
     close: () => setState(null),
     view:
       state && index >= 0

@@ -7,7 +7,7 @@ import { printMode, printPdf } from './printPdf'
 import { EditorTimeout, type OfflineState } from './useFileEditing'
 
 /** 编辑器外框 deploy/office/editor.html、phone.js 改了就加一：浏览器会一直缓存它 */
-const FRAME = '/web-apps/apps/api/documents/chat/editor.html?v=5'
+const FRAME = '/web-apps/apps/api/documents/chat/editor.html?v=6'
 /** 这么久编辑器的界面还没出来就说打不开（网慢时第一次要下载十几 MB） */
 const PATIENCE = 90_000
 

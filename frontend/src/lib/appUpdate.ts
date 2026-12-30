@@ -30,10 +30,10 @@ export function hasUnsent(): boolean {
 /** 刷新会丢掉的东西：上面那些，加上打了一半的字 */
 export const hasUnsavedWork = () => hasUnsent() || hasTextDrafts()
 
-/** 正在做、一刷新就断的事：通话（或正在响铃）、录音、往网盘传文件、开着弹窗（可能填了一半） */
+/** 正在做、一刷新就断的事：通话（或正在响铃）、录音、往网盘传文件、开着弹窗（可能填了一半）、在编辑文件 */
 export function isBusy(): boolean {
   const { current, incoming, accepting } = useCallStore.getState()
-  return !!(current || incoming || accepting) || VoiceRecorder.recording || hasActiveUploads() || !!document.querySelector('dialog[open]')
+  return !!(current || incoming || accepting) || VoiceRecorder.recording || hasActiveUploads() || !!document.querySelector('dialog[open], .file-pane-editor')
 }
 
 /** 桌面版想自己重启装新版本时来问。只打了一半的字不算忙：存在本机，重启后还在；算进来的话留着草稿的人永远装不上 */

@@ -7,6 +7,7 @@ import { channelLibraryKey, type DriveFolder, driveFolderKey, driveKey, uploadTo
 import { formatSize } from '../../api/files'
 import { ConvoMenu } from '../../chat/ConvoMenu'
 import { CheckIcon, ChevronDownIcon, CloseIcon, FolderIcon, PlusIcon, UndoIcon, UploadIcon } from '../../ui/icons'
+import { driveFilePath, openApart, opensApart } from '../apart'
 import { NEW_FILE_KINDS, NEW_FILE_TYPE, useCanCreateFiles, type NewFileKind } from '../newFile'
 import { NewFileDialog } from '../NewFileDialog'
 import { FileBadgeIcon } from '../parts'
@@ -120,7 +121,9 @@ export function NewMenu({ floating = false }: { floating?: boolean }) {
             const item = await uploadToDrive(file, target.parentId, null, () => undefined, undefined, target.channelId)
             void client.invalidateQueries({ queryKey: driveKey })
             if (!inDrive) navigate('/files/drive')
-            setCreated(item.id)
+            // 浏览器只让刚点过、按过之后开新标签页：传得慢、过了几秒的就在这一页打开
+            if (opensApart(item) && navigator.userActivation?.isActive) openApart(driveFilePath(item.id))
+            else setCreated(item.id)
           }} />
       )}
       {created && <DriveItemPreview itemId={created} onClose={() => setCreated(null)} />}

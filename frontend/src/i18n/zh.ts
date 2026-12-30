@@ -847,6 +847,8 @@ export const zh = {
     more: '更多',
     expand: '展开',
     shrink: '回到边看边聊',
+    apartTab: '在新标签页打开',
+    apartWindow: '在新窗口打开',
     downloadOriginal: '下载原文件',
     sheets: '工作表',
     sheetLabel: '工作表 {{name}}，用方向键选格子',

@@ -13,6 +13,8 @@
 <script>
   // 只听外面那层（哪些网站能把这个页面放进框里，由 frame-ancestors 管）。配置带着后端的签名，别处编的文档服务器不认
   let origin = null, editor = null, phone = null
+  /** 是能改的，不是只读 */
+  let editing = false
   /** 有没有还没送到服务器的改动 */
   let unsent = false
   /** 断网了、改动只在这台设备上：交出去的是第几次改动。没断是 null */
@@ -164,6 +166,7 @@
     origin = e.origin
     const config = e.data.config
     printing = e.data.print ?? printing
+    editing = config.editorConfig.mode === 'edit'
     if (e.data.phone && window.PhoneFrame) {
       phone = PhoneFrame({ ...e.data.phone, kind: config.documentType, view: config.editorConfig.mode !== 'edit', lang: config.editorConfig.lang,
         dark: config.editorConfig.customization?.uiTheme === 'theme-dark', tell })
@@ -175,7 +178,7 @@
         console.warn('phone', step, reason)
       }
     }
-    const offline = config.editorConfig.mode === 'edit' && config.documentType !== 'pdf'
+    const offline = editing && config.documentType !== 'pdf'
     config.events = {
       // 编辑器的界面出来了，文件还在读：外面把「正在打开」拿掉，它自己的进度、提示才看得见
       onAppReady: () => {
@@ -207,6 +210,25 @@
       onRequestRefreshFile: () => tell('outdated'),
     }
     editor = new DocsAPI.DocEditor('editor', config)
+  })
+  // 直接关标签页、关窗口、刷新：Excel 里还没按回车的那一格先算打完；还有没送出去的就让浏览器问一句「要离开吗」，
+  // 点了留下，马上就送到。桌面版不问，外壳等两秒再关（desktop/src/main.ts）
+  window.addEventListener('beforeunload', (e) => {
+    let left = unsent
+    try {
+      const api = inside().Asc.editor
+      if (editing && api.asc_getCellEditMode?.()) {
+        api.asc_closeCellEditor(false)
+        left = true
+      }
+      if (local !== null) {
+        left = edits !== local
+        hand()
+      }
+    } catch (reason) {
+      console.warn('leaving', reason)
+    }
+    if (left) e.preventDefault()
   })
   tell(typeof DocsAPI === 'undefined' ? 'error' : 'ready')
 </script>

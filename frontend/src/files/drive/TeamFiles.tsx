@@ -8,6 +8,7 @@ import { ChevronRightIcon, FolderIcon, HashIcon } from '../../ui/icons'
 import { fileTime } from '../fileKind'
 import { DriveArt } from '../parts'
 import { DrivePreview } from './DrivePreview'
+import { OpenFile } from './OpenFile'
 import { placeHref, placeText } from './place'
 import { ChannelLibraryView } from './DriveViews'
 
@@ -139,9 +140,9 @@ function DriveCards({ id, title, lead, list }: { id: string; title: string; lead
           return (
             <li key={x.item.id} className="files-card">
               {x.item.preview ? (
-                <button type="button" className="files-card-preview" aria-label={t('files.open', { name: x.item.name })} onClick={open}>
+                <OpenFile item={x.item} className="files-card-preview" label={t('files.open', { name: x.item.name })} onOpen={open}>
                   {art}
-                </button>
+                </OpenFile>
               ) : (
                 <Link to={placeHref(x)} className="files-card-preview" aria-label={t('files.open', { name: x.item.name })}>
                   {art}

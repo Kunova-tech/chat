@@ -168,6 +168,8 @@ contextBridge.exposeInMainWorld('chatDesktop', {
   /** 清空记录，文件留着，正在下的留着 */
   clearDownloads: () => ipcRenderer.send('downloads:clear'),
   openDownloadsFolder: () => ipcRenderer.send('downloads:folder'),
+  /** 0.11.0 起：/open/… 的链接开成自己的窗口（ADR-0043），以前会交给系统浏览器 */
+  fileWindows: true,
 })
 
 /** 和 downloadBook.ts 的一样（preload 不能引用别的文件） */

@@ -96,6 +96,8 @@ export interface ChatDesktopBridge {
   /** 清空记录，文件留着，正在下的留着 */
   clearDownloads?(): void
   openDownloadsFolder?(): void
+  /** 0.11.0 起的外壳才有（true）：/open/… 的链接开成自己的窗口（ADR-0043）。旧外壳会交给系统浏览器，网页就不那样开 */
+  fileWindows?: boolean
 }
 
 export interface DesktopDownload {

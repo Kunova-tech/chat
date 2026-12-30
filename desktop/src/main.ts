@@ -15,6 +15,7 @@ import {
   net,
   Notification,
   powerMonitor,
+  nativeTheme,
   screen,
   session,
   shell,
@@ -62,9 +63,11 @@ import {
   inviteUrlFromDeepLink,
   isAppUrl,
   isBadgeDataUrl,
+  isFileWindowUrl,
   isNoticeIconDataUrl,
   isPermissionAllowed,
   isSafeExternalUrl,
+  nextWindowBounds,
   resolveAppUrl,
   safeAppPath,
   sanitizeCount,
@@ -540,6 +543,105 @@ async function chooseDisplaySource(): Promise<DesktopCapturerSource | null> {
   })
 }
 
+function addContextMenu(view: BrowserWindow) {
+  // 右键菜单：输入框里剪切、复制、粘贴，选中文字时复制，图片上复制图片，链接上复制链接
+  view.webContents.on('context-menu', (_event, params) => {
+    const items: MenuItemConstructorOptions[] = []
+    if (params.isEditable) {
+      items.push(
+        { label: text.cut(), role: 'cut', enabled: params.editFlags.canCut },
+        { label: text.copy(), role: 'copy', enabled: params.editFlags.canCopy },
+        { label: text.paste(), role: 'paste', enabled: params.editFlags.canPaste },
+        { type: 'separator' },
+        { label: text.selectAll(), role: 'selectAll' },
+      )
+    } else if (params.selectionText.trim()) {
+      items.push({ label: text.copy(), role: 'copy' })
+    }
+    // 图片上（看大图时、没有自己菜单的图）：复制屏幕上的这张（看大图时是屏幕版，最长边 2560）
+    if (params.mediaType === 'image' && params.hasImageContents) {
+      items.push({ label: text.copyImage(), click: () => view.webContents.copyImageAt(params.x, params.y) })
+    }
+    if (params.linkURL && isSafeExternalUrl(params.linkURL)) {
+      items.push({ label: text.copyLink(), click: () => clipboard.writeText(params.linkURL) })
+    }
+    if (items.length > 0) Menu.buildFromTemplate(items).popup({ window: view })
+  })
+}
+
+/**
+ * 编辑器还有字没送到服务器时会拦住关窗口，外壳里不弹提示，看着像关不掉：等两秒让它送完再关，正在退出就接着退出。
+ * 只管关窗口；刷新被拦住就不刷新
+ */
+function closeAfterSending(view: BrowserWindow, closing: () => boolean) {
+  let waited = false
+  view.webContents.on('will-prevent-unload', (event) => {
+    if (!closing()) return
+    // 等过了还没送完（网断了）：不再等。照常关，网页才来得及告诉文件列表要更新
+    if (waited) return event.preventDefault()
+    setTimeout(() => {
+      waited = true
+      if (quitting) app.quit()
+      else if (!view.isDestroyed()) view.close()
+    }, 2_000)
+  })
+}
+
+/** 单独打开的文件：地址（不带打开到哪里、开哪一栏）→ 窗口 */
+const fileWindows = new Map<string, BrowserWindow>()
+
+/**
+ * 文件开在自己的窗口里（ADR-0043）：网页里 /open/… 的链接。同一个文件再点一次，把开着的那个提到前面。
+ * 用系统的标题栏（写着文件名），不给 preload：里面的网页和在浏览器里一样，未读数、通知、更新都归主窗口管。
+ * 关掉就是真的关掉，不进托盘
+ */
+function openFileWindow(url: string) {
+  const key = new URL(url).pathname
+  const open = fileWindows.get(key)
+  if (open) {
+    if (open.isMinimized()) open.restore()
+    open.show()
+    open.focus()
+    return
+  }
+  const from = BrowserWindow.getFocusedWindow() ?? win
+  const view = new BrowserWindow({
+    ...(from ? nextWindowBounds(from.getNormalBounds(), screen.getDisplayMatching(from.getBounds()).workArea) : { width: 1200, height: 800 }),
+    minWidth: 480,
+    minHeight: 360,
+    title: 'Chat',
+    icon: path.join(ASSETS, 'icon.ico'),
+    autoHideMenuBar: true,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#0d1324' : '#f6f7fb',
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
+  })
+  fileWindows.set(key, view)
+  view.on('closed', () => fileWindows.delete(key))
+  view.webContents.on('will-navigate', (event, target) => {
+    if (isAppUrl(target, APP_URL)) return
+    event.preventDefault()
+    if (isSafeExternalUrl(target)) void shell.openExternal(target)
+  })
+  view.webContents.setWindowOpenHandler(({ url: target }) => {
+    if (isFileWindowUrl(target, APP_URL)) openFileWindow(target)
+    else if (isSafeExternalUrl(target)) void shell.openExternal(target)
+    return { action: 'deny' }
+  })
+  view.webContents.on('did-fail-load', (_event, code, _desc, target, isMainFrame) => {
+    if (!isMainFrame || code === -3 || !isAppUrl(target, APP_URL)) return
+    void view.loadFile(path.join(ASSETS, 'offline.html'), { query: { lang: zh() ? 'zh' : 'en', url } })
+    // 这中间人自己点了重试、已经打开了的不动
+    setTimeout(() => !view.isDestroyed() && view.webContents.getURL().startsWith('file:') && void view.loadURL(url), 30_000)
+  })
+  let closing = false
+  view.on('close', () => {
+    closing = true
+  })
+  closeAfterSending(view, () => closing)
+  addContextMenu(view)
+  void view.loadURL(url)
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1200,
@@ -574,7 +676,8 @@ function createWindow() {
     if (isSafeExternalUrl(url)) void shell.openExternal(url)
   })
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isSafeExternalUrl(url)) void shell.openExternal(url)
+    if (isFileWindowUrl(url, APP_URL)) openFileWindow(url)
+    else if (isSafeExternalUrl(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
 
@@ -586,29 +689,8 @@ function createWindow() {
     retryTimer = setTimeout(() => void win?.loadURL(APP_URL), 30_000)
   })
 
-  // 右键菜单：输入框里剪切、复制、粘贴，选中文字时复制，图片上复制图片，链接上复制链接
-  win.webContents.on('context-menu', (_event, params) => {
-    const items: MenuItemConstructorOptions[] = []
-    if (params.isEditable) {
-      items.push(
-        { label: text.cut(), role: 'cut', enabled: params.editFlags.canCut },
-        { label: text.copy(), role: 'copy', enabled: params.editFlags.canCopy },
-        { label: text.paste(), role: 'paste', enabled: params.editFlags.canPaste },
-        { type: 'separator' },
-        { label: text.selectAll(), role: 'selectAll' },
-      )
-    } else if (params.selectionText.trim()) {
-      items.push({ label: text.copy(), role: 'copy' })
-    }
-    // 图片上（看大图时、没有自己菜单的图）：复制屏幕上的这张（看大图时是屏幕版，最长边 2560）
-    if (params.mediaType === 'image' && params.hasImageContents) {
-      items.push({ label: text.copyImage(), click: () => win?.webContents.copyImageAt(params.x, params.y) })
-    }
-    if (params.linkURL && isSafeExternalUrl(params.linkURL)) {
-      items.push({ label: text.copyLink(), click: () => clipboard.writeText(params.linkURL) })
-    }
-    if (items.length > 0) Menu.buildFromTemplate(items).popup({ window: win! })
-  })
+  addContextMenu(win)
+  closeAfterSending(win, () => quitting)
 
   // 点关闭只是隐藏到托盘；真正退出要从托盘菜单选「退出」。Mac 上留在 Dock 里（Mac 的程序都这样），⌘Q 或 Dock 菜单「退出」才退出
   win.on('close', (event) => {
@@ -846,7 +928,7 @@ async function installWhenQuiet(): Promise<boolean> {
       used,
       hiddenMs: hiddenSince === null ? null : Date.now() - hiddenSince,
       idleSeconds: powerMonitor.getSystemIdleTime(),
-      shellBusy: snipping || pickerOpen || pins.size > 0 || ocrWindows.size > 0 || scrollShot !== null || downloads.active > 0,
+      shellBusy: snipping || pickerOpen || pins.size > 0 || ocrWindows.size > 0 || scrollShot !== null || downloads.active > 0 || fileWindows.size > 0,
     })
   if (!good() || readAttempt()?.version === readyVersion) return false
   asking = true

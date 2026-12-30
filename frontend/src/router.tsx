@@ -20,6 +20,7 @@ import { PrivacyPage } from './auth/PrivacyPage'
 import { ResetPasswordPage } from './auth/ResetPasswordPage'
 import { SetPasswordPage } from './auth/SetPasswordPage'
 import { FilesHome, FilesPage } from './files/FilesPage'
+import { OpenedChatFile, OpenedDriveFile } from './files/OpenedFilePage'
 import { ManageTeamPage } from './teams/ManageTeamPage'
 import { MembersPage } from './teams/MembersPage'
 import { TeamGate } from './teams/TeamGate'
@@ -47,6 +48,9 @@ export const routes: RouteObject[] = [
       { path: '/consent', element: <RequireAuth><ConsentPage /></RequireAuth> },
       { path: '/change-password', element: <RequireAuth><FirstPasswordPage /></RequireAuth> },
       { path: '/set-password', element: <SetPasswordPage /> },
+      // 一个文件占一整个标签页、窗口（ADR-0043），没有外框
+      { path: '/open/file/:itemId', element: <RequireAuth><OpenedDriveFile /></RequireAuth> },
+      { path: '/open/chat/:conversationId/:seq/:fileId', element: <RequireAuth><OpenedChatFile /></RequireAuth> },
       { path: '/', element: <RequireAuth><HomeRedirect /></RequireAuth> },
       {
         element: <RequireAuth><AppShell /></RequireAuth>,

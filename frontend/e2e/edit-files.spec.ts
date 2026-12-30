@@ -93,10 +93,8 @@ test('edit a file on the Files page; it becomes the next version', async ({ brow
     buffer: xlsx({ 补货明细: [['品项', 'J1'], ['鲜奶', 8]] }) } } })
   expect(made.status()).toBe(201)
   const { id } = (await made.json()) as { id: string }
-  await page.goto('/files')
-  // 点开就是编辑器，不用先看预览再点「编辑」
-  const file = page.getByRole('button', { name: /补货\.xlsx/ }).first()
-  await file.click()
+  // 打开就是编辑器，不用先看预览再点「编辑」。电脑上开在自己的标签页里（open-apart.spec.ts），这里直接去那个地址
+  await page.goto(`/open/file/${id}`)
   const preview = page.locator('dialog.drive-preview')
   const cell = editor(page).locator('#ce-cell-name')
   await expect(cell).toBeVisible({ timeout: 45_000 })
@@ -121,8 +119,8 @@ test('edit a file on the Files page; it becomes the next version', async ({ brow
   await preview.getByRole('button', { name: '查看' }).click()
   await expect(preview.getByText('正在看第 1 版')).toBeVisible()
   await preview.getByRole('button', { name: '回到最新版' }).first().click()
-  // 没再改：点返回马上就关，不多出一版
-  await preview.getByRole('button', { name: '返回' }).click()
+  // 没再改：点关闭马上就关，不多出一版。这一页不是点出来的，浏览器不让关，去「文件」页
+  await preview.getByRole('button', { name: '关闭' }).first().click()
   await expect(preview).toHaveCount(0)
   await expect(page.getByText('第 2 版').first()).toBeVisible()
 
@@ -143,8 +141,7 @@ test('edit a file on the Files page; it becomes the next version', async ({ brow
   expect(shared.ok()).toBe(true)
   const b = await newDevice(browser)
   await signInThroughUi(b.page, other.email, other.password)
-  await b.page.goto('/files/shared')
-  await b.page.getByRole('button', { name: /补货\.xlsx/ }).first().click()
+  await b.page.goto(`/open/file/${id}`)
   await expect(b.page.locator('dialog.drive-preview').getByText('你只能看，不能改')).toBeVisible({ timeout: 45_000 })
   await expect(editor(b.page).getByText('视图', { exact: true }).first()).toBeVisible()
   await expect(editor(b.page).getByText('公式', { exact: true }).filter({ visible: true })).toHaveCount(0)
@@ -200,8 +197,7 @@ test('keep editing without a connection; it uploads by itself and never overwrit
     buffer: xlsx({ 补货明细: [['品项', 'J1'], ['鲜奶', 8]] }) } } })
   const { id } = (await made.json()) as { id: string }
   await page.request.put(`/api/drive/items/${id}/shares`, { headers, data: { entries: [{ type: 'user', id: other.id, role: 'editor' }] } })
-  await page.goto('/files')
-  await page.getByRole('button', { name: /补货\.xlsx/ }).first().click()
+  await page.goto(`/open/file/${id}`)
   const preview = page.locator('dialog.drive-preview')
   const at = editor(page).locator('#ce-cell-name')
   const put = async (cell: string, text: string) => {
@@ -246,7 +242,7 @@ test('keep editing without a connection; it uploads by itself and never overwrit
   await cut(true)
   await expect(preview.getByText('没有网络，改动存在这台设备上')).toBeVisible({ timeout: 30_000 })
   await put('B6', '44')
-  await preview.getByRole('button', { name: '返回' }).click()
+  await preview.getByRole('button', { name: '关闭' }).click()
   await expect(preview).toHaveCount(0)
   const mine = page.context()
   await page.close()
@@ -262,7 +258,7 @@ test('keep editing without a connection; it uploads by itself and never overwrit
   await expect(again.getByText(/另存成了「补货（何敏.*断网时改的）\.xlsx」/)).toBeVisible({ timeout: 60_000 })
   await shot(again, 'offline-copied')
   await again.reload()
-  await expect(again.getByRole('button', { name: /断网时改的/ }).first()).toBeVisible()
+  await expect(again.getByRole('link', { name: /断网时改的/ }).first()).toBeVisible()
 })
 
 // 真的打印会弹系统的窗口，这里只记下「要打印了」和要打的几页（printPdf.ts 画的那种；浏览器自带的 PDF 打印要有窗口才有）
@@ -285,10 +281,9 @@ for (const phone of [false, true]) {
     })
     await signInThroughUi(page, user.email, user.password)
     const token = (await context.cookies()).find((c) => c.name === 'XSRF-TOKEN')?.value ?? ''
-    await page.request.post('/api/drive/files', { headers: { 'X-XSRF-TOKEN': token }, multipart: { file: { name: '补货.xlsx',
+    const made = await page.request.post('/api/drive/files', { headers: { 'X-XSRF-TOKEN': token }, multipart: { file: { name: '补货.xlsx',
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: xlsx({ 补货明细: [['品项', 'J1'], ['鲜奶', 8]] }) } } })
-    await page.goto('/files')
-    await page.getByRole('button', { name: /补货\.xlsx/ }).first().click()
+    await page.goto(`/open/file/${((await made.json()) as { id: string }).id}`)
     await expect(page.locator('dialog.drive-preview').getByText('已保存')).toBeVisible({ timeout: 45_000 })
     await page.waitForTimeout(1500)
     if (phone) {

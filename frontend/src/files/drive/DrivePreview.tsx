@@ -33,6 +33,7 @@ import {
   ArrowLeftIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  CloseIcon,
   CommentIcon,
   DownloadIcon,
   HistoryIcon,
@@ -77,6 +78,7 @@ export function DrivePreview({
   index,
   where,
   panel: initialPanel = null,
+  apart = false,
   onIndex,
   onClose,
   onSend,
@@ -89,6 +91,8 @@ export function DrivePreview({
   where?: string | null
   /** 打开时右边先显示什么 */
   panel?: PreviewPanel
+  /** 占一整个标签页、窗口（ADR-0043）：不是弹窗，Esc 不关，左上角是关掉而不是返回 */
+  apart?: boolean
   onIndex: (i: number) => void
   onClose: () => void
   onSend?: (item: DriveItem) => void
@@ -228,12 +232,13 @@ export function DrivePreview({
   useEffect(() => {
     const d = dialog.current
     if (d && !d.open && typeof d.showModal === 'function') {
-      d.showModal()
+      if (apart) d.show()
+      else d.showModal()
       // 焦点本来落在第一个按钮上，按空格会按到它：看视频时放在预览自己身上，空格就是播放 / 暂停
       // 手机上也不落在返回键上：一打开它就带着一圈框
       if (video.current || narrow) d.focus()
     }
-  }, [narrow])
+  }, [narrow, apart])
 
   useEffect(() => {
     if (item) void markOpened(item.id)
@@ -370,8 +375,8 @@ export function DrivePreview({
       }}
     >
       <header className="drive-preview-head">
-        <button type="button" className="drive-preview-btn is-back" aria-label={t('common.back')} title={t('common.back')} disabled={finishing} onClick={close}>
-          <ArrowLeftIcon />
+        <button type="button" className="drive-preview-btn is-back" aria-label={t(apart ? 'common.close' : 'common.back')} title={t(apart ? 'common.close' : 'common.back')} disabled={finishing} onClick={close}>
+          {apart ? <CloseIcon /> : <ArrowLeftIcon />}
         </button>
         {!narrow && <FileBadgeIcon file={{ mimeType: item.mimeType ?? '', fileName: item.name }} />}
         <div className="drive-preview-title">

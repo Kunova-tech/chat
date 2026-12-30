@@ -12,6 +12,7 @@ import { IncomingCall } from '../calls/IncomingCall'
 import { ConnectionBanner } from '../chat/ConnectionBanner'
 import { UpdateCard } from './UpdateCard'
 import { ChatList, NEW_CHAT_EVENT } from '../chat/ConversationList'
+import { useRefreshWhenClosed } from '../files/apart'
 import { FilesSidebar } from '../files/FilesSidebar'
 import { SidebarHeading } from './SidebarHeading'
 import { NewChatDialog } from '../chat/NewChatDialog'
@@ -78,6 +79,7 @@ export function AppShell() {
   const railUnread = useRailUnread(teams.data ?? [])
   useAppBadge(railUnread.chats + Object.values(railUnread.teams).reduce((sum, n) => sum + n, 0))
   useReportTimeZone()
+  useRefreshWhenClosed()
   const navigate = useNavigate()
   const mobile = useMobileShell()
   useWarmOfficeLater(!mobile)

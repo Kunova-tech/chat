@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { useDriveSearch, type DriveItem } from '../api/drive'
 import { FileBadgeIcon } from '../files/parts'
 import { DrivePreview } from '../files/drive/DrivePreview'
+import { OpenFile } from '../files/drive/OpenFile'
 import { placeHref, placeText } from '../files/drive/place'
 import { FolderIcon } from '../ui/icons'
 
@@ -52,9 +53,9 @@ export function DriveResults({ q }: { q: string }) {
           return (
             <li key={x.item.id}>
               {!x.item.folder && x.item.preview ? (
-                <button type="button" className="search-result search-person" onClick={() => setOpenId(x.item.id)}>
+                <OpenFile item={x.item} className="search-result search-person" onOpen={() => setOpenId(x.item.id)}>
                   {body}
-                </button>
+                </OpenFile>
               ) : (
                 <Link className="search-result search-person" to={x.item.folder ? `/files/drive/${x.item.id}` : placeHref(x)}>
                   {body}

@@ -5,12 +5,14 @@ import { fileUrl, formatSize } from '../api/files'
 import { useFileHistory } from '../api/fileVersions'
 import { filePreviewUrl, useWorkbook, type Workbook } from '../api/sheets'
 import type { FileQuote } from '../api/types'
+import { isDesktopApp } from '../desktop/bridge'
+import { canOpenApart, chatFilePath } from '../files/apart'
 import { fileTime } from '../files/fileKind'
 import { FileBadgeIcon } from '../files/parts'
 import '../styles/files.css'
 import { PdfPages } from '../files/drive/PdfPages'
 import { errorMessage } from '../lib/errors'
-import { ArrowLeftIcon, CloseIcon, DownloadIcon, FolderIcon, ForwardIcon, MaximizeIcon, MinimizeIcon, MoreIcon, PencilIcon, HistoryIcon, ReplyIcon, UndoIcon } from '../ui/icons'
+import { ArrowLeftIcon, CloseIcon, DownloadIcon, FolderIcon, ForwardIcon, MaximizeIcon, MinimizeIcon, MoreIcon, NewTabIcon, PencilIcon, HistoryIcon, ReplyIcon, UndoIcon } from '../ui/icons'
 import { ApiError } from '../api/client'
 import { ConvoMenu } from './ConvoMenu'
 import { FileEditor, type PhoneState } from './FileEditor'
@@ -37,12 +39,14 @@ interface Props {
   alone: boolean
   /** 能不能在这个会话里发消息：不能就没有「引用」 */
   canQuote: boolean
+  /** 占一整个标签页、窗口（ADR-0043）：没有放大、缩回，Esc 不关 */
+  apart?: boolean
   onWide: (wide: boolean) => void
   onClose: () => void
 }
 
 /** 在聊天里打开的文件（ADR-0038）：上面是名字和按钮，中间是内容，下面是第几页（工作表）和「引用」。能编辑的点「编辑」换成在线编辑器（ADR-0039） */
-export function FilePane({ conversationId, opened, members, phone, wide, alone, canQuote, onWide, onClose }: Props) {
+export function FilePane({ conversationId, opened, members, phone, wide, alone, canQuote, apart = false, onWide, onClose }: Props) {
   const { t, i18n } = useTranslation()
   const { file, source } = opened
   const dialog = useRef<HTMLDialogElement>(null)
@@ -180,6 +184,14 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
         </button>
           </>
         )}
+        {!phone && !apart && !editing && canOpenApart() && (
+          <a className="icon-button" href={chatFilePath(conversationId, opened)} target="_blank" rel="noopener"
+            aria-label={t(isDesktopApp ? 'openFile.apartWindow' : 'openFile.apartTab')} title={t(isDesktopApp ? 'openFile.apartWindow' : 'openFile.apartTab')}
+            // 等浏览器打开了再关这边
+            onClick={() => window.setTimeout(onClose)}>
+            <NewTabIcon />
+          </a>
+        )}
         {!phone && !alone && (
           <button type="button" className="icon-button" aria-label={t(wide ? 'openFile.shrink' : 'openFile.expand')}
             title={t(wide ? 'openFile.shrink' : 'openFile.expand')} onClick={() => onWide(!wide)}>
@@ -230,7 +242,7 @@ export function FilePane({ conversationId, opened, members, phone, wide, alone, 
   )
   const label = t('drive.preview.title', { name: file.fileName })
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || e.defaultPrevented || menu || editing) return
+    if (e.key !== 'Escape' || e.defaultPrevented || menu || editing || apart) return
     e.preventDefault()
     e.stopPropagation()
     if (wide) onWide(false)

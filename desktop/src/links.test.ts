@@ -6,7 +6,9 @@ import {
   isBadgeDataUrl,
   isNoticeIconDataUrl,
   isPermissionAllowed,
+  isFileWindowUrl,
   isSafeExternalUrl,
+  nextWindowBounds,
   resolveAppUrl,
   safeAppPath,
   sanitizeCount,
@@ -27,6 +29,23 @@ test('only http and https links go to the system browser', () => {
   assert.equal(isSafeExternalUrl('https://example.org'), true)
   assert.equal(isSafeExternalUrl('file:///C:/Windows/system32'), false)
   assert.equal(isSafeExternalUrl('javascript:alert(1)'), false)
+})
+
+test('only a single opened file gets its own window', () => {
+  assert.equal(isFileWindowUrl(`${app}/open/file/0b1f-22?panel=versions`, app), true)
+  assert.equal(isFileWindowUrl(`${app}/open/chat/0b1f/12/9c-1?cell=B2`, app), true)
+  assert.equal(isFileWindowUrl(`${app}/chat`, app), false)
+  assert.equal(isFileWindowUrl(`${app}/open/other/1`, app), false)
+  assert.equal(isFileWindowUrl('https://example.org/open/file/1', app), false)
+  assert.equal(isFileWindowUrl('javascript:alert(1)', app), false)
+})
+
+test('a new window steps to the lower right and starts over when it no longer fits', () => {
+  const screen = { x: 0, y: 0, width: 1920, height: 1040 }
+  assert.deepEqual(nextWindowBounds({ x: 100, y: 80, width: 1200, height: 800 }, screen), { x: 132, y: 112, width: 1200, height: 800 })
+  assert.deepEqual(nextWindowBounds({ x: 700, y: 200, width: 1200, height: 800 }, screen), { x: 0, y: 0, width: 1200, height: 800 })
+  assert.deepEqual(nextWindowBounds({ x: 1920, y: 0, width: 2400, height: 1300 }, { x: 1920, y: 0, width: 1600, height: 860 }),
+    { x: 1920, y: 0, width: 1600, height: 860 })
 })
 
 test('invite deep links map to the invite page and reject anything else', () => {

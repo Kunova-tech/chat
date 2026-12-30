@@ -102,6 +102,11 @@ cd release/next; python -m http.server 8099 --bind 127.0.0.1
 不点也会自己装（0.7.0 起，`src/autoInstall.ts` 判断什么时候，`main.ts` 的 `installWhenQuiet`）：没人在用、网页也说不忙（`setBusyCheck`）才装，窗口照原来的样子回来；
 同一个版本只自己试一次（`userData/.update-attempt`），没装成就等人点，免得一直打开又关掉。Windows 关机时外壳收不到退出事件，所以不能指望「退出时装」。
 
+## 文件窗口
+
+0.11.0 起，网页里 `/open/file/…`、`/open/chat/…` 的链接开成自己的窗口（`main.ts` 的 `openFileWindow`，认地址在 `links.ts` 的 `isFileWindowUrl`，ADR-0043）。
+这些窗口没有 preload，网页靠 `chatDesktop.fileWindows` 知道外壳会不会开。
+
 ## 下载列表
 
 0.8.0 起，网页里的下载都记在 `%APPDATA%\chat-desktop\downloads.json`（`src/downloadBook.ts`，最多 200 条，按账号分开），网页画出来：
