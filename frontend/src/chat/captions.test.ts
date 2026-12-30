@@ -10,6 +10,8 @@ describe('a caption for each picture', () => {
     expect(mergeCaptions(pc('a', 'b'), { a: '一', b: '二' })).toBe(`${M}一${M}二`)
     expect(captionsOf(`${M}一\n${M}二`, pc('a', 'b'), {}, 'b')).toEqual({ a: '一', b: '二' })
     expect(captionsOf(`先打的${M}`, pc('a'), {}, 'a')).toEqual({ a: '先打的' })
+    // 字在所有图下面：说的是整组，算第一张的
+    expect(captionsOf(`${M}${M}这两张`, pc('a', 'b'), {}, 'b')).toEqual({ a: '这两张' })
   })
 
   it('on a phone the box only has the words: whose they are is remembered while they are unchanged', () => {

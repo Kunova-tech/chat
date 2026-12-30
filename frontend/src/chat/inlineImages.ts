@@ -28,10 +28,11 @@ export function withoutMarks(text: string): string {
   return text.replace(MARKS, '')
 }
 
-/** 占位符和图片张数对不上（比如拖进来的图加在了最后）：多的从后面去掉，少的补在最后 */
+/** 占位符和图片张数对不上（比如拖进来的图加在了最后）：多的从后面去掉，少的补在最后；字里一张图都还没有时，图放在字前面（打字的地方在最下面） */
 export function alignMarks(text: string, images: number): string {
   let have = countMarks(text)
   if (have === images) return text
+  if (have === 0) return IMAGE_MARK.repeat(images) + text
   if (have < images) return text + IMAGE_MARK.repeat(images - have)
   let out = text
   while (have > images) {
@@ -44,12 +45,13 @@ export function alignMarks(text: string, images: number): string {
 
 /**
  * 发送前整理正文：图片前后的空行、空格去掉（图片本来就单独占一块）；只有图没有字时正文是空的。
- * 字后面的图也记着位置：没记位置的图显示在字上面（说明在图下面，像 WhatsApp）
+ * 图都在前、字在最下面的不用记位置：没记位置的图本来就显示在字上面（字就是说明，像 WhatsApp，几张排成相册）
  */
 export function bodyToSend(text: string): string {
   if (!text.includes(IMAGE_MARK)) return text.trim()
   const out = text.replace(/\s*￼\s*/g, IMAGE_MARK).trim()
-  return withoutMarks(out).trim() === '' ? '' : out
+  const words = out.replace(/^￼+/, '')
+  return words.includes(IMAGE_MARK) ? (withoutMarks(words).trim() === '' ? '' : out) : words
 }
 
 /** 正文里在 caret 之前有几张图 */
