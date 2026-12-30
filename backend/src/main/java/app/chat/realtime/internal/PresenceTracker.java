@@ -39,7 +39,8 @@ import org.springframework.web.socket.messaging.SessionDisconnectEvent;
  * 状态变了才推 presence.changed，发给在线的在职同事（不含他自己）；推送晚 PUSH_DELAY 发、同一个人的合并成一条。
  * 断开又马上连上的（刷新网页）最后没变也推一次，见 flush。
  * 离开也算在线（isOnline 照旧）。isOnline、onlineAmong、statusAmong 读的都是现在的状态，不等推送。
- * 变成离线的那一刻记进 last_seen（最后在线时间，资料卡上显示），选「显示为离线」也一样；服务器关的时候还连着的人也记一下。
+ * 最后一次在用的时间记进 last_seen（同事看到「最后在线」，离开和离线的人都显示）：变成没人在用时按页面报的「多久没动」往回算（设了忙碌、请勿打扰、马上回来的也一样）；
+ * 变成离线、选「显示为离开」「显示为离线」时记那一刻；本来就离开着的人断开不再记（他早就不在用了）。服务器关的时候还在用的人也记一下。
  */
 @Component
 class PresenceTracker implements Presence {
@@ -99,8 +100,11 @@ class PresenceTracker implements Presence {
     void choose(UUID userId, PresenceChoices.Choice choice) {
         // 本来看得到在线、现在选「显示为离线」：在同事看来就是这一刻下线的，照样记最后在线。不记的话资料卡上还是上一次下线的旧时间，
         // 刚才还看到他在线的人一看就知道是隐身。先记再改：同事看到离线时，时间已经是新的
-        if (choice == PresenceChoices.Choice.OFFLINE && statusOf(userId, sessions.get(userId)) != Status.OFFLINE) {
-            recordLastSeen(userId);
+        // 「显示为离开」也一样，时间从选的那一刻算
+        var shown = statusOf(userId, sessions.get(userId));
+        if (shown != Status.OFFLINE && (choice == PresenceChoices.Choice.OFFLINE
+            || choice == PresenceChoices.Choice.AWAY && shown != Status.AWAY)) {
+            recordLastSeen(userId, Instant.now());
         }
         choices.set(userId, choice);
         if (pending.add(userId)) {
@@ -124,7 +128,7 @@ class PresenceTracker implements Presence {
         }
         // 新连接默认在用；页面连上后会再报一次自己的状态
         var desktop = isDesktop(event);
-        update(userId, current -> {
+        update(userId, Duration.ZERO, current -> {
             var next = new HashMap<>(current);
             next.put(sessionId, new Conn(false, -1, desktop, null));
             return Map.copyOf(next);
@@ -147,7 +151,7 @@ class PresenceTracker implements Presence {
         if (userId == null || sessionId == null) {
             return;
         }
-        update(userId, current -> {
+        update(userId, Duration.ZERO, current -> {
             if (!current.containsKey(sessionId)) {
                 return current;
             }
@@ -161,13 +165,14 @@ class PresenceTracker implements Presence {
      * 某个连接报告「有没有人在用、正看着哪个会话」。不认识的连接（已经断开的）不管，免得留下断不掉的幽灵连接。
      * seq 是页面带的递增序号：同一个连接的帧不保证按顺序处理（没开 Spring 的按序接收，见 WebSocketConfig），
      * 所以靠它丢掉晚到的旧上报。没带 seq 的（旧页面）照收。
+     * idle 是离开时已经多久没动了，最后在线时间从那时算（重连后再报一次离开时，也不会变成「刚刚」）。
      */
-    void report(Principal principal, String sessionId, boolean away, UUID viewing, Long seq) {
+    void report(Principal principal, String sessionId, boolean away, UUID viewing, Long seq, Duration idle) {
         var userId = userId(principal);
         if (userId == null || sessionId == null) {
             return;
         }
-        update(userId, current -> current.containsKey(sessionId) ? with(current, sessionId, away, viewing, seq) : current);
+        update(userId, idle, current -> current.containsKey(sessionId) ? with(current, sessionId, away, viewing, seq) : current);
     }
 
     @Override
@@ -183,11 +188,6 @@ class PresenceTracker implements Presence {
     @Override
     public Set<UUID> doNotDisturbAmong(Collection<UUID> userIds) {
         return userIds.stream().filter(id -> choices.of(id).orElse(null) == PresenceChoices.Choice.DND).collect(Collectors.toSet());
-    }
-
-    @Override
-    public Set<UUID> hiddenAmong(Collection<UUID> userIds) {
-        return userIds.stream().filter(id -> choices.of(id).orElse(null) == PresenceChoices.Choice.OFFLINE).collect(Collectors.toSet());
     }
 
     /** 同事看得到在线的人：设了「显示为离线」的不算（isOnline、onlineAmong 照旧按真的连接算，推送要用） */
@@ -228,21 +228,30 @@ class PresenceTracker implements Presence {
      * 改一个人的连接表，并在同一把锁里（ConcurrentHashMap.compute 按 key 加锁）比较前后状态。
      * 状态变了不马上推，而是约一下 PUSH_DELAY 之后推（见 flush）。
      */
-    private void update(UUID userId, UnaryOperator<Map<String, Conn>> change) {
+    private void update(UUID userId, Duration idle, UnaryOperator<Map<String, Conn>> change) {
         var changed = new boolean[1];
         var lostOne = new boolean[1];
-        var wentOffline = new boolean[1];
+        var stopped = new boolean[1];
+        var after = new Status[1];
         sessions.compute(userId, (id, current) -> {
             var old = current == null ? Map.<String, Conn>of() : current;
             var next = change.apply(old);
-            changed[0] = statusOf(id, old) != statusOf(id, next);
+            stopped[0] = inUse(old) && !inUse(next);
+            after[0] = statusOf(id, next);
+            changed[0] = statusOf(id, old) != after[0];
             lostOne[0] = changed[0] && next.size() < old.size();
-            wentOffline[0] = changed[0] && next.isEmpty();
             return next.isEmpty() ? null : next;
         });
-        // 「显示为离线」的人不留最后在线时间：不然同事从「最后在线 2 分钟前」看出他其实刚才在
-        if (wentOffline[0] && choices.of(userId).orElse(null) != PresenceChoices.Choice.OFFLINE) {
-            recordLastSeen(userId);
+        // 「显示为离线」的人不留最后在线时间：不然同事从「最后在线 2 分钟前」看出他其实刚才在。
+        // 「显示为离开」的人动没动也不能看出来，只在断开时记。别的（自动、忙碌、请勿打扰、马上回来）从在用变成没在用时记，
+        // 离开着断开的早就记过了
+        var choice = choices.of(userId).orElse(null);
+        if (choice == PresenceChoices.Choice.AWAY) {
+            if (changed[0] && after[0] == Status.OFFLINE) {
+                recordLastSeen(userId, Instant.now());
+            }
+        } else if (choice != PresenceChoices.Choice.OFFLINE && stopped[0]) {
+            recordLastSeen(userId, Instant.now().minus(idle));
         }
         if (lostOne[0]) {
             dropped.add(userId);
@@ -306,6 +315,8 @@ class PresenceTracker implements Presence {
             // 和平时断开一样：「显示为离线」的人不留最后在线时间
             lastSeen.recordAll(sessions.keySet().stream()
                 .filter(id -> choices.of(id).orElse(null) != PresenceChoices.Choice.OFFLINE)
+                // 离开着的早就记过了，不能写成「刚刚」
+                .filter(id -> choices.of(id).orElse(null) == PresenceChoices.Choice.AWAY || inUse(sessions.get(id)))
                 .collect(Collectors.toSet()), Instant.now());
         } catch (RuntimeException e) {
             log.warn("could not record last seen on shutdown: {}", e.toString());
@@ -313,9 +324,9 @@ class PresenceTracker implements Presence {
     }
 
     /** 记最后在线时间。记不上（数据库暂时连不上）只少一条「最后在线」，不影响在线状态和推送。 */
-    private void recordLastSeen(UUID userId) {
+    private void recordLastSeen(UUID userId, Instant at) {
         try {
-            lastSeen.record(userId, Instant.now());
+            lastSeen.record(userId, at);
         } catch (RuntimeException e) {
             log.warn("could not record last seen for {}: {}", userId, e.toString());
         }
@@ -335,6 +346,23 @@ class PresenceTracker implements Presence {
         return Map.copyOf(next);
     }
 
+    /** 有没有一个连接上人在用（不管他设了什么状态） */
+    private static boolean inUse(Map<String, Conn> connections) {
+        return connections != null && connections.values().stream().anyMatch(c -> !c.away());
+    }
+
+    /**
+     * 这些人里此刻正在用、也看得出在用的（在线、忙碌、请勿打扰、马上回来）：最后在线就是现在，last_seen 里的是以前的。
+     * 设了「显示为离开」「显示为离线」的不算，不能看出来
+     */
+    Set<UUID> inUseAmong(Collection<UUID> userIds) {
+        return userIds.stream().filter(id -> {
+            var connections = sessions.get(id);
+            var status = statusOf(id, connections);
+            return inUse(connections) && status != Status.AWAY && status != Status.OFFLINE;
+        }).collect(Collectors.toSet());
+    }
+
     private Status statusOf(UUID userId, Map<String, Conn> connections) {
         if (connections == null || connections.isEmpty()) {
             return Status.OFFLINE;
@@ -349,7 +377,7 @@ class PresenceTracker implements Presence {
                 case OFFLINE -> Status.OFFLINE;
             };
         }
-        return connections.values().stream().anyMatch(c -> !c.away()) ? Status.ONLINE : Status.AWAY;
+        return inUse(connections) ? Status.ONLINE : Status.AWAY;
     }
 
     private void announce(UUID userId, Status status) {

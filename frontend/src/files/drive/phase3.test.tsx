@@ -4,6 +4,7 @@ import type { DriveFolder, DriveItem, LocatedItem, TeamLibrary } from '../../api
 import type { Me } from '../../api/types'
 import i18n from '../../i18n'
 import { stubViewport } from '../../test/media'
+import { officeFrame } from '../../test/officeFrame'
 import { renderAt } from '../../test/render'
 import { resetUploads } from './uploads'
 
@@ -214,17 +215,9 @@ describe('preview, recent and search', () => {
     const open = async () => {
       fireEvent.click(within(table).getByRole('button', { name: '打开 需求说明.docx', ...h }))
       const viewer = document.querySelector('dialog.drive-preview') as HTMLElement
-      const frame = await waitFor(() => {
-        const found = viewer.querySelector('iframe')
-        expect(found).not.toBeNull()
-        return found!
-      })
-      const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
-      const say = (type: string, value?: unknown) =>
-        act(() => void window.dispatchEvent(new MessageEvent('message', { data: { type, value }, origin: 'https://office.k.example', source: frame.contentWindow })))
-      say('office:ready')
+      const { post, say } = await officeFrame(() => viewer)
       say('office:opened')
-      return { viewer, frame, post, say }
+      return { viewer, post, say }
     }
 
     // 点开就是编辑器：没有「编辑」「完成」，标题下面写存好了没有
@@ -272,15 +265,11 @@ describe('preview, recent and search', () => {
       /\/editor$/.test(url) ? { status: 200, body: { url: 'https://office.k.example', config: { token: 'x' }, locked: null } } : handler(url, init))
     fireEvent.click((await screen.findAllByRole('button', { name: /需求说明\.docx/ }))[0])
     const viewer = await waitFor(() => {
-      const found = document.querySelector('dialog.drive-preview') as HTMLElement
-      expect(found?.querySelector('iframe')).not.toBeNull()
-      return found
+      const found = document.querySelector<HTMLElement>('dialog.drive-preview')
+      expect(found).not.toBeNull()
+      return found!
     })
-    const frame = viewer.querySelector('iframe')!
-    const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
-    const say = (type: string, value?: unknown) =>
-      act(() => void window.dispatchEvent(new MessageEvent('message', { data: { type, value }, origin: 'https://office.k.example', source: frame.contentWindow })))
-    say('office:ready')
+    const { post, say } = await officeFrame(() => viewer)
     expect(post).toHaveBeenCalledWith(expect.objectContaining({ type: 'office:open', phone: { asks: ['comments', 'send'] } }), 'https://office.k.example')
     say('office:opened')
     // Word 先是看：没有撤销；点了「编辑」才有，能撤销了才点得动

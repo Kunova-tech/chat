@@ -9,7 +9,7 @@ import type { Conversation } from '../api/types'
 import { useColleagues } from '../api/users'
 import { departmentLabel } from '../profile/details'
 import { fieldError } from '../lib/errors'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from './PersonAvatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
@@ -247,7 +247,7 @@ export function TeamPeoplePicker({ teamId, wide = false, exclude, picked, onChan
                 aria-pressed={selected}
                 onClick={() => pick(p)}
               >
-                <Avatar name={p.name} seed={p.id} size={32} src={p.avatarUrl} />
+                <PersonAvatar name={p.name} userId={p.id} size={32} src={p.avatarUrl} />
                 <span className="pick-text">
                   <span className="pick-name name-clip" title={p.name}>
                     {p.name}

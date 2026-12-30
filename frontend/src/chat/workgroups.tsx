@@ -4,7 +4,8 @@ import { useAddChannelMembers, useRemoveChannelMember } from '../api/conversatio
 import { useMembers } from '../api/teams'
 import type { Conversation, Member } from '../api/types'
 import { departmentLabel } from '../profile/details'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from './PersonAvatar'
+import { useLastSeenTexts } from './usePresenceText'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
@@ -86,7 +87,7 @@ export function WorkgroupPeoplePicker({ channel, picked, onChange }: {
             <label className="group-member workgroup-candidate">
               <input type="checkbox" checked={chosen.has(p.userId)} onChange={() => toggle(p.userId)} />
               <span className="group-member-avatar">
-                <Avatar name={p.displayName} seed={p.userId} size={32} src={p.avatarUrl} />
+                <PersonAvatar name={p.displayName} userId={p.userId} size={32} src={p.avatarUrl} />
               </span>
               <span className="group-member-name name-clip" title={p.displayName}>
                 {p.displayName}
@@ -118,6 +119,7 @@ export function WorkgroupMembersDialog({ workgroup, channel, canManage, open, on
   const members = useMembers(workgroup.teamId ?? '')
   const add = useAddChannelMembers(workgroup.id)
   const remove = useRemoveChannelMember(workgroup.id)
+  const lastSeenOf = useLastSeenTexts(open)
   const byId = new Map((members.data ?? []).map((m) => [m.userId, m]))
   const nameOf = (id: string) => byId.get(id)?.displayName ?? t('chat.formerMember')
   const inside = new Set(workgroup.memberIds)
@@ -145,11 +147,14 @@ export function WorkgroupMembersDialog({ workgroup, channel, canManage, open, on
     return (
       <div className="group-member">
         <span className="group-member-avatar">
-          <Avatar name={nameOf(id)} seed={id} size={32} src={m?.avatarUrl} />
+          <PersonAvatar name={nameOf(id)} userId={id} size={32} src={m?.avatarUrl} />
         </span>
-        <span className="group-member-name name-clip" title={nameOf(id)}>
-          {nameOf(id)}
-          {id === me?.id && t('common.you')}
+        <span className="group-member-lines">
+          <span className="group-member-name name-clip" title={nameOf(id)}>
+            {nameOf(id)}
+            {id === me?.id && t('common.you')}
+          </span>
+          {id !== me?.id && lastSeenOf(id) && <span className="group-member-seen name-clip">{lastSeenOf(id)}</span>}
         </span>
         {id === owner ? (
           <span className="group-member-badge">{t('workgroups.owner')}</span>

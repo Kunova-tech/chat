@@ -4,6 +4,7 @@ import { useMe } from '../api/account'
 import type { AdminDriveUsage, UsageEntry } from '../api/drive'
 import { formatSize } from '../api/files'
 import { useAdminTeams } from '../api/teams'
+import { PersonAvatar } from '../chat/PersonAvatar'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -38,9 +39,12 @@ export function StorageDashboard({ data }: { data: AdminDriveUsage }) {
   const level = (r: UsageEntry) => (share(r) >= data.nearlyFull ? ' is-full' : share(r) >= HIGH ? ' is-high' : '')
   const matches = (r: UsageEntry, f: Filter) => (f === 'all' ? true : f === 'full' ? share(r) >= data.nearlyFull : r.type === f)
   const keyOf = (r: UsageEntry) => `${r.type}-${r.id}`
-  const face = (r: UsageEntry, px: number) => (
-    <Avatar name={r.name} seed={r.id} size={px} src={r.type === 'team' ? icons.get(r.id) : r.avatarUrl} />
-  )
+  const face = (r: UsageEntry, px: number) =>
+    r.type === 'team' ? (
+      <Avatar name={r.name} seed={r.id} size={px} src={icons.get(r.id)} />
+    ) : (
+      <PersonAvatar name={r.name} userId={r.id} size={px} src={r.avatarUrl} />
+    )
   const detailOf = (r: UsageEntry) =>
     r.type === 'team' ? t('admin.storage.teamDetail', { count: r.channels }) : r.detail || t('admin.storage.person')
   const bar = (r: UsageEntry) => (

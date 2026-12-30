@@ -1,10 +1,10 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
 import { useMe } from '../api/account'
 import { useAvailability, type Availability } from '../api/calendar'
 import { useChats, useOpenChat } from '../api/chats'
-import { conversationPath, useLastSeen } from '../api/conversations'
+import { conversationPath } from '../api/conversations'
 import type { Conversation, Person } from '../api/types'
 import { usePeople } from '../api/users'
 import { useStartCall } from '../calls/useStartCall'
@@ -18,7 +18,8 @@ import { ErrorNotice } from '../ui/ErrorNotice'
 import { ChatIcon, ClockIcon, CloseIcon, CopyIcon, MailIcon, MapPinIcon, PhoneIcon, UsersIcon, VideoIcon } from '../ui/icons'
 import { freeBusyLabel, localTimeLabel, timeIn, workHoursLabel, workingLocationLabel } from './availability'
 import { NewChatDialog } from './NewChatDialog'
-import { lastSeenLabel, presenceDotClass, presenceLabel, useStatusOf } from './presence'
+import { presenceDotClass, useStatusOf } from './presence'
+import { useMinuteClock, usePresenceText } from './usePresenceText'
 
 /**
  * 资料卡：顶上一条紫色渐变（或他的封面照片），头像压在上面；名字和部门小标签，下面一行「在线 · 当地时间」；
@@ -58,17 +59,6 @@ export function PersonCard({ userId, open, onClose }: { userId: string; open: bo
   )
 }
 
-/** 现在的时间，running 时每分钟更新一次 */
-function useMinuteClock(running: boolean) {
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    if (!running) return
-    const timer = setInterval(() => setNow(new Date()), 60_000)
-    return () => clearInterval(timer)
-  }, [running])
-  return now
-}
-
 function CardBody({ userId, onClose, onNewGroup }: { userId: string; onClose: () => void; onNewGroup: (person: Person) => void }) {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
@@ -76,12 +66,11 @@ function CardBody({ userId, onClose, onNewGroup }: { userId: string; onClose: ()
   const me = useMe().data!
   const person = usePeople([userId]).data?.find((p) => p.id === userId)
   const status = useStatusOf()(userId)
-  // 离线时显示「最后在线 5 分钟前」（像 Teams、Telegram）；卡开着时每分钟刷新一下「几分钟前」
-  const showLastSeen = status === 'offline' && person?.active !== false && userId !== me.id
-  const lastSeen = useLastSeen(userId, showLastSeen).data
+  // 不是在线时显示「最后在线 5 分钟前」；卡开着时每分钟刷新一下「几分钟前」
+  const statusText = usePresenceText(userId, status, person?.active !== false && userId !== me.id)
   // 空闲忙碌、工作时间、当地时间（像 Teams 资料卡上那一块）
   const availability = useAvailability(userId, person !== undefined && person.active !== false).data
-  const now = useMinuteClock((showLastSeen && !!lastSeen) || !!availability)
+  const now = useMinuteClock(!!availability)
   const chats = useChats().data
   const openChat = useOpenChat()
   const call = useStartCall()
@@ -140,9 +129,7 @@ function CardBody({ userId, onClose, onNewGroup }: { userId: string; onClose: ()
           <p className={`person-card-status is-${inactive ? 'inactive' : status}`}>
             {inactive
               ? t('chat.cardDeactivated')
-              : status === 'offline' && lastSeen
-                ? lastSeenLabel(lastSeen, t, now)
-                : presenceLabel(status, t)}
+              : statusText}
           </p>
           {localNow && <p className="person-card-localnow">{localNow}</p>}
         </div>

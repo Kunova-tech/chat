@@ -191,6 +191,36 @@ class FileEditTests extends IntegrationTest {
         assertThat(t.amy().get(url + "/versions").json().path("version").asInt()).isEqualTo(1);
     }
 
+    /** 别人发的 PDF 只能看：编辑、恢复都不行；发的人自己可以，转发出去的那份归转发的人 */
+    @Test
+    void pdfsAreChangedOnlyByWhoeverSentThem() throws Exception {
+        var t = chat();
+        var file = send(t.amy(), t.id(), "通知.PDF", "%PDF-1.4 a".getBytes(StandardCharsets.UTF_8));
+        var url = "/api/files/" + file[0];
+        var body = Map.<String, Object>of("mobile", false, "dark", false);
+        assertThat(t.ben().post(url + "/editor", body).status()).isEqualTo(403);
+        assertThat(t.ben().post(url + "/versions/1/restore", Map.of()).status()).isEqualTo(403);
+        var bens = t.ben().get(url + "/versions").json();
+        assertThat(bens.path("canEdit").asBoolean(true)).isFalse();
+        assertThat(bens.path("canRestore").asBoolean(true)).isFalse();
+        assertThat(t.ben().download(url).statusCode()).isEqualTo(200);
+
+        var amys = t.amy().get(url + "/versions").json();
+        assertThat(amys.path("canEdit").asBoolean()).isTrue();
+        assertThat(amys.path("canRestore").asBoolean()).isTrue();
+        var opened = t.amy().post(url + "/editor", body);
+        assertThat(opened.status()).as(opened.body()).isEqualTo(200);
+        assertThat(opened.json().path("config").path("documentType").asString()).isEqualTo("pdf");
+
+        var forwarded = t.ben().post("/api/messages/" + file[1] + "/forward",
+            Map.of("conversationIds", List.of(t.id())));
+        assertThat(forwarded.status()).as(forwarded.body()).isLessThan(300);
+        var copy = jdbc.sql("SELECT id FROM attachments WHERE conversation_id = :c AND id <> :id")
+            .param("c", UUID.fromString(t.id())).param("id", UUID.fromString(file[0])).query(UUID.class).single();
+        assertThat(t.ben().post("/api/files/" + copy + "/editor", body).status()).isEqualTo(200);
+        assertThat(t.amy().post("/api/files/" + copy + "/editor", body).status()).isEqualTo(403);
+    }
+
     /** 「文件」页里的：同一套编辑器，存成网盘文件的新的一版 */
     private static final byte[] CONTENT = "XLSY;v2;4;AAAA".getBytes(StandardCharsets.UTF_8);
 

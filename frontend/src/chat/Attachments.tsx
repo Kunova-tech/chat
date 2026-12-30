@@ -58,7 +58,8 @@ export function AttachmentList({ attachments, body, renderText, uploads, source 
   // opened：点开的是哪一个（是视频就直接开始播，翻到别的视频不自己播）
   const [viewing, setViewing] = useState<{ id: string; inGallery: boolean; opened: string } | null>(null)
   const gallery = useContext(ImageGallery)
-  const parts = body !== undefined && renderText && body.includes(IMAGE_MARK) ? body.split(IMAGE_MARK) : null
+  // 最后一段字后面的图不夹在字里，排在下面（几张就是相册）
+  const parts = body !== undefined && renderText && body.includes(IMAGE_MARK) ? body.replace(/￼+$/, '').split(IMAGE_MARK) : null
   if (attachments.length === 0 && !parts) return null
   const allImages = attachments.filter((a) => a.image)
   const inline = parts ? allImages.slice(0, parts.length - 1) : []

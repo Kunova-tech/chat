@@ -4,7 +4,7 @@ import { driveContentUrl, driveThumbnailUrl, type DriveItem } from '../api/drive
 import type { CenterFile } from '../api/fileCenter'
 import { NotesAvatar } from '../chat/ConversationAvatar'
 import { MenuImage } from '../chat/MenuImage'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from '../chat/PersonAvatar'
 import { HashIcon, PlayIcon } from '../ui/icons'
 import { BADGE_TEXT, fileBadge } from './fileKind'
 import type { Where } from './useWhere'
@@ -120,7 +120,7 @@ export function WhereLabel({ where }: { where: Where | null }) {
       ) : where.kind === 'self' ? (
         <NotesAvatar size={22} />
       ) : (
-        <Avatar name={where.peer?.displayName ?? where.label} seed={where.peer?.id} size={22} src={where.peer?.avatarUrl} />
+        <PersonAvatar name={where.peer?.displayName ?? where.label} userId={where.peer?.id} size={22} src={where.peer?.avatarUrl} />
       )}
       <span className="name-clip">{where.label}</span>
     </span>

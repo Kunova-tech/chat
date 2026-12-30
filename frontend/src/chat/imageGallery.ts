@@ -1,5 +1,6 @@
 import { createContext } from 'react'
 import type { Attachment } from '../api/types'
+import { IMAGE_MARK } from './inlineImages'
 import type { MemberMap } from './names'
 
 /**
@@ -21,6 +22,9 @@ export const isVideoAttachment = (a: Attachment) => !a.image && !a.durationMs &&
 export const isAudioFile = (a: Attachment) => !a.image && !a.durationMs && !a.round && (a.mimeType ?? '').startsWith('audio/')
 /** 看大图时能翻到的：图片和视频，像相册一样排在一起（圆形视频消息不算，它在消息里自己放） */
 export const isMediaAttachment = (a: Attachment) => a.image || (isVideoAttachment(a) && !a.round)
+/** 图片、视频的说明画在它们下面（像 WhatsApp）；字里记了图的位置（图文穿插）的照记的排，只有文件、语音的字还在上面 */
+export const captionBelow = (body: string, attachments: Attachment[]) =>
+  body !== '' && !body.includes(IMAGE_MARK) && attachments.some(isMediaAttachment)
 
 /** 拖出多远（占宽度的比例）松手就算翻页 */
 export const SWIPE_DISTANCE = 0.25

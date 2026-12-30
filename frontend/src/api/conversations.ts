@@ -129,13 +129,6 @@ export function useMyPresence() {
   })
 }
 
-/** 换成或换掉「显示为离线」：显示为离线时看不到别人读没读，拉过的「读到哪」都不算了，正看着的重新拉 */
-export function refreshReadsIfHiddenChanged(client: QueryClient, before: PresenceChoice | undefined, after: PresenceChoice) {
-  if ((before === 'offline') === (after === 'offline')) return
-  void client.resetQueries({ queryKey: ['reads'] })
-  void client.resetQueries({ queryKey: ['readTimes'] })
-}
-
 /** 设自己的状态：菜单上马上换，失败了换回去 */
 export function useSetMyPresence() {
   const client = useQueryClient()
@@ -147,10 +140,7 @@ export function useSetMyPresence() {
       return { old }
     },
     onError: (_error, _status, context) => client.setQueryData(myPresenceKey, context?.old),
-    onSuccess: (status, _asked, context) => {
-      client.setQueryData(myPresenceKey, status)
-      refreshReadsIfHiddenChanged(client, context?.old, status)
-    },
+    onSuccess: (status) => client.setQueryData(myPresenceKey, status),
   })
 }
 
@@ -177,17 +167,28 @@ export function usePresenceOf(userId: string | undefined): PresenceStatus {
   return data ?? 'offline'
 }
 
+/** 全公司同事各自最后在线的时间（用户 id → 时间，没记过的不在里面）。成员名单用，一次拉完，不一个个问 */
+export const allLastSeenKey = ['presence', 'allLastSeen'] as const
+
+/** 忙碌、请勿打扰、马上回来的人还在不在用，没有事件说，看着的时候隔一会儿问一次 */
+const LAST_SEEN_POLL_MS = 30_000
+
+export function useAllLastSeen(enabled: boolean, live: boolean) {
+  return useQuery({ queryKey: allLastSeenKey, queryFn: () => api<Record<string, string>>('/api/presence/last-seen'), enabled, refetchInterval: live && LAST_SEEN_POLL_MS })
+}
+
 export const lastSeenKey = (userId: string) => ['presence', 'lastSeen', userId] as const
 
 /**
  * 某个同事最后在线的时间（资料卡上「最后在线 5 分钟前」）。没记过是 null。
  * 只在他离线时查；他下线时（presence.changed 变成 offline）这里会重新拉
  */
-export function useLastSeen(userId: string, enabled: boolean) {
+export function useLastSeen(userId: string, enabled: boolean, live = false) {
   return useQuery({
     queryKey: lastSeenKey(userId),
     queryFn: () => api<{ lastSeenAt: string | null }>(`/api/presence/${userId}/last-seen`).then((r) => r.lastSeenAt),
     enabled,
+    refetchInterval: live && LAST_SEEN_POLL_MS,
   })
 }
 
@@ -332,7 +333,7 @@ export function useLeaveConversation(onGone: () => void) {
   })
 }
 
-/** 一个别人读到哪：在职的其他成员都有。我自己显示为离线时是空的（互相看不到） */
+/** 一个别人读到哪：在职的其他成员都有（已读回执人人都有，没有开关） */
 export interface ReadEntry {
   userId: string
   lastReadSeq: number
@@ -534,9 +535,8 @@ export function uploadConversationIcon(conversationId: string, blob: Blob) {
 export const deleteConversationIcon = (conversationId: string) => del<void>(`/api/conversations/${conversationId}/icon`)
 
 /** 我读到第几条。late 是当时没报上、后来补报的：这期间在别的设备上点过「标为未读」的话，服务器不会因为它又变成已读 */
-/** hidden：读的那一刻我显示为离线，别让对方看到「已读」 */
-export const markRead = (conversationId: string, seq: number, late = false, hidden = false) =>
-  post<void>(`/api/conversations/${conversationId}/read`, { seq, ...(late ? { late } : {}), ...(hidden ? { hidden } : {}) })
+export const markRead = (conversationId: string, seq: number, late = false) =>
+  post<void>(`/api/conversations/${conversationId}/read`, late ? { seq, late } : { seq })
 
 /** 标为未读：我读到的位置退回这条消息之前（只影响自己，服务器给我的设备推 read.updated） */
 export const markUnread = (conversationId: string, messageId: string) =>

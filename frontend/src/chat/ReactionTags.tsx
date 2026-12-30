@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { Message, Reaction } from '../api/types'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from './PersonAvatar'
 import { CloseIcon } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 import { Emoji } from './EmojiImg'
@@ -174,7 +174,7 @@ function ReactionsPanel({
       <ul className="reactions-sheet-list">
         {rows.map(({ id, emojis }) => (
           <li key={id}>
-            <Avatar name={displayName(members, id, t)} seed={id} size={44} src={members.get(id)?.avatarUrl ?? null} />
+            <PersonAvatar name={displayName(members, id, t)} userId={id} size={44} src={members.get(id)?.avatarUrl ?? null} />
             <span className="reactor-name">{nameOf(id)}</span>
             <span className="reactions-sheet-emojis">
               {emojis.map((e) => (
@@ -226,7 +226,7 @@ function ReactorList({
     <ul className="reactor-list">
       {r.userIds.map((id) => (
         <li key={id}>
-          <Avatar name={displayName(members, id, t)} seed={id} size={size} src={members.get(id)?.avatarUrl ?? null} />
+          <PersonAvatar name={displayName(members, id, t)} userId={id} size={size} src={members.get(id)?.avatarUrl ?? null} />
           <span className="reactor-name">{nameOf(id)}</span>
         </li>
       ))}

@@ -11,8 +11,6 @@ interface Report {
   tries: number
   /** 补报的（不是看到的那一刻报的） */
   late: boolean
-  /** 读的那一刻我显示为离线：补报时已经换回来了，也不能让对方看到「已读」 */
-  hidden: boolean
   timer?: number
 }
 
@@ -23,14 +21,14 @@ const waiting = new Map<string, Report>()
 const worthRetrying = (e: unknown) =>
   !(e instanceof ApiError) || e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500
 
-export function reportRead(conversationId: string, seq: number, hidden = false) {
-  void start(conversationId, seq, false, hidden)
+export function reportRead(conversationId: string, seq: number) {
+  void start(conversationId, seq, false)
 }
 
-function start(conversationId: string, seq: number, late: boolean, hidden: boolean) {
+function start(conversationId: string, seq: number, late: boolean) {
   const before = waiting.get(conversationId)
   window.clearTimeout(before?.timer)
-  const report: Report = { seq: Math.max(seq, before?.seq ?? 0), tries: 0, late, hidden }
+  const report: Report = { seq: Math.max(seq, before?.seq ?? 0), tries: 0, late }
   waiting.set(conversationId, report)
   return send(conversationId, report)
 }
@@ -39,7 +37,7 @@ function start(conversationId: string, seq: number, late: boolean, hidden: boole
 async function send(conversationId: string, report: Report): Promise<boolean> {
   let done = false
   try {
-    await markRead(conversationId, report.seq, report.late, report.hidden)
+    await markRead(conversationId, report.seq, report.late)
     done = true
   } catch (e) {
     // 等回音的时候又读到了更后面、标为未读了、退出登录了：这一次不管了
@@ -57,7 +55,7 @@ async function send(conversationId: string, report: Report): Promise<boolean> {
 
 /** 重新连上了：没报上的马上再报一次。有报上的返回 true（没有等着的、又没报上都是 false） */
 export async function retryReads(): Promise<boolean> {
-  const done = await Promise.all([...waiting].map(([conversationId, { seq, hidden }]) => start(conversationId, seq, true, hidden)))
+  const done = await Promise.all([...waiting].map(([conversationId, { seq }]) => start(conversationId, seq, true)))
   return done.includes(true)
 }
 

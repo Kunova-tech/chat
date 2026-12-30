@@ -9,7 +9,7 @@ import { useAndroidDownload } from '../../native/androidDownload'
 import { AppUpdateRow } from '../../native/AppUpdateRow'
 import { native } from '../../native/bridge'
 import { DownloadAppLink } from '../../native/DownloadAppLink'
-import { Avatar } from '../../ui/Avatar'
+import { PersonAvatar } from '../../chat/PersonAvatar'
 import {
   BellIcon,
   ChevronRightIcon,
@@ -41,7 +41,7 @@ export function MorePage() {
       {me && (
         <div className="more-card">
           <Link to="/settings/profile" className="me-row more-me">
-            <Avatar name={me.displayName} seed={me.id} size={56} src={me.avatarUrl} />
+            <PersonAvatar name={me.displayName} userId={me.id} size={56} src={me.avatarUrl} />
             <span className="more-me-text">
               <span className="more-me-name name-clip">{me.displayName}</span>
               <span className="more-me-line name-clip">{roleLine}</span>

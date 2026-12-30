@@ -25,8 +25,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * 聊天里的文件改过以后的每一版（ADR-0039）。attachments 里永远是最新一版，所以下载、转发、搜索不用管版本；
- * 旧的在 attachment_versions，引用（ADR-0038）记着是第几版，点开还是那一版。
- * 能看这个会话的人都能看旧版；能在这个会话里发消息的人才能编辑、恢复。
+ * 旧的在 attachment_versions，引用（ADR-0038）记着是第几版。
+ * 能看这个会话的人都能看旧版；能在这个会话里发消息的人才能编辑、恢复，PDF 只有发的人自己能。
  */
 @Service
 class AttachmentVersions {
@@ -43,7 +43,7 @@ class AttachmentVersions {
                        @JsonInclude(JsonInclude.Include.NON_NULL) String byName, Instant at, long size) {
     }
 
-    /** 新的在前。canEdit：能在线编辑（开了文档服务器、文件不太大、能发消息）；canRestore：能恢复旧版 */
+    /** 新的在前。canRestore：能恢复旧版（mayChange）；canEdit：能在线编辑（还要开了文档服务器、文件不太大） */
     record History(UUID id, int version, boolean canEdit, boolean canRestore, List<VersionView> versions) {
     }
 
@@ -70,6 +70,12 @@ class AttachmentVersions {
         return EDITABLE.containsKey(DocumentPreviews.extension(row.fileName()));
     }
 
+    /** 能发消息的人能改。PDF 多半是定稿的通知、合同，只有发的人自己能改（2026-12-30 用户定的） */
+    private boolean mayChange(AttachmentRow row, UUID userId) {
+        return posting.canPost(row.conversationId(), userId)
+            && (!"pdf".equals(DocumentPreviews.extension(row.fileName())) || userId.equals(row.uploaderId()));
+    }
+
     History history(UUID attachmentId, UUID userId) {
         var row = service.readable(attachmentId, userId);
         var old = attachments.oldVersions(attachmentId);
@@ -82,12 +88,12 @@ class AttachmentVersions {
         for (var v : old) {
             list.add(new VersionView(v.number(), false, v.createdBy(), name(people, v.createdBy()), v.createdAt(), v.size()));
         }
-        boolean mayChange = row.messageId() != null && editable(row) && posting.canPost(row.conversationId(), userId);
+        boolean mayChange = row.messageId() != null && editable(row) && mayChange(row, userId);
         return new History(attachmentId, row.version(),
             mayChange && office.configured() && row.size() <= DocumentPreviews.MAX_SOURCE_BYTES, mayChange, list);
     }
 
-    /** 能改的附件：看不到 404 / 403，不能发消息 403，不是能编辑的文件 415 */
+    /** 能改的附件：看不到 404 / 403，不能发消息、别人发的 PDF 403，不是能编辑的文件 415 */
     AttachmentRow changeable(UUID attachmentId, UUID userId) {
         var row = service.readable(attachmentId, userId);
         if (row.messageId() == null) {
@@ -96,7 +102,7 @@ class AttachmentVersions {
         if (!editable(row)) {
             throw new ApiException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "not_editable", "This kind of file can't be edited here");
         }
-        if (!posting.canPost(row.conversationId(), userId)) {
+        if (!mayChange(row, userId)) {
             throw ApiException.forbidden();
         }
         return row;

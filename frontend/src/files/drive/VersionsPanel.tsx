@@ -12,7 +12,7 @@ import {
   type DriveVersion,
 } from '../../api/drive'
 import { formatSize } from '../../api/files'
-import { Avatar } from '../../ui/Avatar'
+import { PersonAvatar } from '../../chat/PersonAvatar'
 import { Button } from '../../ui/Button'
 import { ErrorNotice } from '../../ui/ErrorNotice'
 import { CloseIcon, DownloadIcon, EyeIcon, UndoIcon, UploadIcon } from '../../ui/icons'
@@ -174,7 +174,7 @@ export function VersionsPanel({
           const looking = v.current ? viewing === null : viewing?.id === v.id
           return (
             <li key={v.number} className={`drive-version${looking ? ' is-viewing' : ''}`}>
-              <Avatar name={name} seed={v.by ?? undefined} size={28} />
+              <PersonAvatar name={name} userId={v.by} size={28} />
               <div className="drive-version-main">
                 <p className="drive-version-title">
                   <strong>{t('drive.versions.number', { n: v.number })}</strong>

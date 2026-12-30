@@ -7,7 +7,7 @@ import { useMobileShell } from '../app/mobile/useMobileShell'
 import { errorMessage } from '../lib/errors'
 import { useBackClose } from '../native/backStack'
 import { isNativeApp, native } from '../native/bridge'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from '../chat/PersonAvatar'
 import {
   BeautyIcon,
   LayoutGridIcon,
@@ -586,7 +586,7 @@ function PersonTile({ person: p, showVideo, photo, dept, big = false, enlarged =
       )}
       {!(video && playing) && (
         <span className="call-tile-avatar">
-          <Avatar name={p.name} seed={p.userId} size={72} src={photo} />
+          <PersonAvatar name={p.name} userId={p.userId} size={72} src={photo} />
         </span>
       )}
       <span className="call-tile-name" title={name}>

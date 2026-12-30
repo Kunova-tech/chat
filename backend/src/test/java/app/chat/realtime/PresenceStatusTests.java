@@ -220,6 +220,7 @@ class PresenceStatusTests extends IntegrationTest {
         var path = "/api/presence/" + annId + "/last-seen";
         assertThat(ben.get(path).status()).isEqualTo(200);
         assertThat(ben.get(path).json().path("lastSeenAt").isNull()).isTrue();
+        assertThat(ben.get("/api/presence/last-seen").json().has(annId.toString())).isFalse();
 
         var before = java.time.Instant.now().minusSeconds(1);
         try (var benSocket = StompTestClient.connect(port, ben)) {
@@ -230,6 +231,9 @@ class PresenceStatusTests extends IntegrationTest {
         }
         var seen = java.time.Instant.parse(ben.get(path).json().path("lastSeenAt").asString());
         assertThat(seen).isAfter(before).isBefore(java.time.Instant.now().plusSeconds(1));
+        // 名单上一次要全部人的，时间一样
+        assertThat(java.time.Instant.parse(ben.get("/api/presence/last-seen").json().path(annId.toString()).asString())).isEqualTo(seen);
+        assertThat(client().get("/api/presence/last-seen").status()).isEqualTo(401);
 
         assertThat(ben.get("/api/presence/" + java.util.UUID.randomUUID() + "/last-seen").status()).isEqualTo(404);
         assertThat(client().get(path).status()).isEqualTo(401);
@@ -261,6 +265,68 @@ class PresenceStatusTests extends IntegrationTest {
                 assertThat(chosen).isAfter(lastTime);
             }
             awaitSessions(annId, 0);
+            assertThat(lastSeen(ben, annId)).isEqualTo(chosen);
+        }
+    }
+
+    /** 离开的人也看得到最后在线：从最后一次在用算起；离开着关掉、或者重连后又报离开，都不会变成「刚刚」 */
+    @Test
+    void awayKeepsTheTimeThePersonWasLastActive() throws Exception {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var annId = idOf(ann);
+        var hour = 3_600_000L;
+        try (var benSocket = StompTestClient.connect(port, ben)) {
+            java.time.Instant active;
+            try (var annSocket = StompTestClient.connect(port, ann)) {
+                assertStatus(nextPresence(benSocket, annId), "online");
+                annSocket.send("/app/presence", Map.of("away", true, "seq", SEQ.incrementAndGet(), "idleMs", hour));
+                assertStatus(nextPresence(benSocket, annId), "away");
+                active = lastSeen(ben, annId);
+                assertThat(active).isBetween(java.time.Instant.now().minusSeconds(3_660), java.time.Instant.now().minusSeconds(3_590));
+            }
+            assertStatus(nextPresence(benSocket, annId), "offline");
+            assertThat(lastSeen(ben, annId)).isEqualTo(active);
+
+            try (var annSocket = StompTestClient.connect(port, ann)) {
+                assertStatus(nextPresence(benSocket, annId), "online");
+                annSocket.send("/app/presence", Map.of("away", true, "seq", SEQ.incrementAndGet(), "idleMs", hour + 60_000));
+                assertStatus(nextPresence(benSocket, annId), "away");
+                assertThat(lastSeen(ben, annId)).isEqualTo(active);
+
+                // 自己选「显示为离开」：从选的那一刻算
+                ann.put("/api/me/presence", Map.of("status", "auto"));
+                report(annSocket, false);
+                assertStatus(nextPresence(benSocket, annId), "online");
+                ann.put("/api/me/presence", Map.of("status", "away"));
+                assertThat(lastSeen(ben, annId)).isAfter(java.time.Instant.now().minusSeconds(30));
+            }
+        }
+    }
+
+    /** 设了忙碌的人：正在用时最后在线就是现在；一直没动就停在最后一次在用 */
+    @Test
+    void busyPeopleHaveALastSeenTimeToo() throws Exception {
+        var ann = employee("Ann");
+        var ben = employee("Ben");
+        var annId = idOf(ann);
+        java.time.Instant active;
+        try (var annSocket = StompTestClient.connect(port, ann)) {
+            ann.put("/api/me/presence", Map.of("status", "busy"));
+            assertThat(lastSeen(ben, annId)).isAfter(java.time.Instant.now().minusSeconds(5));
+            annSocket.send("/app/presence", Map.of("away", true, "seq", SEQ.incrementAndGet(), "idleMs", 600_000));
+            org.awaitility.Awaitility.await().untilAsserted(() ->
+                assertThat(lastSeen(ben, annId)).isBefore(java.time.Instant.now().minusSeconds(590)));
+            active = lastSeen(ben, annId);
+            assertThat(statusOf(ben, annId)).isEqualTo("busy");
+            assertThat(java.time.Instant.parse(ben.get("/api/presence/last-seen").json().path(annId).asString())).isEqualTo(active);
+
+            // 「显示为离开」：之后又动了，同事也看不出来
+            report(annSocket, false);
+            ann.put("/api/me/presence", Map.of("status", "away"));
+            var chosen = lastSeen(ben, annId);
+            assertThat(chosen).isAfter(active);
+            Thread.sleep(50);
             assertThat(lastSeen(ben, annId)).isEqualTo(chosen);
         }
     }

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FileQuote, Message } from '../api/types'
 import i18n from '../i18n'
 import { stubViewport } from '../test/media'
+import { officeFrame } from '../test/officeFrame'
 import { renderAt } from '../test/render'
 import { useFileQuoteDraft } from './fileQuoteDraft'
 import { openedAs, quotePlace } from './openFile'
@@ -156,18 +157,14 @@ describe('opening files in a chat', () => {
     fireEvent.click(await screen.findByRole('button', { name: '打开 补货.xlsx' }))
     const pane = await screen.findByRole('region', { name: /补货\.xlsx/ })
     fireEvent.click(await within(pane).findByRole('button', { name: '编辑' }))
-    const frame = await waitFor(() => {
-      const found = pane.querySelector('iframe')
-      expect(found).not.toBeNull()
-      return found!
-    })
+    const { frame, post, say } = await officeFrame(() => pane)
     expect(frame.src).toMatch(/^https:\/\/office\.k\.example\//)
-    const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => {})
-    const say = (type: string, value?: unknown, origin = 'https://office.k.example') =>
-      act(() => void window.dispatchEvent(new MessageEvent('message', { data: { type, value }, origin, source: frame.contentWindow })))
+    // 页面已经在听了：别的网站发来的不理
+    const heard = post.mock.calls.length
     say('office:ready', undefined, 'https://evil.example')
-    expect(post).not.toHaveBeenCalled()
+    expect(post).toHaveBeenCalledTimes(heard)
     say('office:ready')
+    expect(post).toHaveBeenCalledTimes(heard + 1)
     expect(post).toHaveBeenCalledWith({ type: 'office:open', config: { token: 'signed' }, print: 'pages' }, 'https://office.k.example')
     say('office:opened')
     say('office:dirty', true)

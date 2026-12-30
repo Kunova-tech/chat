@@ -6,7 +6,7 @@ import { useSearchParams } from 'react-router'
 import { useMe } from '../api/account'
 import { markConversationActivityRead, useActivityUnread } from '../api/activity'
 import { ApiError } from '../api/client'
-import { patchConversation, useMyPresence, useReads } from '../api/conversations'
+import { patchConversation, useReads } from '../api/conversations'
 import { closeNotices } from '../notifications/closeNotices'
 import type { Attachment, Conversation, Message } from '../api/types'
 import { errorMessage } from '../lib/errors'
@@ -21,7 +21,7 @@ import {
 } from './attachmentDrafts'
 import { AttachmentList, type UploadState } from './Attachments'
 import { FileQuoteCard } from './FileQuoteCard'
-import { ChatPeople, ImageGallery, isMediaAttachment } from './imageGallery'
+import { ChatPeople, ImageGallery, captionBelow, isMediaAttachment } from './imageGallery'
 import { IMAGE_MARK, bodyToSend, isInlineImage } from './inlineImages'
 import { centerInList, flashMessage } from './flash'
 import { Bubble, MessageItem, Quote } from './MessageItem'
@@ -35,6 +35,7 @@ import { reportRead } from './reportRead'
 import { showConversation } from './realtime'
 import { loadOlder, openConversation, retry, trimOlder } from './sync'
 import { StickerMessage } from './StickerMessage'
+import { MessageStamp } from './MessageStamp'
 import { stampPlace } from './stampPlace'
 import { isUnreadHeld, releaseUnread } from './unreadHold'
 import { SelectionBar } from './SelectionBar'
@@ -280,27 +281,18 @@ export function MessageList({ conversation: c, title, members, canPost = true, h
 
   // 打开了这个会话、窗口在前台，就算全读了（不用滚到底，2026-12-18 起）。稍等一下，避免连续的消息每条都发一次请求
   const lastSeq = Math.max(c.lastSeq, all?.at(-1)?.seq ?? 0)
-  // 显示为离线时读的，对方看不到（readHidden）。换回来以后要重新打开这个会话才告诉对方：正开着的不算，
-  // 不然一换状态，正看着的这个就露馅了
-  const choice = useMyPresence().data
-  const hidden = choice === 'offline' && c.type !== 'self'
-  const openedHidden = useRef(false)
   useEffect(() => {
-    if (hidden) openedHidden.current = true
-  }, [hidden])
-  useEffect(() => {
-    const reveal = c.readHidden === true && choice !== undefined && !hidden && !openedHidden.current
-    if (!loaded || !active || (lastSeq <= c.lastReadSeq && !reveal)) return
+    if (!loaded || !active || lastSeq <= c.lastReadSeq) return
     // 刚「标为未读」：留在未读状态，离开这个会话再进来才算已读
     if (isUnreadHeld(c.id)) return
     const timer = setTimeout(() => {
-      patchConversation(client, c.id, (conv) => ({ ...readUpTo(conv, lastSeq, me.id), readHidden: hidden }))
-      reportRead(c.id, lastSeq, hidden)
+      patchConversation(client, c.id, (conv) => readUpTo(conv, lastSeq, me.id))
+      reportRead(c.id, lastSeq)
       // 通知栏里这个会话的通知也收掉（安卓 App、Windows 版、网页推送）
       closeNotices(c.id)
     }, 300)
     return () => clearTimeout(timer)
-  }, [client, c.id, c.lastReadSeq, c.readHidden, choice, hidden, lastSeq, loaded, active, me.id])
+  }, [client, c.id, c.lastReadSeq, lastSeq, loaded, active, me.id])
 
   // 打开了这个会话、正看着：它在通知栏里的通知就没用了，收掉。不等读到底，也不管是不是早就读过了
   // （从中间的「新消息」处往下看、或者在别的设备上读过时，上面的已读不会发，通知会一直挂着）
@@ -605,15 +597,23 @@ export function PendingRow({ conversationId, clientMsgId, members }: { conversat
     </p>
   )
   const fileQuote = p ? p.fileQuote : q!.fileQuote
+  const caption = captionBelow(body, attachments)
   const bare = body === '' && ((!replyToId && !fileQuote && attachments.length > 0) || !!sticker)
   return (
     <Bubble mine grouped={false} author={me.displayName} authorId={me.id} createdAt={p?.createdAt ?? q!.createdAt} lang={i18n.language}
-      below={status} dim bare={bare} sticker={!!sticker} stamp={phone ? stampPlace(bare, !!sticker, attachments) : undefined}>
+      below={status} dim bare={bare} sticker={!!sticker} stamp={phone ? stampPlace(bare, !!sticker, attachments) : undefined}
+      stampInside={phone && caption}>
       {replyToId && <Quote conversationId={conversationId} replyToId={replyToId} preview={preview} members={members} />}
       {fileQuote && <FileQuoteCard quote={fileQuote} />}
       {sticker && <StickerMessage sticker={sticker} interactive={false} />}
-      {!body.includes(IMAGE_MARK) && body}
+      {!caption && !body.includes(IMAGE_MARK) && body}
       <AttachmentList attachments={attachments} body={body} renderText={(text) => text} uploads={upload?.uploads} />
+      {caption && (
+        <div className="msg-caption">
+          {body}
+          {phone && <MessageStamp at={p?.createdAt ?? q!.createdAt} lang={i18n.language} place="in" />}
+        </div>
+      )}
     </Bubble>
   )
 }

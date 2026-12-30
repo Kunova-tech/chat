@@ -7,7 +7,8 @@ import { useAddChannelMembers, useConversations, useRemoveChannelMember, useTran
 import { useMembers, useTeams } from '../api/teams'
 import type { Conversation } from '../api/types'
 import { FullPageLoading } from '../app/FullPageLoading'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from './PersonAvatar'
+import { useLastSeenTexts } from './usePresenceText'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
@@ -140,7 +141,7 @@ function ChannelAddPeopleCard({ conversation: c }: { conversation: Conversation 
             <div className="group-member-line">
               <div className="group-member">
                 <span className="group-member-avatar">
-                  <Avatar name={p.name} seed={p.id} size={36} src={p.avatarUrl} />
+                  <PersonAvatar name={p.name} userId={p.id} size={36} src={p.avatarUrl} />
                 </span>
                 <span className="group-member-name name-clip" title={p.name}>
                   {p.name}
@@ -189,6 +190,7 @@ function ChannelMembersCard({ conversation: c, canManage, onPerson }: {
   const { t } = useTranslation()
   const me = useMe().data
   const people = usePeopleMap(c.teamId)
+  const lastSeenOf = useLastSeenTexts()
   const remove = useRemoveChannelMember(c.id)
   const editable = canManage && (c.isPrivate || c.isDefault)
   // 默认频道和老的标准频道归团队负责人，没有频道主可转
@@ -219,11 +221,14 @@ function ChannelMembersCard({ conversation: c, canManage, onPerson }: {
           const row = (
             <>
               <span className="group-member-avatar">
-                <Avatar name={label} seed={id} size={36} src={person?.avatarUrl} />
+                <PersonAvatar name={label} userId={id} size={36} src={person?.avatarUrl} active={person?.active !== false} />
               </span>
-              <span className="group-member-name name-clip" title={label}>
-                {label}
-                {id === me?.id && t('common.you')}
+              <span className="group-member-lines">
+                <span className="group-member-name name-clip" title={label}>
+                  {label}
+                  {id === me?.id && t('common.you')}
+                </span>
+                {person?.active !== false && id !== me?.id && lastSeenOf(id) && <span className="group-member-seen name-clip">{lastSeenOf(id)}</span>}
               </span>
               {id === c.createdBy && <span className="group-member-badge group-owner-badge">{t('chat.channelCreator')}</span>}
             </>

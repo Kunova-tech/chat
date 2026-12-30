@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { meKey } from '../api/account'
-import { presenceKey } from '../api/conversations'
+import { allLastSeenKey, presenceKey } from '../api/conversations'
 import type { Conversation } from '../api/types'
 import i18n from '../i18n'
 import { MemberGroups } from './MemberGroups'
@@ -16,11 +16,12 @@ const people: MemberMap = new Map([
   ['u5', { displayName: 'Gone Gus', avatarUrl: null }],
 ])
 
-function renderGroups(c: Partial<Conversation>, limit = 12, onOpen = vi.fn()) {
+function renderGroups(c: Partial<Conversation>, limit = 12, onOpen = vi.fn(), lastSeen: Record<string, string> = {}) {
   vi.stubGlobal('fetch', vi.fn(async () => new Response('[]', { status: 200 })))
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(meKey, { id: 'u1', displayName: 'Me Myself' })
   client.setQueryData(presenceKey, { u1: 'online', u2: 'online', u3: 'dnd', u4: 'away' })
+  client.setQueryData(allLastSeenKey, lastSeen)
   client.setQueryData(['teams', 't1', 'members'], [
     { userId: 'u2', role: 'admin' },
     { userId: 'u1', role: 'member' },
@@ -53,6 +54,15 @@ describe('member groups in the details panel', () => {
     expect(within(members).getByText('离线').closest('.members-row')).toHaveClass('is-offline')
     fireEvent.click(screen.getByText('Busy Bee'))
     expect(onOpen).toHaveBeenCalledWith('u3')
+  })
+
+  it('除了在线都写最后在线时间，忙碌这些前面带状态', () => {
+    renderGroups({}, 12, vi.fn(), { u5: new Date(Date.now() - 12.5 * 3_600_000).toISOString(), u4: new Date(Date.now() - 5.5 * 60_000).toISOString(), u3: new Date(Date.now() - 2.5 * 60_000).toISOString(), u2: '2020-01-01T00:00:00Z' })
+    const members = screen.getByRole('region', { name: '成员' })
+    expect(within(members).getByText('最后在线：12 小时前').closest('.members-row')).toHaveTextContent('Gone Gus')
+    expect(within(members).getByText('最后在线：5 分钟前').closest('.members-row')).toHaveTextContent('Away Amy')
+    expect(within(members).getByText('请勿打扰 · 最后在线：2 分钟前').closest('.members-row')).toHaveTextContent('Busy Bee')
+    expect(screen.getAllByText(/最后在线/)).toHaveLength(3)
   })
 
   it('group: owner, admins, members', () => {

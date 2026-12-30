@@ -9,7 +9,7 @@ import type { Attachment } from '../api/types'
 import { formatDateTime } from '../lib/format'
 import { canCopyImage, copyImageFrom } from '../snip/imageClipboard'
 import { isEditableImage } from '../snip/shapes'
-import { Avatar } from '../ui/Avatar'
+import { PersonAvatar } from './PersonAvatar'
 import {
   ArrowLeftIcon, ClockIcon, CloseIcon, CopyIcon, DownloadIcon, FolderIcon, ForwardIcon, MaximizeIcon, MinusIcon, MoreIcon, PencilIcon,
   PlayIcon, PlusIcon, ReplyIcon, ArrowUpIcon, SmileIcon, SpeakerIcon, TrashIcon,
@@ -611,7 +611,7 @@ export function DesktopMediaBar({ attachment: a, info, source, zoom, onCopy }: {
   return (
     <>
       <span className="viewer-sender">
-        {source && people && <Avatar name={who} seed={source.senderId} src={avatar} size={40} />}
+        {source && people && <PersonAvatar name={who} userId={source.senderId} src={avatar} size={40} />}
         <span className="viewer-sender-text">
           <span className="viewer-who-name name-clip">{who}</span>
           <span className="viewer-who-meta">{when}<Count info={info} count={count} /></span>

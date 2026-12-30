@@ -119,6 +119,43 @@ test('right-click a picture: copy it, paste it, type and press Enter once', asyn
   await context.close()
 })
 
+test('each picture gets its own caption, shown under it, also after a reload', async ({ browser, request }) => {
+  const stamp = Date.now()
+  const nameB = `何静 ${stamp}`
+  const userA = await newEmployee(request, `林浩 ${stamp}`)
+  const userB = await newEmployee(request, nameB)
+  const { context, page } = await newDevice(browser)
+  await signInThroughUi(page, userA.email, userA.password)
+  await startChatThroughUi(page, [userB.email])
+  await expect(page.getByRole('heading', { name: nameB, level: 1 })).toBeVisible()
+
+  const chooser = page.waitForEvent('filechooser')
+  await openFilePicker(page)
+  await (await chooser).setFiles(['a.png', 'b.png'].map((name) => ({ name, mimeType: 'image/png', buffer: PIXEL })))
+  // 先写第一张，点第二张的缩略图：说明框是空的、光标跟过来，直接写第二张的
+  const caption = page.getByRole('textbox', { name: '添加说明…' })
+  await expect(caption).toBeFocused()
+  await page.keyboard.type('说明一')
+  await page.locator('.send-preview').getByRole('button', { name: '查看大图：b.png' }).click()
+  await expect(caption).toHaveValue('')
+  await expect(caption).toBeFocused()
+  await page.keyboard.type('说明二')
+  await page.keyboard.press('Enter')
+
+  const sent = page.locator('.msg-scroll .msg:not(.is-pending)')
+  for (let round = 0; round < 2; round++) {
+    for (const [i, words] of ['说明一', '说明二'].entries()) {
+      const row = sent.filter({ hasText: words })
+      await expect(row).toHaveCount(1)
+      const picture = row.getByRole('button', { name: `查看大图：${'ab'[i]}.png` })
+      await expect(picture).toBeVisible()
+      expect((await row.locator('.msg-caption').boundingBox())!.y).toBeGreaterThan((await picture.boundingBox())!.y)
+    }
+    if (round === 0) await page.reload()
+  }
+  await context.close()
+})
+
 test('a big video goes up in parts and the other person gets all of it', async ({ browser, request }) => {
   const stamp = Date.now()
   const nameA = `钱明 ${stamp}`

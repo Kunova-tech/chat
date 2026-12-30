@@ -19,13 +19,13 @@ const message = {
   mentionIds: [], mentionsAll: false, reactions: [], attachments: [], editedAt: null, deletedAt: null, createdAt: '2026-12-22T02:54:00Z',
 } as unknown as Message
 
-function show(phone: boolean, conversationType: Conversation['type']) {
+function show(phone: boolean, conversationType: Conversation['type'], over: Partial<Message> = {}) {
   stubViewport(phone)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(meKey, { id: 'u1', displayName: 'Ana', role: 'employee', locale: 'zh-CN', theme: 'system' })
   return render(
     <QueryClientProvider client={client}>
-      <MessageItem message={message} grouped={false} members={members} active={false} onActivate={() => {}} conversationType={conversationType} />
+      <MessageItem message={{ ...message, ...over }} grouped={false} members={members} active={false} onActivate={() => {}} conversationType={conversationType} />
     </QueryClientProvider>,
   ).container
 }
@@ -56,6 +56,29 @@ describe('message time', () => {
     const el = show(false, 'dm')
     expect(el.querySelector('.msg-meta')).toHaveTextContent(/王芳.*技术部.*:/)
     expect(el.querySelector('.msg-stamp')).toBeNull()
+  })
+})
+
+describe('words sent with a picture', () => {
+  const file = (over: Partial<Attachment>) => ({ id: 'a1', fileName: 'a.png', mimeType: 'image/png', size: 1, image: true, thumbnail: false, width: 800, height: 600, ...over }) as Attachment
+  /** 气泡里字和附件谁在上面 */
+  const wordsBelow = (el: HTMLElement, words: string) => {
+    const texts = document.createTreeWalker(el.querySelector('.msg-body')!, NodeFilter.SHOW_TEXT)
+    while (texts.nextNode()) if (texts.currentNode.textContent === words) break
+    return !!(el.querySelector('.attachments')!.compareDocumentPosition(texts.currentNode) & Node.DOCUMENT_POSITION_FOLLOWING)
+  }
+
+  it('are a caption under it (like WhatsApp), on a phone with the time after them', () => {
+    expect(wordsBelow(show(false, 'dm', { attachments: [file({})] }), '更了')).toBe(true)
+    const phone = show(true, 'dm', { attachments: [file({}), file({ id: 'v', image: false, mimeType: 'video/mp4' })] })
+    expect(wordsBelow(phone, '更了')).toBe(true)
+    expect(phone.querySelectorAll('time')).toHaveLength(1)
+    expect(phone.querySelector('.msg-caption time')).toHaveClass('is-in')
+  })
+
+  it('stay above when they were put before it in the box, and above plain files', () => {
+    expect(wordsBelow(show(false, 'dm', { body: '更了\ufffc', attachments: [file({})] }), '更了')).toBe(false)
+    expect(wordsBelow(show(false, 'dm', { attachments: [file({ image: false, mimeType: 'application/pdf', fileName: 'a.pdf' })] }), '更了')).toBe(false)
   })
 })
 

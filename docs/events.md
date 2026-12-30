@@ -2,9 +2,10 @@
 
 客户端连接 `/ws`（STOMP over WebSocket，用登录 Cookie 认证；握手只接受同源的 Origin），
 订阅 `/user/queue/events`。客户端不能订阅别的地址，写操作一律走 HTTP（ADR-0003）。唯一的例外是报「这个连接有没有人在用、正看着哪个会话」：
-`SEND /app/presence`，正文 `{ "away": false, "viewing": "4f0c…", "seq": 7 }`（按当前连接记；新连接默认在用，连上后客户端再报一次自己的状态；
+`SEND /app/presence`，正文 `{ "away": false, "viewing": "4f0c…", "seq": 7, "idleMs": 180000 }`（按当前连接记；新连接默认在用，连上后客户端再报一次自己的状态；
 格式不对的直接丢掉）。`seq` 是客户端每次上报加一的序号（非负整数，可以不带）：服务器不保证同一条连接的帧按顺序处理，
 比这条连接已收到的 `seq` 小或相等的上报当作晚到的旧消息丢掉。往别的地址 SEND 一律拒绝。
+`idleMs` 是离开时已经多久没动了（毫秒，可以不带，乱填的当 0），同事看到的「最后在线」从那时算。
 `viewing` 是屏幕上打开着、窗口也在前台的会话 id，没有是 `null`（旧页面不带，当作没有）。一个人有任何一个连接没离开、又正看着某个会话时，
 这个会话的新消息不给他的**任何设备**发浏览器推送、原生推送和 `notification` 事件（来电不受影响）。约 40 秒后（`chat.push.unseen-delay`，
 比心跳发现断线的 30 秒久）他还没读到那条、也不在看了，就补发最新一条。
@@ -43,11 +44,11 @@
 小群里被移出 `group_member_removed`、成了群主 `group_owner_changed`、设为 / 取消管理员 `group_admin_added` / `group_admin_removed`，带 `systemEvent.userId`（被操作的人），`senderId` 是操作的人；
 锁定 / 解锁 `group_locked` / `group_unlocked`；日历里建了关联这个会话的事件 `meeting_scheduled`，带 `systemEvent.meeting`（事件 id、标题、时间），`senderId` 是组织者，聊天里显示成会议卡片；有人往频道文件库传了新文件或新版本 `file_updated`，带 `systemEvent.file`（文件 id、名字、第几版、说明），`senderId` 是传的人，频道关了「文件更新提醒」就没有，ADR-0029）也走这个事件：`systemEvent` 不为空、`body` 为空、`senderId` 是改的人；系统消息不触发 `notification` 和浏览器推送 |
 | `message.updated` | 编辑、撤回、表情增减；附件在线编辑后存成新的一版，或恢复了旧版（附件的 `version` / `size` / `editedBy` / `editedAt` 变，消息的 `editedAt` 不变，ADR-0039）；发出时网址还没抓过、服务器在后台抓到了链接卡片（`linkPreview` 补上，发出后 10 分钟内）；同一个人接着传文件，合进上一条 `file_updated`（`systemEvent.file` 的 `changes` / `files` 加一，ADR-0029） | 会话所有成员 | 有 / 有 | 完整的 Message（最新状态） |
-| `read.updated` | 自己在某台设备上读到某处，或者把一条消息「标为未读」（读到的位置退回那条消息之前，`POST /api/conversations/{id}/unread`；别人那边已经显示的「已读」不变，不发 `read.receipt`）；显示为离线时读过的、换回来再打开，位置没变也发 | 自己的所有设备 | 有 / 无 | `{ "lastReadSeq": 42, "readHidden": false }`；`readHidden`：还有别人不知道我读了的，标为未读时不带（不变） |
+| `read.updated` | 自己在某台设备上读到某处，或者把一条消息「标为未读」（读到的位置退回那条消息之前，`POST /api/conversations/{id}/unread`；别人那边已经显示的「已读」不变，不发 `read.receipt`）  | 自己的所有设备 | 有 / 无 | `{ "lastReadSeq": 42 }` |
 | `messages.hidden` | 自己只对自己删掉了几条消息（`POST /api/messages/hide`，都删过了不发）。别人收不到，消息本身不变。删除不占会话的号：断线漏了的，补拉（`after=`）的 `hiddenIds` 会带回来 | 自己的所有设备 | 有 / 无 | `{ "messageIds": ["…"] }`，从列表里拿掉；以后推来这几条的 `message.updated`（别人点表情、编辑）也不收 |
 | `conversation.cleared` | 自己清空了私聊或小群的聊天记录（`POST /api/conversations/{id}/clear`，位置没变不发）。读到的位置跟着推上去，另有一条 `read.updated` | 自己的所有设备 | 有 / 无 | `{ "clearedSeq": 42 }`：号不超过它的消息都拿掉，之后推来的也不收；补拉、拉消息的结果里也带 `clearedSeq` |
-| `read.receipt` | 私聊、小群、频道或话题里有人读到了新位置（`POST /api/conversations/{id}/read` 让 `last_read_seq` 变大才发；标为未读往回退、发消息时自己读到自己那条都不发；显示为离线时读的不发，换回来再打开那个会话才发） | 会话里其他在职成员，显示为离线的除外（读的人自己的设备收 `read.updated`） | 有 / 无 | `{ "userId": "…", "lastReadSeq": 42 }`；`conversationId` 在事件外层 |
-| `typing` | 会话里有人开始或停止打字（`POST /api/conversations/{id}/typing`）：打字时客户端每 3 秒左右报一次，服务器同一个人同一个会话 2 秒内只推一次；显示为离线的人不推；清空输入框、发出去以后报一次停了。不存库，不带打的内容，不记日志 | 会话里其他在职的成员（打字的人自己的设备不收） | 无 / 无 | `{ "userId": "…", "typing": true }`；`conversationId` 在事件外层。客户端 6 秒没再收到就收起，收到这个人的 `message.created` 也收起 |
+| `read.receipt` | 私聊、小群、频道或话题里有人读到了新位置（`POST /api/conversations/{id}/read` 让 `last_read_seq` 变大才发；标为未读往回退、发消息时自己读到自己那条都不发） | 会话里其他在职成员（读的人自己的设备收 `read.updated`） | 有 / 无 | `{ "userId": "…", "lastReadSeq": 42 }`；`conversationId` 在事件外层 |
+| `typing` | 会话里有人开始或停止打字（`POST /api/conversations/{id}/typing`）：打字时客户端每 3 秒左右报一次，服务器同一个人同一个会话 2 秒内只推一次；清空输入框、发出去以后报一次停了。不存库，不带打的内容，不记日志 | 会话里其他在职的成员（打字的人自己的设备不收） | 无 / 无 | `{ "userId": "…", "typing": true }`；`conversationId` 在事件外层。客户端 6 秒没再收到就收起，收到这个人的 `message.created` 也收起 |
 | `conversation.added` | 被加进一个会话（新私聊、被拉进频道或小群、新加入团队的默认频道，第一次打开「我的笔记」 `POST /api/chats/self` 时自己的各个设备也收到）；频道里开了新话题（频道所有成员），被拉进频道时频道下面的每个话题也各发一条（工作组除外）；频道主开了工作组（选进来的人和频道主，ADR-0035），被拉进工作组，频道主换人时新频道主进每个工作组也各发一条 | 被加入的人 | 有 / 无 | 完整的 Conversation（以收件人的视角） |
 | `conversation.updated` | 自己在某台设备上置顶、取消置顶、调整置顶顺序、改了这个会话的通知级别 | 自己的所有设备 | 有 / 无 | 完整的 Conversation（以收件人的视角） |
 | `chats.order` | 自己在某台设备上给「最近」排了顺序（`PUT /api/chats/recent-order`），或者回到按时间排（`DELETE`，本来就没排过不发） | 自己的所有设备 | 无 / 无 | `{ "ids": [...] }`：「最近」现在从上到下的手动顺序，照这个把 `recentPosition` 编成 1..n、别的清空、列表里的取消置顶；空数组就是回到按时间排。`conversationId` 为 null |

@@ -16,7 +16,7 @@ import {
 import { ConversationAvatar } from '../../chat/ConversationAvatar'
 import { useSendTargets } from '../../chat/sendTargets'
 import { uuid } from '../../lib/uuid'
-import { Avatar } from '../../ui/Avatar'
+import { PersonAvatar } from '../../chat/PersonAvatar'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
 import { ErrorNotice } from '../../ui/ErrorNotice'
@@ -151,7 +151,7 @@ export function MoveDialog({ items, onClose }: { items: DriveItem[]; onClose: ()
 const targetKey = (x: Pick<ShareTarget, 'type' | 'id'>) => `${x.type}:${x.id}`
 
 function TargetIcon({ target }: { target: ShareTarget }) {
-  if (target.type === 'user') return <Avatar name={target.name} seed={target.id} src={target.avatarUrl} size={32} />
+  if (target.type === 'user') return <PersonAvatar name={target.name} userId={target.id} src={target.avatarUrl} size={32} />
   return (
     <span className="pick-icon drive-group-icon" aria-hidden="true">
       {target.type === 'department' ? <BuildingIcon width={16} height={16} /> : <UsersIcon width={16} height={16} />}

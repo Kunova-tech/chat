@@ -1121,6 +1121,7 @@ export const en: Messages = {
     editImage: 'Edit this picture and send it',
     editImageFailed: "Couldn't download the picture. Try again later.",
     addCaption: 'Add a caption…',
+    addCaptionThis: 'Caption for this one…',
     viewerYou: 'You',
     viewerTools: 'Picture actions',
     zoomIn: 'Zoom in',
@@ -2552,7 +2553,7 @@ export const en: Messages = {
     brb: 'Be right back',
     away: 'Appear away',
     offline: 'Appear offline',
-    offlineHint: 'Colleagues see you as offline and can’t see when you’ve read or are typing. You can’t see who has read yours either',
+    offlineHint: 'Colleagues see you as offline, but still see when you’ve read or are typing',
     failed: 'Couldn’t set your status. Try again.',
   },
   subtopics: {
