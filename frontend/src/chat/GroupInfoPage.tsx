@@ -17,6 +17,7 @@ import { GroupIconEditor } from './GroupIconEditor'
 import { conversationTitle, usePeopleMap } from './names'
 import { AddToGroupDialog } from './NewChatDialog'
 import { presenceDotClass, presenceLabel, useStatusOf } from './presence'
+import { useLastSeenTexts } from './usePresenceText'
 import { PersonCard } from './PersonCard'
 
 /** 群名最长多少字，和服务器一样 */
@@ -80,6 +81,7 @@ function GroupInfoBody({ conversation: c, onPerson }: { conversation: Conversati
   const me = useMe().data!
   const members = usePeopleMap(c.teamId)
   const statusOf = useStatusOf()
+  const lastSeenOf = useLastSeenTexts()
   const roles = groupRoles(c, me.id)
   // 正在改的群名，和开始改时的群名；没在改是 null，输入框跟着最新的群名走
   const [draft, setDraft] = useState<{ text: string; base: string } | null>(null)
@@ -247,12 +249,15 @@ function GroupInfoBody({ conversation: c, onPerson }: { conversation: Conversati
                   <Avatar name={label} seed={id} size={36} src={person?.avatarUrl} />
                   {person?.active !== false && <span className={presenceDotClass(status)} aria-hidden="true" />}
                 </span>
-                <span className="group-member-name name-clip" title={label}>
-                  {label}
-                  {id === me.id && t('common.you')}
-                  {person?.active !== false && status !== 'offline' && (
-                    <span className="visually-hidden">{presenceLabel(status, t)}</span>
-                  )}
+                <span className="group-member-lines">
+                  <span className="group-member-name name-clip" title={label}>
+                    {label}
+                    {id === me.id && t('common.you')}
+                    {person?.active !== false && status !== 'offline' && (
+                      <span className="visually-hidden">{presenceLabel(status, t)}</span>
+                    )}
+                  </span>
+                  {person?.active !== false && id !== me.id && lastSeenOf(id) && <span className="group-member-seen name-clip">{lastSeenOf(id)}</span>}
                 </span>
                 {badge && (
                   <span className={id === roles.ownerId ? 'group-member-badge group-owner-badge' : 'group-member-badge'}>{badge}</span>

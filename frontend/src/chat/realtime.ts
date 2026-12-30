@@ -10,6 +10,7 @@ import {
   conversationLists,
   dropConversation,
   findConversation,
+  allLastSeenKey,
   lastSeenKey,
   listKeyOf,
   mergeRead,
@@ -59,6 +60,8 @@ export const useConnection = create<{ status: ConnectionStatus }>()(() => ({ sta
 let client: Client | null = null
 /** 我现在是不是离开（lib/activity.ts 算的），和这条连接上最后报给服务器的值 */
 let away = false
+/** 离开时：最后一次在用是什么时候 */
+let activeAt = 0
 /** 屏幕上打开着的会话（MessageList 告诉的）。窗口不在前台时不算在看，见 viewingNow */
 let shown: string | null = null
 let reported: { away: boolean; viewing: string | null } = { away: false, viewing: null }
@@ -66,7 +69,8 @@ let reported: { away: boolean; viewing: string | null } = { away: false, viewing
 let seq = 0
 
 /** 报我的离开状态：只在连着、且和这条连接上报过的不一样时才发。没连上时记住，连上后再发 */
-export function reportAway(next: boolean) {
+export function reportAway(next: boolean, since = Date.now()) {
+  if (next && !away) activeAt = since
   away = next
   sendPresence()
 }
@@ -91,8 +95,19 @@ function sendPresence() {
   const viewing = viewingNow()
   if (!client?.connected || (away === reported.away && viewing === reported.viewing)) return
   seq += 1
-  client.publish({ destination: '/app/presence', body: JSON.stringify({ away, viewing, seq }) })
+  const idle = away ? { idleMs: Math.max(0, Math.round(Date.now() - activeAt)) } : {}
+  client.publish({ destination: '/app/presence', body: JSON.stringify({ away, viewing, seq, ...idle }) })
   reported = { away, viewing }
+}
+
+let lastSeenTimer: ReturnType<typeof setTimeout> | undefined
+/** 成员名单的「最后在线」重新拉：等一秒合并成一次，服务器更新时大家一起断开、连上，不会每个人拉一遍 */
+function refreshLastSeenList(queryClient: QueryClient) {
+  if (lastSeenTimer) return
+  lastSeenTimer = setTimeout(() => {
+    lastSeenTimer = undefined
+    void queryClient.invalidateQueries({ queryKey: allLastSeenKey })
+  }, 1000)
 }
 
 /** 服务器每隔这么久发一次心跳（两边约好的），连着的话最多隔这么久总能收到点东西 */
@@ -248,6 +263,8 @@ export function stopRealtime() {
   window.removeEventListener('focus', sendPresence)
   window.removeEventListener('blur', sendPresence)
   window.clearTimeout(resumeTimer)
+  clearTimeout(lastSeenTimer)
+  lastSeenTimer = undefined
   hiddenAt = null
   quietClose = false
   void client?.deactivate()
@@ -549,7 +566,8 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       patchConversation(queryClient, event.conversationId, (c) => ({ ...c, ownerId, adminIds, managePolicy }))
       return
     }
-    case 'presence.changed':
+    case 'presence.changed': {
+      const before = queryClient.getQueryData<PresenceMap>(presenceKey)?.[event.data.userId]
       queryClient.setQueryData<PresenceMap>(presenceKey, (presence) => {
         if (!presence) return presence
         const { userId, online } = event.data
@@ -558,11 +576,19 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
         const { [userId]: _, ...rest } = presence
         return status === 'offline' ? rest : { ...rest, [userId]: status }
       })
-      // 刚下线：资料卡上的「最后在线」换成新的时间
-      if ((event.data.status ?? (event.data.online ? 'online' : 'offline')) === 'offline') {
-        void queryClient.invalidateQueries({ queryKey: lastSeenKey(event.data.userId) })
+      // 刚离开、刚下线、刚设了忙碌这些：「最后在线」换成新的时间
+      const now = event.data.status ?? (event.data.online ? 'online' : 'offline')
+      if (now !== 'online') {
+        const { userId } = event.data
+        void queryClient.invalidateQueries({ queryKey: lastSeenKey(userId) })
+        // 成员名单上的先当作刚刚（本来不是在线的不动），免得闪一下很久以前的旧时间；准的时间一会儿一起拉
+        if (before === 'online') {
+          queryClient.setQueryData<Record<string, string>>(allLastSeenKey, (all) => all && { ...all, [userId]: new Date().toISOString() })
+        }
+        refreshLastSeenList(queryClient)
       }
       return
+    }
     case 'presence.chosen':
       queryClient.setQueryData(myPresenceKey, event.data.status)
       return

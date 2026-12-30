@@ -2,6 +2,8 @@ package app.chat.realtime.internal;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -40,5 +42,19 @@ class LastSeenRepository {
             .query(java.sql.Timestamp.class)
             .optional()
             .map(java.sql.Timestamp::toInstant);
+    }
+
+    /** 这些人各自的最后在线，没记过的不在里面。 */
+    Map<UUID, Instant> findAll(Collection<UUID> userIds) {
+        var found = new HashMap<UUID, Instant>();
+        if (userIds.isEmpty()) {
+            return found;
+        }
+        jdbc.sql("SELECT user_id, seen_at FROM last_seen WHERE user_id IN (:users)")
+            .param("users", userIds)
+            .query((rs, i) -> Map.entry(rs.getObject("user_id", UUID.class), rs.getTimestamp("seen_at").toInstant()))
+            .list()
+            .forEach(e -> found.put(e.getKey(), e.getValue()));
+        return found;
     }
 }

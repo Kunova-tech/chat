@@ -93,6 +93,10 @@ class CompanyIsolationTests extends IntegrationTest {
 
         assertThat(ann.client().get("/api/presence/" + bob.id() + "/last-seen").status()).isEqualTo(404);
         assertThat(bea.client().get("/api/presence/" + bob.id() + "/last-seen").status()).isEqualTo(200);
+        // 断开连接后时间是稍后才记的，等同公司的人看到了，再看别的公司的人看不到
+        org.awaitility.Awaitility.await().untilAsserted(() ->
+            assertThat(bea.client().get("/api/presence/last-seen").json().has(bob.id())).isTrue());
+        assertThat(ann.client().get("/api/presence/last-seen").json().has(bob.id())).isFalse();
         assertThat(ann.client().get("/api/calendar/availability/" + bob.id()).status()).isEqualTo(404);
         assertThat(bea.client().get("/api/calendar/availability/" + bob.id()).status()).isEqualTo(200);
         assertThat(ann.client().download(avatarUrl).statusCode()).isEqualTo(404);

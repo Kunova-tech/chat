@@ -5,6 +5,7 @@ import { groupRoles } from '../api/chats'
 import type { Conversation } from '../api/types'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { PersonAvatar } from './PersonAvatar'
+import { useLastSeenTexts } from './usePresenceText'
 import { UserPlusIcon, UsersIcon } from '../ui/icons'
 import { Sheet } from '../ui/Sheet'
 import { ConvoMenu, type ConvoMenuItem } from './ConvoMenu'
@@ -24,6 +25,7 @@ export function GroupPeopleButton({ conversation: c, onAdd }: { conversation: Co
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null)
   const [sheet, setSheet] = useState(false)
   const [cardFor, setCardFor] = useState<string | null>(null)
+  const lastSeenOf = useLastSeenTexts(menuAt !== null || sheet)
 
   const nameOf = (id: string) => members.get(id)?.displayName ?? t('chat.formerMember')
   const label = t('chat.groupMembers', { count: c.memberIds.length })
@@ -45,9 +47,12 @@ export function GroupPeopleButton({ conversation: c, onAdd }: { conversation: Co
       content: (
         <>
           <PersonAvatar name={nameOf(id)} userId={id} size={24} src={members.get(id)?.avatarUrl} active={members.get(id)?.active !== false} />
-          <span className="convo-menu-label name-clip">
-            {nameOf(id)}
-            {id === me.id && t('common.you')}
+          <span className="group-member-lines">
+            <span className="convo-menu-label name-clip">
+              {nameOf(id)}
+              {id === me.id && t('common.you')}
+            </span>
+            {members.get(id)?.active !== false && id !== me.id && lastSeenOf(id) && <span className="group-member-seen name-clip">{lastSeenOf(id)}</span>}
           </span>
         </>
       ),
@@ -103,9 +108,12 @@ export function GroupPeopleButton({ conversation: c, onAdd }: { conversation: Co
                 }}
               >
                 <PersonAvatar name={nameOf(id)} userId={id} size={28} src={members.get(id)?.avatarUrl} active={members.get(id)?.active !== false} />
-                <span className="name-clip">
-                  {nameOf(id)}
-                  {id === me.id && t('common.you')}
+                <span className="group-member-lines">
+                  <span className="name-clip">
+                    {nameOf(id)}
+                    {id === me.id && t('common.you')}
+                  </span>
+                  {members.get(id)?.active !== false && id !== me.id && lastSeenOf(id) && <span className="group-member-seen name-clip">{lastSeenOf(id)}</span>}
                 </span>
               </button>
             ))}

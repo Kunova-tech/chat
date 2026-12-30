@@ -40,14 +40,27 @@ class PresenceController {
 
     /**
      * 某个同事最后在线的时间（最后一个连接断开的时刻），资料卡上显示「最后在线 5 分钟前」。
-     * 还没记过（功能上线后没下线过）时 lastSeenAt 为空。只查得到同公司的在职同事，别的一律 404。
+     * 此刻正在用的就是现在。还没记过（功能上线后没下线过）时 lastSeenAt 为空。只查得到同公司的在职同事，别的一律 404。
      */
     @GetMapping("/api/presence/{userId}/last-seen")
     LastSeen lastSeen(@AuthenticationPrincipal CurrentUser user, @PathVariable UUID userId) {
         if (!users.colleaguesAmong(user.id(), Set.of(userId)).contains(userId)) {
             throw new ApiException(HttpStatus.NOT_FOUND, "not_found", "Not found");
         }
+        if (tracker.inUseAmong(Set.of(userId)).contains(userId)) {
+            return new LastSeen(Instant.now());
+        }
         return new LastSeen(lastSeen.find(userId).orElse(null));
+    }
+
+    /** 自己公司的在职同事各自最后在线的时间，群和频道的成员名单一次要一批；没记过的人不出现。 */
+    @GetMapping("/api/presence/last-seen")
+    Map<UUID, Instant> lastSeenAll(@AuthenticationPrincipal CurrentUser user) {
+        var colleagues = users.colleagueIds(user.id());
+        var seen = lastSeen.findAll(colleagues);
+        var now = Instant.now();
+        tracker.inUseAmong(colleagues).forEach(id -> seen.put(id, now));
+        return seen;
     }
 
     /** 自己公司现在在线的同事（在职账号里有 WebSocket 连接的，离开的也算；设了「显示为离线」的不算）。任何登录的人都能看。 */

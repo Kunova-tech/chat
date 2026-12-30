@@ -4360,13 +4360,27 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/MyPresence" }
         "400": { description: 不认识的状态（invalid_status） }
+  /api/presence/last-seen:
+    get:
+      tags: [teams]
+      summary: 自己公司的在职同事各自最后在线的时间（群和频道的成员名单一次要一批）
+      description: 时间的意思和 /api/presence/{userId}/last-seen 一样。还没记过的人不出现；此刻正在用的人是现在。
+      responses:
+        "200":
+          description: 用户 ID → 最后在线
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: { type: string, format: date-time }
   /api/presence/{userId}/last-seen:
     get:
       tags: [teams]
       summary: 某个同事最后在线的时间（资料卡上显示「最后在线 5 分钟前」）
       description: |
-        最后一个连接断开（变成离线）的时刻，或者在线时自己选了「显示为离线」的时刻；服务器关闭时还连着的人也记成那一刻。还没记过时 lastSeenAt 为 null。
-        人在线时这里是上一次下线的时间，前端只在他离线时显示。只查得到在职同事。
+        最后一次在用的时刻：变成离开时从多久没动往回算，在用时直接断开的是断开那一刻，自己选「显示为离开」「显示为离线」的是选的那一刻；
+        离开着的人再断开，时间不变。服务器关闭时还在用的人也记成那一刻。还没记过时 lastSeenAt 为 null。
+        设了忙碌、请勿打扰、马上回来的也按有没有在用算；此刻正在用的人是现在。只查得到在职同事。
       parameters:
         - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
       responses:

@@ -167,17 +167,28 @@ export function usePresenceOf(userId: string | undefined): PresenceStatus {
   return data ?? 'offline'
 }
 
+/** 全公司同事各自最后在线的时间（用户 id → 时间，没记过的不在里面）。成员名单用，一次拉完，不一个个问 */
+export const allLastSeenKey = ['presence', 'allLastSeen'] as const
+
+/** 忙碌、请勿打扰、马上回来的人还在不在用，没有事件说，看着的时候隔一会儿问一次 */
+const LAST_SEEN_POLL_MS = 30_000
+
+export function useAllLastSeen(enabled: boolean, live: boolean) {
+  return useQuery({ queryKey: allLastSeenKey, queryFn: () => api<Record<string, string>>('/api/presence/last-seen'), enabled, refetchInterval: live && LAST_SEEN_POLL_MS })
+}
+
 export const lastSeenKey = (userId: string) => ['presence', 'lastSeen', userId] as const
 
 /**
  * 某个同事最后在线的时间（资料卡上「最后在线 5 分钟前」）。没记过是 null。
  * 只在他离线时查；他下线时（presence.changed 变成 offline）这里会重新拉
  */
-export function useLastSeen(userId: string, enabled: boolean) {
+export function useLastSeen(userId: string, enabled: boolean, live = false) {
   return useQuery({
     queryKey: lastSeenKey(userId),
     queryFn: () => api<{ lastSeenAt: string | null }>(`/api/presence/${userId}/last-seen`).then((r) => r.lastSeenAt),
     enabled,
+    refetchInterval: live && LAST_SEEN_POLL_MS,
   })
 }
 

@@ -165,10 +165,10 @@ describe('profile cards and group info', () => {
     expect(await within(card).findByText('已复制')).toBeInTheDocument()
   })
 
-  it('away: a colleague who stepped away shows a yellow dot and 离开 in the list, the header and the card', async () => {
+  it('away: a colleague who stepped away shows a yellow dot, and the header and card say when they were last active', async () => {
     renderAt('/chat/c/c1', backend([chat({})], [], { u2: 'away' }))
 
-    await waitFor(() => expect(document.querySelector('.convo-sub')).toHaveTextContent('离开'))
+    await waitFor(() => expect(document.querySelector('.convo-sub')).toHaveTextContent('最后在线：5 分钟前'))
     // 左栏：黄点，读屏软件读到「离开」，不只靠颜色
     const item = await screen.findByRole('link', { name: /王芳，离开/ })
     expect(item.querySelector('.presence-dot')).toHaveClass('is-away')
@@ -176,7 +176,7 @@ describe('profile cards and group info', () => {
 
     fireEvent.click(document.querySelector<HTMLElement>('.convo-title-button')!)
     const card = await screen.findByRole('dialog')
-    expect(await within(card).findByText('离开')).toBeInTheDocument()
+    expect(await within(card).findByText('最后在线：5 分钟前')).toBeInTheDocument()
   })
 
   it('messageDot: the avatar next to a colleague message has the same presence dot as the list, mine has none', async () => {
