@@ -7,6 +7,7 @@ import { departmentLabel } from '../profile/details'
 import { Avatar } from '../ui/Avatar'
 import { displayName, type MemberMap } from './names'
 import { presenceDotClass, presenceLabel, useStatusOf } from './presence'
+import { useLastSeenTexts } from './usePresenceText'
 
 /** 在线的排前面：在线、忙碌、请勿打扰、马上回来、离开，最后是离线 */
 const RANK: Record<PresenceStatus, number> = { online: 0, busy: 1, dnd: 2, brb: 3, away: 4, offline: 5 }
@@ -16,7 +17,7 @@ type GroupKey = 'leads' | 'owner' | 'admins' | 'members'
 /**
  * 详情面板里的成员（2026-12 照「频道页」草图）：按角色分组，组名后面写人数；
  * 频道分「负责人」（团队里的 admin）和「成员」，群分「群主」「管理员」「成员」。
- * 每组里在线的在前，离线的放最后、颜色淡一点。名字下面一行：不是「在线」的写状态（忙碌、请勿打扰、离开…），在线的写部门。
+ * 每组里在线的在前，离线的放最后、颜色淡一点。名字下面一行：不是「在线」的写状态（忙碌、请勿打扰、离开…，离线的写最后在线时间），在线的写部门。
  * limit：一共最多列几个（多的去群信息 / 管理频道页看），每组按顺序截
  */
 export function MemberGroups({ conversation: c, members, limit, onOpen }: {
@@ -28,6 +29,7 @@ export function MemberGroups({ conversation: c, members, limit, onOpen }: {
   const { t, i18n } = useTranslation()
   const me = useMe().data!
   const statusOf = useStatusOf()
+  const lastSeenOf = useLastSeenTexts()
   const team = useMembers(c.teamId ?? '', c.teamId !== null)
 
   // 名单还在加载时先不列，免得闪一下「已离开的成员」
@@ -66,7 +68,7 @@ export function MemberGroups({ conversation: c, members, limit, onOpen }: {
               const status = statusOf(id)
               const person = members.get(id)
               const dept = departmentLabel(person?.department, i18n.language)
-              const sub = status !== 'online' ? presenceLabel(status, t) : dept
+              const sub = status !== 'online' ? (person?.active !== false && id !== me.id && lastSeenOf(id)) || presenceLabel(status, t) : dept
               return (
                 <li key={id}>
                   <button

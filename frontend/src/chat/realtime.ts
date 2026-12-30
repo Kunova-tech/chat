@@ -10,6 +10,7 @@ import {
   conversationLists,
   dropConversation,
   findConversation,
+  allLastSeenKey,
   lastSeenKey,
   listKeyOf,
   mergeRead,
@@ -561,6 +562,9 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
       // 刚下线：资料卡上的「最后在线」换成新的时间
       if ((event.data.status ?? (event.data.online ? 'online' : 'offline')) === 'offline') {
         void queryClient.invalidateQueries({ queryKey: lastSeenKey(event.data.userId) })
+        // 成员名单上的：就是刚刚，不用为一个人把全公司的重新拉一遍
+        const { userId } = event.data
+        queryClient.setQueryData<Record<string, string>>(allLastSeenKey, (all) => all && { ...all, [userId]: new Date().toISOString() })
       }
       return
     case 'presence.chosen':

@@ -1,6 +1,6 @@
 import { QueryClient, QueryObserver } from '@tanstack/react-query'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chatsKey, lastSeenKey, myPresenceKey, presenceKey, readsKey, type PresenceMap } from '../api/conversations'
+import { allLastSeenKey, chatsKey, lastSeenKey, myPresenceKey, presenceKey, readsKey, type PresenceMap } from '../api/conversations'
 
 // 假的 STOMP 客户端：记下配置和发出去的帧，测试里手动触发连上 / 断开
 const fake = vi.hoisted(() => {
@@ -205,10 +205,14 @@ describe('presence.changed', () => {
   it('going offline refreshes that person last-seen time, going away does not', () => {
     const qc = new QueryClient()
     qc.setQueryData(lastSeenKey('u2'), '2026-12-07T07:00:00Z')
+    qc.setQueryData(allLastSeenKey, { u2: '2020-01-01T00:00:00Z', u3: '2020-01-01T00:00:00Z' })
     handle(qc, 'u1', event({ userId: 'u2', online: true, status: 'away' }))
     expect(qc.getQueryState(lastSeenKey('u2'))?.isInvalidated).toBe(false)
     handle(qc, 'u1', event({ userId: 'u2', online: false, status: 'offline' }))
     expect(qc.getQueryState(lastSeenKey('u2'))?.isInvalidated).toBe(true)
+    const all = qc.getQueryData<Record<string, string>>(allLastSeenKey)!
+    expect(Date.now() - Date.parse(all.u2)).toBeLessThan(5000)
+    expect(all.u3).toBe('2020-01-01T00:00:00Z')
   })
 
   it('an event without status (older server) falls back to online', () => {

@@ -220,6 +220,7 @@ class PresenceStatusTests extends IntegrationTest {
         var path = "/api/presence/" + annId + "/last-seen";
         assertThat(ben.get(path).status()).isEqualTo(200);
         assertThat(ben.get(path).json().path("lastSeenAt").isNull()).isTrue();
+        assertThat(ben.get("/api/presence/last-seen").json().has(annId.toString())).isFalse();
 
         var before = java.time.Instant.now().minusSeconds(1);
         try (var benSocket = StompTestClient.connect(port, ben)) {
@@ -230,6 +231,9 @@ class PresenceStatusTests extends IntegrationTest {
         }
         var seen = java.time.Instant.parse(ben.get(path).json().path("lastSeenAt").asString());
         assertThat(seen).isAfter(before).isBefore(java.time.Instant.now().plusSeconds(1));
+        // 名单上一次要全部人的，时间一样
+        assertThat(java.time.Instant.parse(ben.get("/api/presence/last-seen").json().path(annId.toString()).asString())).isEqualTo(seen);
+        assertThat(client().get("/api/presence/last-seen").status()).isEqualTo(401);
 
         assertThat(ben.get("/api/presence/" + java.util.UUID.randomUUID() + "/last-seen").status()).isEqualTo(404);
         assertThat(client().get(path).status()).isEqualTo(401);

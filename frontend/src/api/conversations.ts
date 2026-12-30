@@ -167,6 +167,13 @@ export function usePresenceOf(userId: string | undefined): PresenceStatus {
   return data ?? 'offline'
 }
 
+/** 全公司同事各自最后在线的时间（用户 id → 时间，没记过的不在里面）。成员名单用，一次拉完，不一个个问 */
+export const allLastSeenKey = ['presence', 'allLastSeen'] as const
+
+export function useAllLastSeen(enabled: boolean) {
+  return useQuery({ queryKey: allLastSeenKey, queryFn: () => api<Record<string, string>>('/api/presence/last-seen'), enabled })
+}
+
 export const lastSeenKey = (userId: string) => ['presence', 'lastSeen', userId] as const
 
 /**

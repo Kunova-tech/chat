@@ -50,6 +50,12 @@ class PresenceController {
         return new LastSeen(lastSeen.find(userId).orElse(null));
     }
 
+    /** 自己公司的在职同事各自最后在线的时间，群和频道的成员名单一次要一批；没记过的人不出现。 */
+    @GetMapping("/api/presence/last-seen")
+    Map<UUID, Instant> lastSeenAll(@AuthenticationPrincipal CurrentUser user) {
+        return lastSeen.findAll(users.colleagueIds(user.id()));
+    }
+
     /** 自己公司现在在线的同事（在职账号里有 WebSocket 连接的，离开的也算；设了「显示为离线」的不算）。任何登录的人都能看。 */
     @GetMapping("/api/presence")
     Set<UUID> online(@AuthenticationPrincipal CurrentUser user) {

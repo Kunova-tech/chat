@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLastSeen, usePresence, type PresenceStatus } from '../api/conversations'
-import { lastSeenLabel, presenceLabel } from './presence'
+import { useAllLastSeen, useLastSeen, usePresence, type PresenceStatus } from '../api/conversations'
+import { lastSeenLabel, presenceLabel, useStatusOf } from './presence'
 
 /** 现在的时间，running 时每分钟更新一次 */
 export function useMinuteClock(running: boolean) {
@@ -26,4 +26,17 @@ export function usePresenceText(userId: string | undefined, status: PresenceStat
   const lastSeen = useLastSeen(userId ?? '', wanted).data
   const now = useMinuteClock(wanted && !!lastSeen)
   return wanted && lastSeen ? lastSeenLabel(lastSeen, t, now) : presenceLabel(status, t)
+}
+
+/** 成员名单用：离线的人「最后在线：5 分钟前」，每分钟更新；在线的、没记过的是 null。enabled 是 false（名单没打开）时不去查 */
+export function useLastSeenTexts(enabled = true) {
+  const { t } = useTranslation()
+  const statusOf = useStatusOf()
+  const wanted = usePresence().isSuccess && enabled
+  const all = useAllLastSeen(wanted).data
+  const now = useMinuteClock(wanted && !!all)
+  return (userId: string): string | null => {
+    const at = wanted && statusOf(userId) === 'offline' ? all?.[userId] : undefined
+    return at ? lastSeenLabel(at, t, now) : null
+  }
 }
