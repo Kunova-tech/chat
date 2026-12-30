@@ -185,31 +185,20 @@ class PresenceTrackerTests {
             sessionId, CloseStatus.NORMAL, userId::toString);
     }
 
-    /**
-     * 选「显示为离线」要像真的下线：本来看得到在线的，这一刻记进最后在线（不然资料卡上还是上一次下线的旧时间，一看就知道在隐身）。
-     * 本来就看不到在线的（没连着、已经隐身）不记，隐身以后断开也不记
-     */
+    /** 最后在线只看有没有在用：选状态本身不记，「显示为离线」的人用完断开照样记 */
     @Test
-    void choosingToLookOfflineIsRecordedLikeReallyLeaving() {
+    void lookingOfflineStillRecordsRealUse() {
         var lastSeen = mock(LastSeenRepository.class);
         var tracker = new PresenceTracker(directory(), (userIds, event) -> { }, lastSeen, PresenceChoices.inMemory());
         try {
-            tracker.choose(ann, PresenceChoices.Choice.OFFLINE); // 没连着
-            tracker.connected(connectedEvent(ann, "s1")); // 隐身着连上
-            tracker.choose(ann, PresenceChoices.Choice.OFFLINE); // 已经隐身
-            tracker.choose(ann, null);
+            tracker.connected(connectedEvent(ann, "s1"));
+            tracker.choose(ann, PresenceChoices.Choice.OFFLINE);
             verify(lastSeen, never()).record(any(), any());
-
-            tracker.choose(ann, PresenceChoices.Choice.OFFLINE);
-            verify(lastSeen, times(1)).record(eq(ann), any());
-
-            // 忙碌、离开也看得到在线
-            tracker.choose(ann, PresenceChoices.Choice.BUSY);
-            tracker.choose(ann, PresenceChoices.Choice.OFFLINE);
-            verify(lastSeen, times(2)).record(eq(ann), any());
+            assertThat(tracker.inUseAmong(List.of(ann, ben))).containsExactly(ann);
 
             tracker.disconnected(disconnectedEvent(ann, "s1"));
-            verify(lastSeen, times(2)).record(eq(ann), any());
+            verify(lastSeen, times(1)).record(eq(ann), any());
+            assertThat(tracker.inUseAmong(List.of(ann))).isEmpty();
         } finally {
             tracker.shutdown();
         }
@@ -292,16 +281,17 @@ class PresenceTrackerTests {
         }
     }
 
-    /** 服务器关的时候记还连着的人的最后在线时间，但「显示为离线」的不记：和平时断开一样 */
+    /** 服务器关的时候记还在用的人的最后在线时间，「显示为离线」的也记；离开着的不记 */
     @Test
-    void shuttingDownDoesNotGiveAwayPeopleShownAsOffline() {
+    void shuttingDownRecordsEveryoneStillActive() {
         var lastSeen = mock(LastSeenRepository.class);
         var tracker = new PresenceTracker(directory(), (userIds, event) -> { }, lastSeen, PresenceChoices.inMemory());
         tracker.connected(connectedEvent(ann, "s1"));
         tracker.connected(connectedEvent(ben, "s2"));
         tracker.choose(ann, PresenceChoices.Choice.OFFLINE);
+        tracker.report(ben::toString, "s2", true, null, 1L, java.time.Duration.ZERO);
         tracker.shutdown();
-        org.mockito.Mockito.verify(lastSeen).recordAll(org.mockito.ArgumentMatchers.eq(java.util.Set.of(ben)),
+        org.mockito.Mockito.verify(lastSeen).recordAll(org.mockito.ArgumentMatchers.eq(java.util.Set.of(ann)),
             org.mockito.ArgumentMatchers.any());
     }
 

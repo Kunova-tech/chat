@@ -5,7 +5,7 @@ import { useAllLastSeen, useLastSeen, usePresence, type PresenceStatus } from '.
 import { lastSeenLabel, presenceLabel, useStatusOf } from './presence'
 
 /** 自己设的、状态本身要写出来的：人可能正在用，也可能不在 */
-const chosen = (status: PresenceStatus | undefined) => status === 'busy' || status === 'dnd' || status === 'brb'
+const chosen = (status: PresenceStatus) => status === 'busy' || status === 'dnd' || status === 'brb'
 
 /** 除了在线，都写最后在线时间（用户 2026-12-30 定的，统一）：离开、离线只写时间，忙碌这些写「忙碌 · 最后在线：5 分钟前」 */
 const withLastSeen = (status: PresenceStatus, at: string, t: TFunction, now: Date) =>
@@ -31,7 +31,7 @@ export function usePresenceText(userId: string | undefined, status: PresenceStat
   // 在线名单还没拉到时谁都像离线：等拉到了再查，免得在线的人闪一下「最后在线」
   const known = usePresence().isSuccess
   const wanted = enabled && known && status !== 'online' && userId !== undefined
-  const lastSeen = useLastSeen(userId ?? '', wanted, chosen(status)).data
+  const lastSeen = useLastSeen(userId ?? '', wanted).data
   const now = useMinuteClock(wanted && !!lastSeen)
   return wanted && lastSeen ? withLastSeen(status, lastSeen, t, now) : presenceLabel(status, t)
 }
@@ -40,9 +40,8 @@ export function usePresenceText(userId: string | undefined, status: PresenceStat
 export function useLastSeenTexts(enabled = true) {
   const { t } = useTranslation()
   const statusOf = useStatusOf()
-  const presence = usePresence()
-  const wanted = presence.isSuccess && enabled
-  const all = useAllLastSeen(wanted, Object.values(presence.data ?? {}).some(chosen)).data
+  const wanted = usePresence().isSuccess && enabled
+  const all = useAllLastSeen(wanted).data
   const now = useMinuteClock(wanted && !!all)
   return (userId: string): string | null => {
     const status = statusOf(userId)

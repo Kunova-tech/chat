@@ -243,30 +243,27 @@ class PresenceStatusTests extends IntegrationTest {
         return java.time.Instant.parse(viewer.get("/api/presence/" + userId + "/last-seen").json().path("lastSeenAt").asString());
     }
 
-    /** 选「显示为离线」不露馅：同事看到的最后在线是选的那一刻，不是上一次下线的旧时间；之后隐身着关掉网页，时间不再变 */
+    /** 「显示为离线」只是看着不在线，最后在线是真的：正在用就是现在，没动了停在最后一次在用，再用又是新的 */
     @Test
-    void lookingOfflineShowsTheMomentItWasChosen() throws Exception {
+    void lookingOfflineStillShowsTheRealLastSeen() throws Exception {
         var ann = employee("Ann");
         var ben = employee("Ben");
         var annId = idOf(ann);
-        try (var benSocket = StompTestClient.connect(port, ben)) {
-            try (var annSocket = StompTestClient.connect(port, ann)) {
-                assertStatus(nextPresence(benSocket, annId), "online");
-            }
-            assertStatus(nextPresence(benSocket, annId), "offline");
-            var lastTime = lastSeen(ben, annId);
-
-            java.time.Instant chosen;
-            try (var annSocket = StompTestClient.connect(port, ann)) {
-                assertStatus(nextPresence(benSocket, annId), "online");
-                ann.put("/api/me/presence", Map.of("status", "offline"));
-                assertThat(statusOf(ben, annId)).isNull();
-                chosen = lastSeen(ben, annId);
-                assertThat(chosen).isAfter(lastTime);
-            }
-            awaitSessions(annId, 0);
-            assertThat(lastSeen(ben, annId)).isEqualTo(chosen);
+        ann.put("/api/me/presence", Map.of("status", "offline"));
+        try (var annSocket = StompTestClient.connect(port, ann)) {
+            org.awaitility.Awaitility.await().untilAsserted(() ->
+                assertThat(lastSeen(ben, annId)).isAfter(java.time.Instant.now().minusSeconds(5)));
+            assertThat(statusOf(ben, annId)).isNull();
+            annSocket.send("/app/presence", Map.of("away", true, "seq", SEQ.incrementAndGet(), "idleMs", 600_000));
+            org.awaitility.Awaitility.await().untilAsserted(() ->
+                assertThat(lastSeen(ben, annId)).isBefore(java.time.Instant.now().minusSeconds(590)));
+            report(annSocket, false);
+            org.awaitility.Awaitility.await().untilAsserted(() ->
+                assertThat(lastSeen(ben, annId)).isAfter(java.time.Instant.now().minusSeconds(5)));
         }
+        awaitSessions(annId, 0);
+        assertThat(lastSeen(ben, annId)).isAfter(java.time.Instant.now().minusSeconds(30));
+        assertThat(statusOf(ben, annId)).isNull();
     }
 
     /** 离开的人也看得到最后在线：从最后一次在用算起；离开着关掉、或者重连后又报离开，都不会变成「刚刚」 */
@@ -293,13 +290,6 @@ class PresenceStatusTests extends IntegrationTest {
                 annSocket.send("/app/presence", Map.of("away", true, "seq", SEQ.incrementAndGet(), "idleMs", hour + 60_000));
                 assertStatus(nextPresence(benSocket, annId), "away");
                 assertThat(lastSeen(ben, annId)).isEqualTo(active);
-
-                // 自己选「显示为离开」：从选的那一刻算
-                ann.put("/api/me/presence", Map.of("status", "auto"));
-                report(annSocket, false);
-                assertStatus(nextPresence(benSocket, annId), "online");
-                ann.put("/api/me/presence", Map.of("status", "away"));
-                assertThat(lastSeen(ben, annId)).isAfter(java.time.Instant.now().minusSeconds(30));
             }
         }
     }
@@ -321,13 +311,13 @@ class PresenceStatusTests extends IntegrationTest {
             assertThat(statusOf(ben, annId)).isEqualTo("busy");
             assertThat(java.time.Instant.parse(ben.get("/api/presence/last-seen").json().path(annId).asString())).isEqualTo(active);
 
-            // 「显示为离开」：之后又动了，同事也看不出来
-            report(annSocket, false);
+            // 换成「显示为离开」不动时间，又动了就是现在
             ann.put("/api/me/presence", Map.of("status", "away"));
-            var chosen = lastSeen(ben, annId);
-            assertThat(chosen).isAfter(active);
-            Thread.sleep(50);
-            assertThat(lastSeen(ben, annId)).isEqualTo(chosen);
+            assertThat(lastSeen(ben, annId)).isEqualTo(active);
+            report(annSocket, false);
+            org.awaitility.Awaitility.await().untilAsserted(() ->
+                assertThat(lastSeen(ben, annId)).isAfter(java.time.Instant.now().minusSeconds(5)));
+            assertThat(statusOf(ben, annId)).isEqualTo("away");
         }
     }
 

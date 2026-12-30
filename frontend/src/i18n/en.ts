@@ -2553,7 +2553,7 @@ export const en: Messages = {
     brb: 'Be right back',
     away: 'Appear away',
     offline: 'Appear offline',
-    offlineHint: 'Colleagues see you as offline, but still see when you’ve read or are typing',
+    offlineHint: 'Colleagues see you as offline, but still see your last seen time, read receipts and typing',
     failed: 'Couldn’t set your status. Try again.',
   },
   subtopics: {
