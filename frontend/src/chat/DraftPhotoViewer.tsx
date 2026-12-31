@@ -14,6 +14,7 @@ import { useConvoBounds } from './chatPane'
 import { ImageViewer, type ViewerInfo } from './ImageViewer'
 import { MentionList } from './MentionList'
 import { mentionQuery, type Suggestion } from './mentions'
+import { MAX_MESSAGE_CHARS } from './messageLimit'
 
 // 输入框里还没发的照片：整屏看、放大看细节，用的是看大图那一套（双指、滚轮放大，双击放大还原，放大后拖着看，左右翻，下拉关闭）。
 // 图片是选文件时就有的本地预览（blob:），不用等上传完；这里不新建地址，什么时候释放还是 attachmentDrafts 管
@@ -257,7 +258,7 @@ function PreviewFooter({ drafts, info, preview }: { drafts: AttachmentDraft[]; i
           value={caption}
           placeholder={t(drafts.length > 1 ? 'chat.addCaptionThis' : 'chat.addCaption')}
           aria-label={t('chat.addCaption')}
-          maxLength={4000}
+          maxLength={MAX_MESSAGE_CHARS}
           // 焦点由看图打开弹窗之后来放
           data-autofocus={preview.focusCaption || undefined}
           aria-autocomplete="list"

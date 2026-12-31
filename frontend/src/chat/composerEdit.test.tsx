@@ -66,6 +66,23 @@ function setup() {
 
 const input = () => screen.getByRole('combobox', { name: '发消息给 王芳' }) as HTMLTextAreaElement
 
+describe('the length limit', () => {
+  it('takes 20000 characters, one more turns sending off and shows the count', async () => {
+    await i18n.changeLanguage('zh')
+    stubViewport(false)
+    textDrafts.set('c1', '')
+    setup()
+    fireEvent.change(input(), { target: { value: '长'.repeat(20_000) } })
+    expect(screen.getByText('20000 / 20000 字')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '发送' })).toBeEnabled()
+    fireEvent.change(input(), { target: { value: '长'.repeat(20_001) } })
+    expect(screen.getByText('20001 / 20000 字')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '发送' })).toBeDisabled()
+    textDrafts.set('c1', '')
+    vi.unstubAllGlobals()
+  })
+})
+
 describe('editing a message in the composer', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('zh')

@@ -2380,7 +2380,7 @@ paths:
                 clientMsgId: { type: string, format: uuid }
                 body:
                   type: string
-                  maxLength: 4000
+                  maxLength: 20000
                   description: >-
                     纯文本，前端按文字显示，不解析 HTML。可以是空字符串，但这时至少要有一个附件（否则 400 validation_failed）。
                     图文穿插：正文里的 U+FFFC 是一张图片的位置，第 n 个对应 attachmentIds 里第 n 张图片（这些图排在附件最前）；
@@ -4045,7 +4045,7 @@ paths:
               type: object
               required: [body]
               properties:
-                body: { type: string, minLength: 1, maxLength: 4000 }
+                body: { type: string, minLength: 1, maxLength: 20000 }
                 mentionIds: { type: array, maxItems: 50, items: { type: string, format: uuid } }
                 mentionsAll: { type: boolean }
       responses:

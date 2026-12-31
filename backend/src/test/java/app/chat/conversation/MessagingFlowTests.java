@@ -301,6 +301,22 @@ class MessagingFlowTests extends IntegrationTest {
     }
 
     @Test
+    void messagesTakeUpTo20000Characters() throws Exception {
+        var t = team();
+        var channel = defaultChannel(t.admin(), t.id());
+        var longest = "长".repeat(20_000);
+        try (var memberSocket = StompTestClient.connect(port, t.member())) {
+            var sent = send(t.admin(), channel, UUID.randomUUID(), longest);
+            assertThat(sent.status()).isEqualTo(201);
+            assertThat(memberSocket.await("message.created").toString()).contains(longest); // 整条推得过去
+            var id = sent.json().path("id").asString();
+            assertThat(t.admin().patch("/api/messages/" + id, Map.of("body", "改".repeat(20_000))).status()).isEqualTo(200);
+            assertThat(t.admin().patch("/api/messages/" + id, Map.of("body", "改".repeat(20_001))).status()).isEqualTo(400);
+        }
+        assertThat(send(t.admin(), channel, UUID.randomUUID(), longest + "长").status()).isEqualTo(400);
+    }
+
+    @Test
     void htmlIsStoredAsPlainText() {
         var t = team();
         var channel = defaultChannel(t.admin(), t.id());
@@ -319,7 +335,7 @@ class MessagingFlowTests extends IntegrationTest {
             send(t.admin(), channel, secret);
             assertThat(memberSocket.await("message.created")).isNotNull();
         }
-        send(t.admin(), channel, UUID.randomUUID(), "x".repeat(4001)); // 超长被拒绝，也不能把内容写进日志
+        send(t.admin(), channel, UUID.randomUUID(), "x".repeat(20_001)); // 超长被拒绝，也不能把内容写进日志
         assertThat(output.getAll()).doesNotContain(secret).doesNotContain("xxxxxxxxxx");
     }
 

@@ -72,6 +72,7 @@ import { reportTyping } from './typing'
 import { DraftPhotoViewer } from './DraftPhotoViewer'
 import { MentionList } from './MentionList'
 import { mentionQuery, type Suggestion } from './mentions'
+import { MAX_MESSAGE_CHARS } from './messageLimit'
 import { InChatPane } from './InChatPane'
 import { useSendPreviewRequest } from './mediaSource'
 import { DraftVideoPreview, DraftVideoThumb } from './DraftVideo'
@@ -86,7 +87,7 @@ const VideoEditor = lazyPanel(() => import('./VideoEditor').then((m) => m.VideoE
 
 const NEW_FILE_ICONS: Record<NewFileKind, ReactNode> = { xlsx: <TableIcon />, docx: <FileTextIcon />, pptx: <SlidesIcon /> }
 
-const MAX = 4000
+const MAX = MAX_MESSAGE_CHARS
 const MAX_SUGGESTIONS = 8
 const NO_FILES: AttachmentDraft[] = []
 const NO_QUEUE: QueuedSend[] = []

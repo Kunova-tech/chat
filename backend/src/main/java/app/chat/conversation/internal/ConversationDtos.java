@@ -49,12 +49,15 @@ final class ConversationDtos {
     record AddMembersRequest(@NotEmpty @Size(max = 50) List<@NotNull UUID> userIds) {
     }
 
+    /** 一条消息最多几个字。和 messages 表的检查（V90）、前端 chat/messageLimit.ts 一起改。 */
+    static final int MAX_BODY = 20_000;
+
     /**
      * body 可以为空，但这时至少要有一个附件（在 MessageService 里检查）。
      * 带 stickerId 就是发贴纸：正文要为空、不能带附件。
      * linkPreview：正文里有网址时要不要带卡片，不写就是要（输入框里点了 × 就是 false）。
      */
-    record SendRequest(@NotNull UUID clientMsgId, @NotNull @Size(max = 4000) String body, UUID replyToId,
+    record SendRequest(@NotNull UUID clientMsgId, @NotNull @Size(max = MAX_BODY) String body, UUID replyToId,
                        @Size(max = 50) List<@NotNull UUID> mentionIds, Boolean mentionsAll,
                        @Size(max = 10) List<@NotNull UUID> attachmentIds, UUID stickerId, Boolean linkPreview,
                        @Valid FileQuoteRequest fileQuote, @Valid WorkCard workCard) {
@@ -117,7 +120,7 @@ final class ConversationDtos {
     record StickerInfo(UUID id, UUID packId, String url, int width, int height, String emoji) {
     }
 
-    record EditRequest(@NotBlank @Size(max = 4000) String body, @Size(max = 50) List<@NotNull UUID> mentionIds,
+    record EditRequest(@NotBlank @Size(max = MAX_BODY) String body, @Size(max = 50) List<@NotNull UUID> mentionIds,
                        Boolean mentionsAll) {
     }
 

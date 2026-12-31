@@ -1,5 +1,6 @@
 package app.chat.support;
 
+import jakarta.websocket.ContainerProvider;
 import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -23,6 +24,8 @@ import tools.jackson.databind.JsonNode;
 /** 一台设备的 WebSocket 连接：带着登录 Cookie 连上 /ws，订阅自己的事件队列，收到的事件放进队列里等测试取。 */
 public class StompTestClient implements AutoCloseable {
 
+    private static final int MAX_FRAME = 512 * 1024;
+
     private final BlockingQueue<JsonNode> events = new LinkedBlockingQueue<>();
     private final StompSession session;
 
@@ -43,7 +46,11 @@ public class StompTestClient implements AutoCloseable {
 
     private static StompTestClient connect(int port, ApiClient device, String origin, StompHeaders connectHeaders)
         throws Exception {
-        var stomp = new WebSocketStompClient(new StandardWebSocketClient());
+        // 这个客户端默认一帧最多收 8K 字，最长的消息收不下（浏览器没有这个限制）
+        var container = ContainerProvider.getWebSocketContainer();
+        container.setDefaultMaxTextMessageBufferSize(MAX_FRAME);
+        var stomp = new WebSocketStompClient(new StandardWebSocketClient(container));
+        stomp.setInboundMessageSizeLimit(MAX_FRAME);
         // 收到的事件按 JSON 读；sendRaw 发的原样字节走 ByteArrayMessageConverter
         stomp.setMessageConverter(new CompositeMessageConverter(
             List.of(new ByteArrayMessageConverter(), new JacksonJsonMessageConverter())));
