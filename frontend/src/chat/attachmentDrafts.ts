@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { ApiError } from '../api/client'
 import { MAX_FILE_BYTES, MAX_FILES, editVideo, fileUrl, uploadFile, type VideoEdit } from '../api/files'
-import type { Attachment, FileQuote, Message } from '../api/types'
+import type { Attachment, FileQuote, Message, WorkCard } from '../api/types'
 import { SINGLE_REQUEST_MAX } from '../api/uploads'
 import { uuid } from '../lib/uuid'
 import { isShellFile, type ShellFile, uploadShellFile } from '../native/shellUpload'
@@ -58,6 +58,7 @@ export interface OutgoingDraft {
   noLinkPreview?: boolean
   /** 引用的文件位置 */
   fileQuote?: FileQuote
+  workCard?: WorkCard
 }
 
 /**
@@ -184,8 +185,8 @@ function persist(conversationId: string) {
 function persistQueue() {
   if (!owner) return
   const items = Object.values(useAttachmentDrafts.getState().queued).flat()
-    .map(({ id, conversationId, text, replyTo, picked, pickedAll, fileQuote }): StoredQueuedSend => ({
-      id, conversationId, text, replyTo, picked, pickedAll, fileQuote,
+    .map(({ id, conversationId, text, replyTo, picked, pickedAll, fileQuote, workCard }): StoredQueuedSend => ({
+      id, conversationId, text, replyTo, picked, pickedAll, fileQuote, workCard,
     }))
   saveQueuedSends(owner, [...unrestored, ...items])
 }
@@ -545,6 +546,7 @@ function post(conversationId: string, message: OutgoingDraft, list: AttachmentDr
     attachments,
     ...(message.noLinkPreview ? { linkPreview: false } : {}),
     ...(message.fileQuote ? { fileQuote: message.fileQuote } : {}),
+    ...(message.workCard ? { workCard: message.workCard } : {}),
   }
   const clientMsgId = queued
     ? (send(conversationId, outgoing, { clientMsgId: queued.id, createdAt: queued.createdAt }), queued.id)

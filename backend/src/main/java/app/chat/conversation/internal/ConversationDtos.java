@@ -57,7 +57,20 @@ final class ConversationDtos {
     record SendRequest(@NotNull UUID clientMsgId, @NotNull @Size(max = 4000) String body, UUID replyToId,
                        @Size(max = 50) List<@NotNull UUID> mentionIds, Boolean mentionsAll,
                        @Size(max = 10) List<@NotNull UUID> attachmentIds, UUID stickerId, Boolean linkPreview,
-                       @Valid FileQuoteRequest fileQuote) {
+                       @Valid FileQuoteRequest fileQuote, @Valid WorkCard workCard) {
+    }
+
+    /**
+     * 跟着问题一起发的工作卡片（「问 Head」，ADR-0044）：发的时候那项工作的样子，由发的人的页面给，按原样存进消息，以后不跟着变。
+     * priority 是 urgent / important / normal，或者自己加的优先级的名字；status 是状态的代号，前端按界面语言显示。
+     */
+    record WorkCard(@NotNull UUID itemId, @NotBlank @Size(max = 200) String title, @NotBlank @Size(max = 60) String priority,
+                    @NotNull @Pattern(regexp = "#[0-9a-fA-F]{6}") String color,
+                    @NotNull @Pattern(regexp = "[a-zA-Z]{1,20}") String status,
+                    @NotNull @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}") String due,
+                    @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 5000) String content,
+                    @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 500) String returnReason,
+                    @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 20) List<@NotNull @Size(max = 200) String> files) {
     }
 
     /** 引用文件里的一个位置：version 是第几版（不写是最新的），page，或者 sheet 加 cell（「B2」） */
@@ -387,7 +400,8 @@ final class ConversationDtos {
                    Instant deletedAt, Instant createdAt, CallInfo call, SystemEvent systemEvent,
                    ForwardedFrom forwardedFrom, StickerInfo sticker, Instant editableUntil, Instant recallableUntil,
                    LinkPreview linkPreview,
-                   @JsonInclude(JsonInclude.Include.NON_NULL) FileQuote fileQuote) {
+                   @JsonInclude(JsonInclude.Include.NON_NULL) FileQuote fileQuote,
+                   @JsonInclude(JsonInclude.Include.NON_NULL) WorkCard workCard) {
 
         /** 发出后到这个时间为止还能编辑、撤回（服务器时间）。null：不能改（系统消息、已撤回）或不限时 */
         record Deadlines(Instant edit, Instant recall) {
@@ -402,7 +416,8 @@ final class ConversationDtos {
                 mentionIds == null ? List.of() : mentionIds, row.mentionsAll(),
                 reactions == null ? List.of() : reactions, attachments == null ? List.of() : attachments,
                 row.editedAt(), row.deletedAt(), row.createdAt(), row.callInfo(), row.systemEvent(),
-                row.forwardedFrom(), row.sticker(), deadlines.edit(), deadlines.recall(), linkPreview, fileQuote);
+                row.forwardedFrom(), row.sticker(), deadlines.edit(), deadlines.recall(), linkPreview, fileQuote,
+                row.workCard());
         }
     }
 

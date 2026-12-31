@@ -114,6 +114,10 @@ chat:
     # 有一样空着就是没有这个功能，部门照常在 chat 里管
     url: ${AIOS_URL:}
     key: ${AIOS_KEY:}
+  work:
+    # 「工作」（ADR-0044）：看和做 AIOS 派的工作。密钥和 AIOS 服务器上的 CHAT_WORK_KEY 一样，不是上面拿部门名单的那一把；空着就没有这一格
+    url: ${AIOS_URL:}
+    key: ${AIOS_WORK_KEY:}
   avatars:
     # 头像照片存放的目录（AvatarStorage）。正式环境放在文件卷里的 avatars 子目录，跟着文件一起备份
     root: ${CHAT_AVATARS_ROOT:./data/avatars}

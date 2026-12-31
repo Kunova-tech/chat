@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api, del, patch, post, put } from './client'
-import type { Conversation, LinkPreview, Message, MessagePage, NotifyLevel, PinnedMessage, PostPolicy, TopicPolicy } from './types'
+import type { Conversation, LinkPreview, Message, MessagePage, NotifyLevel, PinnedMessage, PostPolicy, TopicPolicy, WorkCard } from './types'
 
 export const conversationsKey = (teamId: string) => ['teams', teamId, 'conversations'] as const
 /** 我所在的私聊和小群（不属于任何团队） */
@@ -427,6 +427,8 @@ export interface Outgoing {
   linkPreview?: boolean
   /** 引用文件里的一个位置：第几页，或者哪张工作表的哪一格。要和字或附件一起发 */
   fileQuote?: { attachmentId: string; version?: number; page?: number; sheet?: string; cell?: string }
+  /** 「问 Head」带着的那项工作，规矩和 fileQuote 一样 */
+  workCard?: WorkCard
 }
 
 /** 输入框里贴了网址：服务器去抓网页，拿到了是卡片，拿不到是 null（204） */
@@ -436,7 +438,7 @@ export const fetchLinkPreview = async (url: string): Promise<LinkPreview | null>
 export const sendMessage = (conversationId: string, clientMsgId: string, message: Outgoing) =>
   post<Message>(`/api/conversations/${conversationId}/messages`, { clientMsgId, ...message })
 
-export const editMessage = (messageId: string, change: Omit<Outgoing, 'replyToId' | 'fileQuote'>) =>
+export const editMessage = (messageId: string, change: Omit<Outgoing, 'replyToId' | 'fileQuote' | 'workCard'>) =>
   patch<Message>(`/api/messages/${messageId}`, change)
 
 export const recallMessage = (messageId: string) => del<Message>(`/api/messages/${messageId}`)

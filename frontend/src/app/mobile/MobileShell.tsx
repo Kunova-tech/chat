@@ -5,6 +5,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { useMe } from '../../api/account'
 import { useActivityUnread } from '../../api/activity'
 import { useUnreadReleases } from '../../api/releases'
+import { useWorkSummary } from '../../api/work'
 import type { Team } from '../../api/types'
 import { IncomingCall } from '../../calls/IncomingCall'
 import { ConnectionBanner } from '../../chat/ConnectionBanner'
@@ -12,7 +13,7 @@ import { pullRefresh } from '../../chat/realtime'
 import { MyPresenceDot } from '../../chat/PresencePicker'
 import { Avatar } from '../../ui/Avatar'
 import { NEW_CHAT_EVENT } from '../../chat/ConversationList'
-import { ArrowLeftIcon, AtIcon, BellIcon, CalendarIcon, ChatIcon, MoreIcon, SearchIcon, SquarePenIcon, UsersIcon } from '../../ui/icons'
+import { ArrowLeftIcon, AtIcon, BellIcon, CalendarIcon, ChatIcon, ListChecksIcon, MoreIcon, SearchIcon, SquarePenIcon, UsersIcon } from '../../ui/icons'
 import { RailBadge } from '../RailBadge'
 import { UpdateBanner } from '../UpdateBanner'
 import { IosPushBanner } from '../../notifications/IosPushBanner'
@@ -161,12 +162,14 @@ function TabBar({ teams, active }: { teams: Team[]; active: MobileTab }) {
   const { t } = useTranslation()
   const unread = useRailUnread(teams)
   const activity = useActivityUnread()
+  const work = useWorkSummary()
   const teamsUnread = Object.values(unread.teams).reduce((sum, n) => sum + n, 0)
   // 「团队」：管理员一直有；员工要被加进团队才有
   const admin = useMe().data?.role === 'superadmin'
-  // 顺序和电脑竖栏一样：聊天、团队、日历、动态（电脑上还有「文件」，手机收在「更多」里）
+  // 顺序和电脑竖栏一样：聊天、工作（有 AIOS 账号才有）、团队、日历、动态（电脑上还有「文件」，手机收在「更多」里）
   const tabs: { tab: MobileTab; to: string; label: string; count: number; icon: ReactNode }[] = [
     { tab: 'chats', to: '/chat', label: t('mobile.tabs.chats'), count: unread.chats, icon: <ChatIcon /> },
+    ...(work.enabled ? [{ tab: 'work' as const, to: '/work', label: t('work.title'), count: work.unread, icon: <ListChecksIcon /> }] : []),
     ...(admin || teams.length > 0
       ? [{ tab: 'teams' as const, to: '/teams', label: t('mobile.tabs.teams'), count: teamsUnread, icon: <UsersIcon /> }]
       : []),

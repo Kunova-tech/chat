@@ -311,7 +311,7 @@ async function acceptFrom(request: Promise<Message>) {
   if (!outdated()) accept(message)
 }
 
-export async function edit(message: Message, change: Omit<Outgoing, 'replyToId' | 'fileQuote'>) {
+export async function edit(message: Message, change: Omit<Outgoing, 'replyToId' | 'fileQuote' | 'workCard'>) {
   await acceptFrom(editMessage(message.id, change))
 }
 
@@ -422,6 +422,7 @@ export function send(
     sticker: message.sticker ?? null,
     ...(message.linkPreview === false ? { noLinkPreview: true } : {}),
     ...(message.fileQuote ? { fileQuote: message.fileQuote } : {}),
+    ...(message.workCard ? { workCard: message.workCard } : {}),
     createdAt: options.createdAt ?? new Date().toISOString(),
     status: 'sending',
   }
@@ -509,6 +510,7 @@ async function attempt(p: PendingMessage): Promise<{ status: number; code: strin
       attachmentIds: p.attachments.map((a) => a.id),
       ...(p.sticker ? { stickerId: p.sticker.id } : {}),
       ...(p.noLinkPreview ? { linkPreview: false } : {}),
+      ...(p.workCard ? { workCard: p.workCard } : {}),
       ...(p.fileQuote?.attachment ? {
         fileQuote: { 
           attachmentId: p.fileQuote.attachment.id, version: p.fileQuote.version, page: p.fileQuote.page, sheet: p.fileQuote.sheet,

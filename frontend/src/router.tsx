@@ -1,7 +1,7 @@
 import { Suspense } from 'react'
 import { Navigate, type RouteObject } from 'react-router'
 import { AppShell } from './app/AppShell'
-import { AdminPage, PlatformPage } from './app/lazyPages'
+import { AdminPage, PlatformPage, WorkPage } from './app/lazyPages'
 import { RootLayout } from './app/RootLayout'
 import { GuestOnly, HomeRedirect, RequireAdminConsole, RequireAuth, RequirePlatformAdmin, RequireSuperadmin } from './app/guards'
 import { ActivityPage } from './activity/ActivityPage'
@@ -69,6 +69,8 @@ export const routes: RouteObject[] = [
           // 「团队」应用：手机是底部「团队」标签的页面；电脑上左边栏是团队列表，这里是还没打开频道时的空白
           { path: '/teams', element: <TeamsPage /> },
           { path: '/calendar', element: <CalendarPage /> },
+          // 「工作」：AIOS 派的工作（ADR-0044）。?item=<id> 打开一项，通知点开就是
+          { path: '/work', element: <Suspense fallback={null}><WorkPage /></Suspense> },
           // 「文件」：只有存进来的文件（我的文件、共享给我、团队文件），聊天里发的在各个聊天自己的「文件」里。
           // /files 和以前汇总聊天文件的那些地址（收到的、我发的、按同事看……）都去「我的文件」
           { path: '/files/*', element: <FilesHome /> },

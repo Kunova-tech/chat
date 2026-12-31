@@ -14,6 +14,13 @@ public final class FakeAios {
 
     public static final String KEY = "test-aios-key-0123456789-0123456789";
 
+    /** 「工作」用的另一把（ADR-0044） */
+    public static final String WORK_KEY = "test-work-key-0123456789-0123456789";
+
+    /** 后端替谁问了什么；person 是空的是后台自己问的 */
+    public record Asked(String method, String path, String person, String body) {
+    }
+
     public record Department(String id, String parentId, String name) {
     }
 
@@ -28,6 +35,9 @@ public final class FakeAios {
     /** 不是 200 时只回这个状态；body 不是空时原样回它 */
     private static volatile int status = 200;
     private static volatile String body;
+    /** 「工作」那边每个地址回什么（"GET /feed" → 状态和正文） */
+    private static final java.util.Map<String, java.util.Map.Entry<Integer, String>> WORK = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final List<Asked> ASKED = new java.util.concurrent.CopyOnWriteArrayList<>();
     private static final HttpServer SERVER = start();
 
     private FakeAios() {
@@ -48,6 +58,20 @@ public final class FakeAios {
                 }
                 exchange.close();
             });
+            server.createContext("/api/identity/work-chat", exchange -> {
+                var path = exchange.getRequestURI().getRawPath().substring("/api/identity/work-chat".length());
+                var query = exchange.getRequestURI().getRawQuery();
+                ASKED.add(new Asked(exchange.getRequestMethod(), query == null ? path : path + "?" + query,
+                    exchange.getRequestHeaders().getFirst("X-Work-Person"),
+                    new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+                var allowed = ("Bearer " + WORK_KEY).equals(exchange.getRequestHeaders().getFirst("Authorization"));
+                var answer = allowed ? WORK.getOrDefault(exchange.getRequestMethod() + " " + path, java.util.Map.entry(404, "{}"))
+                    : java.util.Map.entry(401, "{\"message\":\"work.chatKey\"}");
+                var bytes = answer.getValue().getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(answer.getKey(), bytes.length == 0 ? -1 : bytes.length);
+                exchange.getResponseBody().write(bytes);
+                exchange.close();
+            });
             server.start();
             return server;
         } catch (IOException e) {
@@ -63,6 +87,17 @@ public final class FakeAios {
         entities = List.of();
         status = 200;
         body = null;
+        WORK.clear();
+        ASKED.clear();
+    }
+
+    /** 「工作」：这样问的时候回这个。 */
+    public static void work(String methodAndPath, int code, Object answer) {
+        WORK.put(methodAndPath, java.util.Map.entry(code, answer == null ? "" : JSON.writeValueAsString(answer)));
+    }
+
+    public static List<Asked> asked() {
+        return List.copyOf(ASKED);
     }
 
     /** 这个集团现在有这些部门（换掉以前的；别的集团不动）。 */

@@ -8,6 +8,7 @@ import { CallRecordCard } from '../calls/CallRecordCard'
 import { Avatar } from '../ui/Avatar'
 import { AttachmentList } from './Attachments'
 import { FileQuoteCard } from './FileQuoteCard'
+import { WorkCardView } from '../work/WorkCardView'
 import { captionBelow } from './imageGallery'
 import { IMAGE_MARK, plainText } from './inlineImages'
 import { centerInList, flashMessage } from './flash'
@@ -672,7 +673,7 @@ function MessageItemView({
   // 链接卡片：撤回了、正文里已经没有网址（服务器还没来得及推新版本）就不画
   const showCard = !!m.linkPreview && !m.deletedAt && m.body.includes(m.linkPreview.url)
   const attachments = m.attachments ?? []
-  const bare = m.body === '' && ((!m.replyToId && !m.forwardedFrom && !m.fileQuote && attachments.length > 0) || !!m.sticker)
+  const bare = m.body === '' && ((!m.replyToId && !m.forwardedFrom && !m.fileQuote && !m.workCard && attachments.length > 0) || !!m.sticker)
   // 图片、视频的说明在它们下面
   const caption = captionBelow(m.body, attachments)
   // 链接卡片下面只有文字、或者最下面是图的说明时，时间跟在文字最后一行；还有附件的话在附件下面
@@ -791,6 +792,7 @@ function MessageItemView({
               <Quote conversationId={m.conversationId} replyToId={m.replyToId} preview={m.replyTo} members={members} />
             )}
             {m.fileQuote && !m.deletedAt && <FileQuoteCard quote={m.fileQuote} />}
+            {m.workCard && !m.deletedAt && <WorkCardView card={m.workCard} />}
           </>
         }
         mine={mine}

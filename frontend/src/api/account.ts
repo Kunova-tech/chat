@@ -11,6 +11,7 @@ import { applyWallpaper } from '../lib/wallpaper'
 import { forgetAttachmentDrafts, restoreAttachmentDrafts } from '../chat/attachmentDrafts'
 import { forgetReplyDrafts, keepReplyDraftsFor } from '../chat/replyDraft'
 import { forgetFileQuotes, keepFileQuotesFor } from '../chat/fileQuoteDraft'
+import { forgetWorkCards, keepWorkCardsFor } from '../work/workCard'
 import { forgetEditDrafts, keepEditDraftsFor } from '../chat/editDraft'
 
 export const meKey = ['me'] as const
@@ -38,6 +39,7 @@ export function adoptUser(userId: string) {
   keepTextDraftsFor(userId)
   keepReplyDraftsFor(userId)
   keepFileQuotesFor(userId)
+  keepWorkCardsFor(userId)
   keepEditDraftsFor(userId)
   void restoreAttachmentDrafts(userId)
   keepOutboxFor(userId)
@@ -143,6 +145,7 @@ export function useLogout() {
       forgetTextDrafts()
       forgetReplyDrafts()
       forgetFileQuotes()
+      forgetWorkCards()
       forgetEditDrafts()
       void forgetAttachmentDrafts()
       forgetOutbox()

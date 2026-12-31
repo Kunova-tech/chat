@@ -84,6 +84,8 @@ tags:
       动态（通知中心）：和我有关的事——被 @（频道、小群里 @所有人也算）、被回复、消息被点表情、被邀请参加日历事件、被加进团队。设计见 docs/superpowers/specs/2026-12-08-activity-feed-design.md。
       不存消息正文，列表按消息 id 现查（改了显示新的，撤回了 deleted 为 true）；我已经不在那个会话 / 团队里、事件已删除或看不到的条目不返回，也不算进未读数。
       别人的条目一律 404 activity_not_found。新条目和已读经 WebSocket 推 activity.created / activity.read（docs/events.md）。保留 30 天、每人最多 500 条。
+  - name: work
+    description: AIOS 派的工作（ADR-0044）
   - name: stickers
     description: |
       贴纸（ADR-0032）。每人一个「收藏」（不分包，最多 300 张，只有自己看得到）：点「＋」传图，或收藏聊天里看到的一张（复制一份）。
@@ -1720,7 +1722,7 @@ paths:
                 topic: { type: string, maxLength: 200, description: 去掉前后空格后最多 200 字；空白当作没有 }
                 isPrivate: { type: boolean, default: false, description: false 是标准频道（团队全员），true 是私密频道 }
                 memberIds: { type: array, items: { type: string, format: uuid }, maxItems: 200, description: 只对私密频道有用：除了自己还拉谁进来（团队里的人） }
-                icon: { type: [string, "null"], maxLength: 32, description: 频道的表情图标，一个表情；不带是默认的 #。图片图标建好以后用 PUT /api/conversations/{id}/icon 传 }
+                icon: { type: [string, "null"], maxLength: 32, description: "频道的表情图标，一个表情；不带是默认的 #。图片图标建好以后用 PUT /api/conversations/{id}/icon 传" }
       responses:
         "201":
           description: 已创建
@@ -2210,7 +2212,7 @@ paths:
               required: [name]
               properties:
                 name: { type: string, minLength: 1, maxLength: 64, description: 去掉首尾空格后 1–64 个字；同一个频道里的话题不能重名（不分大小写），可以和频道、别的频道的话题同名 }
-                icon: { type: [string, "null"], maxLength: 32, description: 图标，一个表情；不带是默认的 # }
+                icon: { type: [string, "null"], maxLength: 32, description: "图标，一个表情；不带是默认的 #" }
       responses:
         "201":
           description: 建好的话题
@@ -2403,6 +2405,9 @@ paths:
                   description: |
                     发贴纸（任何一个包里的贴纸都行，不用先加到自己的面板）。这时 body 要是空字符串、不能带附件（400 validation_failed），
                     提及会被忽略；可以带 replyToId。贴纸按现在的样子存进消息（Message.sticker），以后被删也照样显示。贴纸不在了：400 invalid_sticker
+                workCard:
+                  allOf: [{ $ref: "#/components/schemas/WorkCard" }]
+                  description: 「问 Head」带着的那项工作（ADR-0044）。规矩和 fileQuote 一样：要和正文或附件一起发，不能和贴纸一起
                 fileQuote:
                   type: object
                   description: |
@@ -4845,9 +4850,272 @@ paths:
   /api/activity/read-all:
     post:
       tags: [activity]
-      summary: 全部标为已读。我的其他设备收到 activity.read（all: true）
+      summary: "全部标为已读。我的其他设备收到 activity.read（all: true）"
       responses:
         "204": { description: 已读 }
+
+  /api/work/summary:
+    get:
+      tags: [work]
+      summary: 有没有「工作」这一格，和红色数字（ADR-0044）
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { type: object, required: [enabled, unread], properties: { enabled: { type: boolean }, unread: { type: integer } } } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+
+  /api/work:
+    get:
+      tags: [work]
+      summary: 整页工作，每次从 AIOS 现拿
+      parameters:
+        - { name: open, in: query, schema: { type: string, format: uuid }, description: 指名要看的一项，不在各组里时放在 opened }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/WorkBoard" } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: "work_no_account：没有 AIOS 账号；work_gone：没有这一项，或者跟你没关系" }
+        "503": { description: "work_unavailable：连不上 AIOS" }
+
+  /api/work/seen:
+    post:
+      tags: [work]
+      summary: 打开了「工作」：红色数字清掉，红点还在。自己的所有设备收到 work.changed
+      responses:
+        "204": { description: 好了 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: "work_no_account：没有 AIOS 账号；work_gone：没有这一项，或者跟你没关系" }
+        "503": { description: "work_unavailable：连不上 AIOS" }
+
+  /api/work/items/{id}/opened:
+    post:
+      tags: [work]
+      summary: 打开看过这一项：红点拿掉
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: 好了 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: "work_no_account：没有 AIOS 账号；work_gone：没有这一项，或者跟你没关系" }
+        "503": { description: "work_unavailable：连不上 AIOS" }
+
+  /api/work/items/{id}/log:
+    get:
+      tags: [work]
+      summary: 这一项从派到现在的记录
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: 旧的在前
+          content: { application/json: { schema: { type: array, items: { type: object } } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: "work_no_account：没有 AIOS 账号；work_gone：没有这一项，或者跟你没关系" }
+        "503": { description: "work_unavailable：连不上 AIOS" }
+
+  /api/work/own:
+    post:
+      tags: [work]
+      summary: 加自己的工作
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [entityId, title, due], properties: { entityId: { type: string }, title: { type: string, maxLength: 200 }, content: { type: string, maxLength: 5000 }, priority: { type: string }, due: { type: string, format: date }, fileIds: { type: array, items: { type: string } } } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/WorkChanged" } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: "work_no_account：没有 AIOS 账号；work_gone：没有这一项，或者跟你没关系" }
+        "503": { description: "work_unavailable：连不上 AIOS" }
+
+  /api/work/items:
+    patch:
+      tags: [work]
+      summary: 改自己加的工作
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [ids], properties: { ids: { type: array, items: { type: string } }, title: { type: string }, content: { type: string }, priority: { type: string }, due: { type: string, format: date }, fileIds: { type: array, items: { type: string } } } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/WorkChanged" } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: "work_no_account：没有 AIOS 账号；work_gone：没有这一项，或者跟你没关系" }
+        "503": { description: "work_unavailable：连不上 AIOS" }
+
+  /api/work/items/plan:
+    post:
+      tags: [work]
+      summary: 排在哪天做，不能晚过期限
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [ids, on], properties: { ids: { type: array, items: { type: string } }, "on": { type: string, format: date } } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/WorkChanged" } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: "work_no_account：没有 AIOS 账号；work_gone：没有这一项，或者跟你没关系" }
+        "503": { description: "work_unavailable：连不上 AIOS" }
+
+  /api/work/items/remove:
+    post:
+      tags: [work]
+      summary: 删自己加的工作，能撤销
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [ids], properties: { ids: { type: array, items: { type: string } } } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/WorkChanged" } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: "work_no_account：没有 AIOS 账号；work_gone：没有这一项，或者跟你没关系" }
+        "503": { description: "work_unavailable：连不上 AIOS" }
+
+  /api/work/items/{id}/steps:
+    put:
+      tags: [work]
+      summary: 整份换掉小步骤
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [steps], properties: { steps: { type: array, items: { type: object, properties: { text: { type: string }, done: { type: boolean } } } } } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/WorkChanged" } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: "work_no_account：没有 AIOS 账号；work_gone：没有这一项，或者跟你没关系" }
+        "503": { description: "work_unavailable：连不上 AIOS" }
+
+  /api/work/items/{id}/submit:
+    post:
+      tags: [work]
+      summary: 交结果。超时了要带原因（400 work_late_reason_required）
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [result], properties: { result: { type: string }, fileIds: { type: array, items: { type: string } }, lateCode: { type: string, enum: [waiting, busy, harder, interrupted, other] }, lateNote: { type: string } } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/WorkChanged" } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: "work_no_account：没有 AIOS 账号；work_gone：没有这一项，或者跟你没关系" }
+        "503": { description: "work_unavailable：连不上 AIOS" }
+
+  /api/work/items/{id}/withdraw:
+    post:
+      tags: [work]
+      summary: 验收以前收回来
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/WorkChanged" } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: "work_no_account：没有 AIOS 账号；work_gone：没有这一项，或者跟你没关系" }
+        "503": { description: "work_unavailable：连不上 AIOS" }
+
+  /api/work/items/{id}/extension:
+    post:
+      tags: [work]
+      summary: 申请延期
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [to, code], properties: { to: { type: string, format: date }, code: { type: string, enum: [waiting, busy, harder, interrupted, other] }, note: { type: string } } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/WorkChanged" } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: "work_no_account：没有 AIOS 账号；work_gone：没有这一项，或者跟你没关系" }
+        "503": { description: "work_unavailable：连不上 AIOS" }
+
+  /api/work/items/{id}/decision:
+    post:
+      tags: [work]
+      summary: Head 验收，或者回复延期申请。不行要写原因
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [ok], properties: { ok: { type: boolean }, reason: { type: string, maxLength: 500 } } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/WorkChanged" } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: "work_no_account：没有 AIOS 账号；work_gone：没有这一项，或者跟你没关系" }
+        "503": { description: "work_unavailable：连不上 AIOS" }
+
+  /api/work/undo/{ticket}:
+    post:
+      tags: [work]
+      summary: 撤销刚才的改、删、排日期
+      parameters:
+        - { name: ticket, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: 好了 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: "work_no_account：没有 AIOS 账号；work_gone：没有这一项，或者跟你没关系" }
+        "503": { description: "work_unavailable：连不上 AIOS" }
+
+  /api/work/files:
+    post:
+      tags: [work]
+      summary: 传一个附件，正文就是文件本身，最大 50 MB。转给 AIOS，chat 不存
+      parameters:
+        - { name: entityId, in: query, required: true, schema: { type: string } }
+        - { name: name, in: query, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content: { application/octet-stream: { schema: { type: string, format: binary } } }
+      responses:
+        "200":
+          description: 传好了，id 放进 fileIds
+          content: { application/json: { schema: { $ref: "#/components/schemas/WorkFile" } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: "work_no_account：没有 AIOS 账号；work_gone：没有这一项，或者跟你没关系" }
+        "503": { description: "work_unavailable：连不上 AIOS" }
+
+  /api/work/files/{id}:
+    get:
+      tags: [work]
+      summary: 下载附件，和那项工作有关的人才拿得到
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: 一律当下载给
+          content: { application/octet-stream: { schema: { type: string, format: binary } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: "work_no_account：没有 AIOS 账号；work_gone：没有这一项，或者跟你没关系" }
+        "503": { description: "work_unavailable：连不上 AIOS" }
+
 
   /api/releases:
     get:
@@ -5390,6 +5658,43 @@ components:
           schema: { $ref: "#/components/schemas/Error" }
 
   schemas:
+    WorkCard:
+      type: object
+      description: 一项 AIOS 工作的样子（ADR-0044）。由发的人的客户端带上来，不核对
+      required: [itemId, title, priority, color, status, due]
+      properties:
+        itemId: { type: string, format: uuid }
+        title: { type: string, maxLength: 200 }
+        priority: { type: string, maxLength: 60, description: urgent、important、normal，或者自己加的优先级的名字 }
+        color: { type: string, example: "#ad0f33" }
+        status: { type: string, example: doing }
+        due: { type: string, format: date }
+        content: { type: string, maxLength: 5000 }
+        returnReason: { type: string, maxLength: 500 }
+        files: { type: array, maxItems: 20, items: { type: string }, description: 附件的名字 }
+    WorkFile:
+      type: object
+      properties: { id: { type: string }, name: { type: string }, contentType: { type: string }, size: { type: integer } }
+    WorkChanged:
+      type: object
+      description: 改了几项；能撤销的带 undo
+      properties: { ids: { type: array, items: { type: string } }, count: { type: integer }, undo: { type: [string, "null"] } }
+    WorkBoard:
+      type: object
+      description: 每一项的字段见 frontend/src/api/work.ts 的 WorkItem，和 AIOS 的一样，原样转过来
+      properties:
+        mine: { type: object, description: 我的工作（today、me、items、people、priorities……） }
+        head: { type: boolean, description: 有没有部下 }
+        queue: { type: array, items: { type: object }, description: 等我处理：交了结果的、想延期的 }
+        toShare: { type: array, items: { type: object }, description: 派给我的部门、还没分的 }
+        late: { type: array, items: { type: object }, description: 我的人超时了的 }
+        leaving: { type: array, items: { type: object }, description: 要离职、换部门而还有工作的人 }
+        people: { type: array, items: { type: object } }
+        priorities: { type: array, items: { type: object } }
+        departments: { type: object, additionalProperties: { type: string } }
+        chat: { type: object, additionalProperties: { type: string, format: uuid }, description: AIOS 的人 → chat 的人，有的才能私聊 }
+        fresh: { type: array, items: { type: string, format: uuid }, description: 有红点的 }
+        opened: { type: [object, "null"], description: 指名要看的那一项；看不到是 null }
     ReleaseContent:
       type: object
       description: |
@@ -6099,6 +6404,9 @@ components:
           description: |
             贴纸消息才有（body 为空字符串）；普通消息为 null，撤回后也是 null。贴纸消息能回复、加表情、置顶、转发（转发的还是这张贴纸）、撤回，
             不能编辑（400 sticker_readonly），不出现在搜索里。通知文字是「贴纸 😂」
+        workCard:
+          allOf: [{ $ref: "#/components/schemas/WorkCard" }]
+          description: 跟着问题一起发的工作，是发的时候的样子；没有时没有这个字段，撤回后也没有
         fileQuote:
           type: object
           description: 引用的文件位置（ADR-0038）；没有引用时没有这个字段。文件撤回了只有 attachment（null）

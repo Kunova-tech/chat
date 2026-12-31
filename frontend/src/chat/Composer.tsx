@@ -59,6 +59,8 @@ import { avatarOf, conversationTitle, displayName, type MemberMap } from './name
 import { useMessageStore } from './messageStore'
 import { useReplyDraft } from './replyDraft'
 import { useFileQuoteDraft } from './fileQuoteDraft'
+import { useWorkCardDraft } from '../work/workCard'
+import { WorkCardView } from '../work/WorkCardView'
 import { FileOpener, quotePlace } from './openFile'
 import { ConvoMenu } from './ConvoMenu'
 import { FileBadgeIcon } from '../files/parts'
@@ -158,6 +160,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   // 引用的文件位置（「引用这一页」「引用 B2」）
   const savedQuote = useFileQuoteDraft((s) => s.byConversation[c.id])
   const setFileQuote = useFileQuoteDraft((s) => s.set)
+  const savedCard = useWorkCardDraft((s) => s.byConversation[c.id])
+  const setWorkCard = useWorkCardDraft((s) => s.set)
   // 回复的那条被删了：草稿里也去掉（存在本机的那份也跟着清）
   useEffect(() => {
     if (replyDeleted) setReply(c.id, undefined)
@@ -451,14 +455,16 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const sendVoice = (recording: Recording) => {
     const replyId = replyTo?.id ?? null
     const fileQuote = savedQuote
+    const workCard = savedCard
     const file = new File([recording.blob], voiceFileName(recording.mimeType), { type: recording.mimeType })
     setVoiceSending(true)
     setFailedVoice(null)
     uploadFile(c.id, file, () => undefined, undefined, { durationMs: recording.durationMs, waveform: recording.waveform })
       .then((attachment) => {
-        send(c.id, { body: '', replyToId: replyId, mentionIds: [], mentionsAll: false, attachments: [attachment], fileQuote })
+        send(c.id, { body: '', replyToId: replyId, mentionIds: [], mentionsAll: false, attachments: [attachment], fileQuote, workCard })
         if (replyId) setReply(c.id, undefined)
         if (fileQuote) setFileQuote(c.id, undefined)
+        if (workCard) setWorkCard(c.id, undefined)
         window.dispatchEvent(new CustomEvent('chat:sent', { detail: c.id }))
       })
       .catch(() => setFailedVoice(recording))
@@ -472,13 +478,15 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
   const sendRound = (clip: Clip) => {
     const replyId = replyTo?.id ?? null
     const fileQuote = savedQuote
+    const workCard = savedCard
     setVoiceSending(true)
     setFailedRound(null)
     uploadFile(c.id, clip.file, () => undefined, undefined, undefined, clip.durationMs)
       .then((attachment) => {
-        send(c.id, { body: '', replyToId: replyId, mentionIds: [], mentionsAll: false, attachments: [attachment], fileQuote })
+        send(c.id, { body: '', replyToId: replyId, mentionIds: [], mentionsAll: false, attachments: [attachment], fileQuote, workCard })
         if (replyId) setReply(c.id, undefined)
         if (fileQuote) setFileQuote(c.id, undefined)
+        if (workCard) setWorkCard(c.id, undefined)
         window.dispatchEvent(new CustomEvent('chat:sent', { detail: c.id }))
       })
       .catch(() => setFailedRound(clip))
@@ -974,6 +982,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
         pickedAll: allIn(words),
         ...(link.skip ? { noLinkPreview: true } : {}),
         ...(savedQuote && i === 0 ? { fileQuote: savedQuote } : {}),
+        ...(savedCard && i === 0 ? { workCard: savedCard } : {}),
       }, part.keys)
     })
     link.reset()
@@ -984,6 +993,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     update('')
     setReply(c.id, undefined)
     setFileQuote(c.id, undefined)
+    setWorkCard(c.id, undefined)
     collapse()
   }
 
@@ -1018,6 +1028,8 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     if (reply && !useReplyDraft.getState().byConversation[c.id]) setReply(c.id, reply)
     const quoted = back.find((q) => q.fileQuote)?.fileQuote
     if (quoted && !useFileQuoteDraft.getState().byConversation[c.id]) setFileQuote(c.id, quoted)
+    const carried = back.find((q) => q.workCard)?.workCard
+    if (carried && !useWorkCardDraft.getState().byConversation[c.id]) setWorkCard(c.id, carried)
     if (back.some((q) => q.state === 'restored')) setQueueNotice('restored')
   }
   const putBackRef = useRef(putBack)
@@ -1098,6 +1110,11 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
     if (e.key === 'Escape' && savedQuote && !editingId) {
       e.preventDefault()
       setFileQuote(c.id, undefined)
+      return
+    }
+    if (e.key === 'Escape' && savedCard && !editingId) {
+      e.preventDefault()
+      setWorkCard(c.id, undefined)
       return
     }
     if (e.key === 'Enter' && !e.shiftKey && !enterIsNewLine) {
@@ -1226,6 +1243,18 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           <button type="button" className="icon-button icon-button-small" aria-label={t('openFile.removeQuote')} title={t('openFile.removeQuote')}
             onClick={() => {
               setFileQuote(c.id, undefined)
+              input()?.focus()
+            }}>
+            <CloseIcon />
+          </button>
+        </div>
+      )}
+      {savedCard && !editingMsg && (
+        <div className="reply-bar work-card-bar">
+          <WorkCardView card={savedCard} brief />
+          <button type="button" className="icon-button icon-button-small" aria-label={t('work.dropCard')} title={t('work.dropCard')}
+            onClick={() => {
+              setWorkCard(c.id, undefined)
               input()?.focus()
             }}>
             <CloseIcon />

@@ -1,0 +1,94 @@
+/*
+ * 「工作」的颜色：淡淡的底，同一个颜色但更浓的字（用户 2026-12-31 定的「外浅内深」，员工一天看八小时，不要大块鲜色）。
+ * 和 AIOS「我的工作」同一套，那边改了这里跟着改。聊天里的工作卡片也用，所以和「工作」页的样式（work.css，用到才下载）分开
+ */
+:root,
+:root[data-theme='dark'] {
+  --wk-urgent: #3f314a; --wk-urgent-ink: #fd8996;
+  --wk-important: #393645; --wk-important-ink: #fba355;
+  --wk-normal: #2b395c; --wk-normal-ink: #85bbfd;
+  --wk-go: #273750; --wk-go-ink: #6dc5ca;
+  --wk-wait: #34355c; --wk-wait-ink: #b89cf3;
+  --wk-bad: #363945; --wk-bad-ink: #e4c560;
+  --wk-ok: #28394b; --wk-ok-ink: #6acc92;
+  --wk-slow: #2d344d; --wk-slow-ink: #a5abb8;
+  --wk-own-fill: 11%; --wk-own-base: #272e47; --wk-own-ink: #fff;
+  --wk-row: rgb(38 45 70 / 0.66);
+  --wk-row-alt: rgb(41 48 74 / 0.66);
+  --wk-row-on: #38446f;
+  --wk-head: rgb(31 37 59 / 0.8);
+  --wk-line: rgb(190 203 245 / 0.13);
+  --wk-text: #cbd2e2;
+  --wk-soft: #97a1b8;
+  --wk-float: #1a2238;
+  --wk-late: #dc9aa2;
+  --wk-soon: #d3b088;
+  --wk-done: #6fd6ae;
+  --wk-main: #3d3f7c; --wk-main-ink: #dcdcff;
+}
+
+:root[data-theme='light'] {
+  --wk-urgent: #f9edf1; --wk-urgent-ink: #ad0f33;
+  --wk-important: #faf0ea; --wk-important-ink: #9a490f;
+  --wk-normal: #ecf2fe; --wk-normal-ink: #1256b2;
+  --wk-go: #ecf5f9; --wk-go-ink: #006b74;
+  --wk-wait: #f2effd; --wk-wait-ink: #663dad;
+  --wk-bad: #f8f3e2; --wk-bad-ink: #7c5f00;
+  --wk-ok: #eaf6f3; --wk-ok-ink: #006d3e;
+  --wk-slow: #f3f5f9; --wk-slow-ink: #575e6c;
+  --wk-own-fill: 8%; --wk-own-base: #fafbfe; --wk-own-ink: #1d2540;
+  --wk-row: rgb(250 251 254 / 0.8);
+  --wk-row-alt: rgb(243 245 251 / 0.8);
+  --wk-row-on: #e6ecfd;
+  --wk-head: rgb(233 237 246 / 0.9);
+  --wk-line: rgb(40 52 96 / 0.13);
+  --wk-text: #343d56;
+  --wk-soft: #5b657d;
+  --wk-float: #fbfcff;
+  --wk-late: #a3414f;
+  --wk-soon: #86602c;
+  --wk-done: #1d7455;
+  --wk-main: #e3e2fa; --wk-main-ink: #4a42a8;
+}
+
+.wk-table td.is-tinted, .wk-tag.is-tinted, .wk-choices .is-tinted span, .work-card b.is-tinted { background: var(--tint); color: var(--ink); }
+:is(.wk-table td, .wk-tag, .work-card b).is-go { background: var(--wk-go); color: var(--wk-go-ink); }
+:is(.wk-table td, .wk-tag, .work-card b).is-wait { background: var(--wk-wait); color: var(--wk-wait-ink); }
+:is(.wk-table td.is-fill, .wk-tag, .work-card b).is-bad { background: var(--wk-bad); color: var(--wk-bad-ink); }
+:is(.wk-table td.is-fill, .wk-tag, .work-card b).is-ok { background: var(--wk-ok); color: var(--wk-ok-ink); }
+:is(.wk-table td, .wk-tag, .work-card b).is-slow { background: var(--wk-slow); color: var(--wk-slow-ink); }
+
+/* 聊天气泡里、输入框上方的工作卡片：一张小表格 */
+.work-card {
+  width: 320px;
+  max-width: 100%;
+  margin: 2px 0 8px;
+  overflow: hidden;
+  border: 1px solid var(--wk-line);
+  border-left: 4px solid color-mix(in srgb, var(--ink) 55%, transparent);
+  border-radius: 10px;
+  background: var(--wk-float);
+  color: var(--wk-text);
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: left;
+}
+.work-card-title { display: block; padding: 9px 12px; color: inherit; font-weight: 600; overflow-wrap: anywhere; }
+a.work-card-title:hover { background: var(--wk-row-alt); }
+a.work-card-title:focus-visible { outline: 2px solid var(--key-ring); outline-offset: -2px; }
+.work-card-facts { display: grid; grid-template-columns: 1fr 1.2fr 1.2fr; border-block: 1px solid var(--wk-line); text-align: center; }
+.work-card-facts > * { overflow: hidden; padding: 7px 4px; text-overflow: ellipsis; white-space: nowrap; }
+.work-card-facts > * + * { border-left: 1px solid var(--wk-line); }
+.work-card-facts b { font-weight: 700; }
+.work-card p { max-height: 11.6em; margin: 0; padding: 8px 12px; overflow: auto; white-space: pre-line; overflow-wrap: anywhere; }
+.work-card p + p { border-top: 1px solid var(--wk-line); }
+.work-card p > b { display: block; color: var(--wk-late); font-weight: 600; }
+.work-card-files { color: var(--wk-soft); }
+.work-card-files svg { margin-right: 6px; vertical-align: -2px; }
+.work-card.is-brief { display: flex; flex: 1; align-items: center; width: auto; min-width: 0; margin: 0; }
+.is-brief .work-card-title { flex: 1; min-width: 0; padding: 7px 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.is-brief .work-card-facts { flex: none; grid-template-columns: repeat(3, auto); border-block: 0; border-left: 1px solid var(--wk-line); }
+.is-brief .work-card-facts > * { padding: 7px 10px; }
+@media (max-width: 760px) {
+  .is-brief .work-card-facts > :not(:first-child) { display: none; }
+}

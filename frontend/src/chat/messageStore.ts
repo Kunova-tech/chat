@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Attachment, FileQuote, Message, StickerInfo } from '../api/types'
+import type { Attachment, FileQuote, Message, StickerInfo, WorkCard } from '../api/types'
 
 /** 自己刚发、服务器还没确认的消息 */
 export interface PendingMessage {
@@ -17,6 +17,8 @@ export interface PendingMessage {
   noLinkPreview?: boolean
   /** 引用的文件位置 */
   fileQuote?: FileQuote
+  /** 「问 Head」带着的工作 */
+  workCard?: WorkCard
   createdAt: string
   /** sending：在发或者等网络恢复后自动重发；failed：服务器拒绝了，要用户处理 */
   status: 'sending' | 'failed'

@@ -262,6 +262,25 @@ chat 的后端每分钟去 AIOS 拿一次部门名单（ADR-0042）。只有部�
 
 开发：`AIOS_URL` 可以写 `http://localhost:<端口>`（只有本机能用 http）。
 
+## 工作（AIOS 派的）
+
+「工作」那一格（ADR-0044）。先开通「部门跟着 AIOS」，再填另外一把密钥：这把能替员工交结果，不要和 `AIOS_KEY` 用同一把。
+
+1. **AIOS 那边先发布**有 `/api/identity/work-chat/` 的版本，数据库已经执行过 `V48`。
+2. **生成密钥**：在 chat 服务器的 `deploy/` 里（没有这一行先照 `.env.example` 加上空的）：
+   ```bash
+   sed -i "s|^AIOS_WORK_KEY=.*|AIOS_WORK_KEY=$(openssl rand -hex 32)|" .env
+   ```
+3. **同一把填进 AIOS 后端 `.env` 的 `CHAT_WORK_KEY`**，重新创建它的后端容器。交密钥的办法和上面一样。
+4. **让 chat 读到**：`bash rollout.sh`，再试一下（只显示状态码，`200` 是通了，`401` 是密钥不一样，`404` 是 AIOS 还没发布或没填）：
+   ```bash
+   (. <(grep -E '^AIOS_(URL|WORK_KEY)=' .env); curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $AIOS_WORK_KEY" "$AIOS_URL/api/identity/work-chat/people")
+   ```
+
+- **有人看不到「工作」**：两边的邮箱要一样，两边都要是在用的账号。改好以后最多等 5 分钟。
+- **连不上**：日志 `work.aios_unavailable`，只在刚出问题时记一行，恢复了记 `work.aios_back`；中间的变化恢复以后补通知。
+- **关掉**：清空 `AIOS_WORK_KEY` 再 `bash rollout.sh`，那一格就没了，AIOS 的资料不受影响。
+
 ## 视频封面（ffmpeg）
 
 上传视频时后端用 ffmpeg 截第 0.1 秒那一帧当封面（按手机拍的方向转正，缩到最长边 480），同时量出画面尺寸和时长（表 `attachments` 的 `video_ms`），

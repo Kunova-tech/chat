@@ -35,6 +35,7 @@ import type {
 import { activityKey, applyActivityCreated, applyActivityRead, applyActivityRemoved } from '../api/activity'
 import { calendarKey } from '../api/calendar'
 import { releaseBoardKey, releasesKey } from '../api/releases'
+import { workKey } from '../api/work'
 import { refreshStickers } from '../api/stickers'
 import { applyTeamOrder } from '../api/teams'
 import { callKey } from '../api/calls'
@@ -628,6 +629,10 @@ export function handle(queryClient: QueryClient, meId: string, event: RealtimeEv
     case 'activity.created':
       // 动态来了新的一条（@我、回复我、点表情、邀请、加进团队）：放进列表，未读数加一
       applyActivityCreated(queryClient, event.data)
+      return
+    case 'work.changed':
+      // 我的工作有变化（派了新的、交了、退回了……），或者在别的设备上看过了：红点、数字、工作表重新拉
+      void queryClient.invalidateQueries({ queryKey: workKey })
       return
     case 'releases.changed':
       // 更新内容发布了、改了、删了，或者在别的设备上读了：铃铛、版本号、写更新的页面重新拉
