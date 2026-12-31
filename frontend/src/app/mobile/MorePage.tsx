@@ -10,6 +10,7 @@ import { AppUpdateRow } from '../../native/AppUpdateRow'
 import { native } from '../../native/bridge'
 import { DownloadAppLink } from '../../native/DownloadAppLink'
 import { PersonAvatar } from '../../chat/PersonAvatar'
+import { PresenceRow } from '../../chat/PresencePicker'
 import {
   BellIcon,
   ChevronRightIcon,
@@ -22,7 +23,7 @@ import {
 import { useMobileShell } from './useMobileShell'
 
 /**
- * 手机「更多」标签（/more）：我的账号 + 设置 + App 相关，照 Teams 手机版「设置」的分组列表（每组一张圆角卡片）。
+ * 手机「更多」（/more），点右上角自己的头像进：我的账号、状态 + 设置 + App 相关，照 Teams 手机版「设置」的分组列表（每组一张圆角卡片）。
  * 不放还没做的功能，也不放右上角已经有的搜索；深浅色、语言在「外观」里设，这里不再重复一行。电脑上这个地址回「聊天」
  */
 export function MorePage() {
@@ -39,16 +40,21 @@ export function MorePage() {
   return (
     <div className="more-page">
       {me && (
-        <div className="more-card">
-          <Link to="/settings/profile" className="me-row more-me">
-            <PersonAvatar name={me.displayName} userId={me.id} size={56} src={me.avatarUrl} />
-            <span className="more-me-text">
-              <span className="more-me-name name-clip">{me.displayName}</span>
-              <span className="more-me-line name-clip">{roleLine}</span>
-            </span>
-            <ChevronRightIcon className="more-chevron" />
-          </Link>
-        </div>
+        <ul className="more-card">
+          <li>
+            <Link to="/settings/profile" className="me-row more-me">
+              <PersonAvatar name={me.displayName} userId={me.id} size={56} src={me.avatarUrl} />
+              <span className="more-me-text">
+                <span className="more-me-name name-clip">{me.displayName}</span>
+                <span className="more-me-line name-clip">{roleLine}</span>
+              </span>
+              <ChevronRightIcon className="more-chevron" />
+            </Link>
+          </li>
+          <li>
+            <PresenceRow />
+          </li>
+        </ul>
       )}
 
       {/* 所有聊天和频道里发过的文件 */}

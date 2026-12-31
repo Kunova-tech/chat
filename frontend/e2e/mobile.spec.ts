@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { adminCreatesTeam, newDevice, newEmployee, signInThroughUi, startChatThroughUi } from './helpers'
 
-// 手机（375×812）上的 Teams 式外框：底部「聊天 / 团队 / 更多」、浮动「新聊天」、团队展开看频道、⋯ 里的成员、更多里换语言、通知子页面、搜索返回，头像菜单里退出。
+// 手机（375×812）上的 Teams 式外框：底部「聊天 / 团队 / 日历 / 动态」、浮动「新聊天」、团队展开看频道、⋯ 里的成员、点头像进「更多」，里面换语言、通知子页面、搜索返回、退出。
 // 每一步都量一下页面没有被撑出横向滚动条
 
 const PHONE = { width: 375, height: 812 }
@@ -30,7 +30,7 @@ test('phone layout: chats, teams, members, language and sign out', async ({ brow
   const tabs = page.getByRole('navigation', { name: '主导航' })
   await expect(tabs.getByRole('link', { name: '聊天' })).toHaveAttribute('aria-current', 'page')
   await expect(tabs.getByRole('link', { name: '团队' })).toBeVisible()
-  await expect(tabs.getByRole('link', { name: '更多' })).toBeVisible()
+  await expect(tabs.getByRole('link', { name: '更多' })).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: '聊天和团队' })).toHaveCount(0)
   await expectNoHorizontalScroll(page, '聊天列表')
   // 一个聊天都没有：页面中间有说明和「新聊天」，没有筛选
@@ -86,8 +86,9 @@ test('phone layout: chats, teams, members, language and sign out', async ({ brow
   // 有上一页就后退，所以回到点进来时的地址（带着展开的团队）
   await expect(page).toHaveURL(/\/teams(\?open=.*)?$/)
 
-  // 更多：分组设置列表，行够高；语言在「外观」里换（「更多」里不再重复一行），换成英文标签栏跟着变，再换回中文
-  await tabs.getByRole('link', { name: '更多' }).click()
+  // 点头像进「更多」：分组设置列表，行够高；语言在「外观」里换（「更多」里不再重复一行），换成英文标签栏跟着变，再换回中文
+  await page.getByRole('link', { name: '打开我的菜单' }).click()
+  await expect(page).toHaveURL(/\/more$/)
   await expect(page.getByRole('heading', { name: '设置' })).toBeVisible()
   await expect(page.getByRole('heading', { name: '管理' })).toHaveCount(0)
   await expectNoHorizontalScroll(page, '更多页')
@@ -123,17 +124,8 @@ test('phone layout: chats, teams, members, language and sign out', async ({ brow
   await page.getByRole('link', { name: '返回' }).click()
   await expect(page).toHaveURL(/\/more$/)
 
-  // 头像菜单：名片、设置、退出登录（通知、免打扰在「更多」里）
-  await page.getByRole('button', { name: '打开我的菜单' }).click()
-  const drawer = page.getByRole('dialog', { name: '我的菜单' })
-  await expect(drawer.getByRole('link', { name: '个人资料' })).toContainText(a.email)
-  await expect(drawer.getByRole('link', { name: '通知', exact: true })).toHaveCount(0)
-  await expect(drawer.getByRole('link', { name: '免打扰', exact: true })).toHaveCount(0)
-  await expect(drawer.getByRole('link', { name: '设置' })).toBeVisible()
-  await expect(drawer.getByRole('button', { name: 'English' })).toHaveCount(0)
-
   // 退出登录
-  await drawer.getByRole('button', { name: '退出登录' }).click()
+  await page.getByRole('button', { name: '退出登录' }).click()
   await expect(page).toHaveURL(/\/login/)
 
   await aDevice.context.close()

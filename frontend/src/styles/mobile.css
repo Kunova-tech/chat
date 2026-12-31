@@ -235,6 +235,11 @@ html[data-keyboard] .app-mobile .m-tabs {
   position: relative;
 }
 
+/* 是链接，但头像里的字不要下划线 */
+.m-top-me:hover {
+  text-decoration: none;
+}
+
 .m-top-me .presence-dot {
   right: 3px;
   bottom: 3px;
@@ -343,7 +348,7 @@ html[data-keyboard] .app-mobile .m-tabs {
   border-color: var(--deep);
 }
 
-/* 弹出层（ui/Sheet.tsx）：left 是头像菜单抽屉，bottom 是底部升起的操作列表 */
+/* 弹出层（ui/Sheet.tsx）：left 是左边滑出的抽屉，bottom 是底部升起的操作列表 */
 .sheet {
   margin: 0;
   padding: 0;
@@ -397,47 +402,6 @@ html[data-keyboard] .app-mobile .m-tabs {
   dialog.dialog.readby-dialog {
     animation: none;
   }
-}
-
-/* 头像菜单 */
-.me-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 6px 16px;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 8px;
-}
-
-.me-card:hover {
-  text-decoration: none;
-}
-
-.me-card-text {
-  display: grid;
-  flex: 1;
-  gap: 2px;
-  min-width: 0;
-}
-
-.me-card-name {
-  color: var(--mist);
-  font-weight: 700;
-  font-size: var(--text-md);
-}
-
-/* 邮箱可能很长：换行，不截断 */
-.me-card-email {
-  color: var(--slate);
-  font-size: var(--text-xs);
-  overflow-wrap: anywhere;
-}
-
-.me-card .more-chevron {
-  width: 18px;
-  height: 18px;
-  flex: none;
-  color: var(--slate);
 }
 
 .me-list {
@@ -4304,6 +4268,11 @@ html[data-keyboard] .app-mobile .m-tabs {
   width: 18px;
   height: 18px;
   margin: 0 1px;
+}
+
+/* 「更多」里：和下面几行的图标方块（34px）对齐 */
+.more-card .presence-row .presence-dot.is-inline {
+  margin: 0 8px;
 }
 
 .presence-options {

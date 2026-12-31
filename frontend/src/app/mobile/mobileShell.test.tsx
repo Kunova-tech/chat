@@ -8,7 +8,7 @@ import { appVersion } from '../../lib/version'
 import { pickTeam } from '../../teams/currentTeam'
 import { mobileScreen } from './screens'
 
-// 手机外框（宽度 ≤ 760px 且不是桌面版）：顶部栏、底部「聊天 / 团队 / 日历 / 更多」、头像菜单、团队页、更多页
+// 手机外框（宽度 ≤ 760px 且不是桌面版）：顶部栏、底部「聊天 / 团队 / 日历 / 动态」、团队页、点头像进的「更多」
 
 const me = (patch: Partial<Me> = {}): Me => ({
   id: 'u1',
@@ -123,14 +123,12 @@ describe('mobile shell', () => {
     await waitFor(() => expect(within(nav).getByRole('link', { name: '聊天 条未读' })).toHaveAttribute('aria-current', 'page'))
     await waitFor(() => expect(within(nav).getByRole('link', { name: '团队 条未读' })).toHaveTextContent('3'))
     expect(within(nav).getByRole('link', { name: '日历' })).toHaveAttribute('href', '/calendar')
-    expect(within(nav).getByRole('link', { name: '更多' })).toBeInTheDocument()
-    // 五项，顺序和电脑竖栏一样：聊天 / 团队 / 日历 / 动态 / 更多
+    // 四项，顺序和电脑竖栏一样：聊天 / 团队 / 日历 / 动态。「更多」点头像进，底部没有
     expect(within(nav).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual([
       '/chat',
       '/teams',
       '/calendar',
       '/activity',
-      '/more',
     ])
     expect(screen.queryByRole('navigation', { name: '聊天和团队' })).not.toBeInTheDocument()
   })
@@ -140,7 +138,7 @@ describe('mobile shell', () => {
     renderAt('/chat/c/d1', backend({ chats: [conversation({ id: 'd1' })] }))
     expect(await screen.findByRole('heading', { level: 1, name: '王芳' })).toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: '主导航' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '打开我的菜单' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: '打开我的菜单' })).not.toBeInTheDocument()
   })
 
   it('desktopWidthKeepsTheRail', async () => {
@@ -222,37 +220,26 @@ describe('mobile shell', () => {
   })
 })
 
-describe('me drawer', () => {
-  const openDrawer = async () => {
-    fireEvent.click(await screen.findByRole('button', { name: '打开我的菜单' }))
-    return screen.findByRole('dialog', { name: '我的菜单' })
-  }
-
-  it('drawerHasNameCardSettingsAndSignOutOnly', async () => {
+describe('my avatar', () => {
+  // 点头像就是进「更多」（2026-12-31 用户定的）：没有抽屉，底部标签栏还在，哪一格都不亮
+  it('avatarOpensTheMorePage', async () => {
     stubViewport(true)
-    renderAt('/chat', backend({ me: me({ role: 'superadmin' }) }))
-    const drawer = await openDrawer()
-    const card = within(drawer).getByRole('link', { name: '个人资料' })
-    expect(card).toHaveAttribute('href', '/settings/profile')
-    expect(card).toHaveTextContent('Ana')
-    expect(card).toHaveTextContent('ana@kunzz.example')
-    // 通知、免打扰在「设置」（更多）里，抽屉里不重复
-    expect(within(drawer).queryByRole('link', { name: '通知' })).not.toBeInTheDocument()
-    expect(within(drawer).queryByRole('link', { name: '免打扰' })).not.toBeInTheDocument()
-    expect(within(drawer).getByRole('link', { name: '设置' })).toHaveAttribute('href', '/more')
-    expect(within(drawer).getByRole('button', { name: '退出登录' })).toBeInTheDocument()
-    // 深浅色、语言、管理后台只在「更多」里
-    expect(within(drawer).queryByRole('link', { name: '管理后台' })).not.toBeInTheDocument()
-    expect(within(drawer).queryByRole('button', { name: /深浅色/ })).not.toBeInTheDocument()
-    expect(within(drawer).queryByRole('button', { name: 'English' })).not.toBeInTheDocument()
+    const { router } = renderAt('/calendar', backend())
+    fireEvent.click(await screen.findByRole('link', { name: '打开我的菜单' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/more'))
+    expect(await screen.findByRole('link', { name: '通知' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    const links = within(await tabBar()).getAllByRole('link')
+    expect(links.some((l) => l.hasAttribute('aria-current'))).toBe(false)
+    await act(() => router.navigate(-1))
+    expect(router.state.location.pathname).toBe('/calendar')
   })
 
-  // 像 Teams：抽屉里有「状态」一行，点了从下面弹出选项，选了就设好并收起
-  it('drawerStatusRowSetsMyStatus', async () => {
+  // 像 Teams：「更多」里有「状态」一行，点了从下面弹出选项，选了就设好并收起
+  it('moreStatusRowSetsMyStatus', async () => {
     stubViewport(true)
-    const { fetchMock } = renderAt('/chat', backend())
-    const drawer = await openDrawer()
-    fireEvent.click(await within(drawer).findByRole('button', { name: '设置状态：在线' }))
+    const { fetchMock } = renderAt('/more', backend())
+    fireEvent.click(await screen.findByRole('button', { name: '设置状态：在线' }))
     const sheet = await screen.findByRole('dialog', { name: '设置状态' })
     const options = within(sheet).getAllByRole('radio')
     expect(options).toHaveLength(6)
@@ -266,34 +253,7 @@ describe('me drawer', () => {
         ),
       ).toBe(true),
     )
-    expect(await within(drawer).findByRole('button', { name: '设置状态：忙碌' })).toBeInTheDocument()
-  })
-
-  it('drawerSettingsGoesToMoreAndCloses', async () => {
-    stubViewport(true)
-    const { router } = renderAt('/chat', backend())
-    const drawer = await openDrawer()
-    fireEvent.click(within(drawer).getByRole('link', { name: '设置' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/more'))
-    expect(screen.queryByRole('dialog', { name: '我的菜单' })).not.toBeInTheDocument()
-  })
-
-  it('drawerLinkClosesTheDrawer', async () => {
-    stubViewport(true)
-    const { router } = renderAt('/chat', backend())
-    const drawer = await openDrawer()
-    fireEvent.click(within(drawer).getByRole('link', { name: '个人资料' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/settings/profile'))
-    expect(screen.queryByRole('dialog', { name: '我的菜单' })).not.toBeInTheDocument()
-  })
-
-  it('drawerSignOutGoesToLogin', async () => {
-    stubViewport(true)
-    const { router, fetchMock } = renderAt('/chat', backend())
-    const drawer = await openDrawer()
-    fireEvent.click(within(drawer).getByRole('button', { name: '退出登录' }))
-    await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
-    expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/auth/logout' && init?.method === 'POST')).toBe(true)
+    expect(await screen.findByRole('button', { name: '设置状态：忙碌' })).toBeInTheDocument()
   })
 })
 
@@ -532,7 +492,7 @@ describe('teams tab', () => {
     // 员工不在任何团队里：底部没有「团队」，直接打开 /teams 回到聊天
     await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
     const nav = await screen.findByRole('navigation', { name: '主导航' })
-    expect(within(nav).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/chat', '/calendar', '/activity', '/more'])
+    expect(within(nav).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/chat', '/calendar', '/activity'])
   })
 
   it('teamsTabWithoutTeamsForAdminOffersCreate', async () => {
@@ -633,7 +593,7 @@ describe('teams tab', () => {
   })
 })
 
-describe('more tab', () => {
+describe('more page', () => {
   it('moreTabGroupsForAdmins', async () => {
     stubViewport(true)
     renderAt('/more', backend({ me: me({ role: 'superadmin', department: { id: 'd1', nameZh: '市场部', nameEn: 'Marketing' } }) }))
@@ -686,9 +646,10 @@ describe('more tab', () => {
 
   it('moreTabSignOutGoesToLogin', async () => {
     stubViewport(true)
-    const { router } = renderAt('/more', backend())
+    const { router, fetchMock } = renderAt('/more', backend())
     fireEvent.click(await screen.findByRole('button', { name: '退出登录' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
+    expect(fetchMock.mock.calls.some(([url, init]) => url === '/api/auth/logout' && init?.method === 'POST')).toBe(true)
   })
 
   it('searchIsASubPageWithoutTabBar', async () => {

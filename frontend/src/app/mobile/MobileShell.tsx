@@ -13,13 +13,12 @@ import { pullRefresh } from '../../chat/realtime'
 import { MyPresenceDot } from '../../chat/PresencePicker'
 import { Avatar } from '../../ui/Avatar'
 import { NEW_CHAT_EVENT } from '../../chat/ConversationList'
-import { ArrowLeftIcon, AtIcon, BellIcon, CalendarIcon, ChatIcon, ListChecksIcon, MoreIcon, SearchIcon, SquarePenIcon, UsersIcon } from '../../ui/icons'
+import { ArrowLeftIcon, AtIcon, BellIcon, CalendarIcon, ChatIcon, ListChecksIcon, SearchIcon, SquarePenIcon, UsersIcon } from '../../ui/icons'
 import { RailBadge } from '../RailBadge'
 import { UpdateBanner } from '../UpdateBanner'
 import { IosPushBanner } from '../../notifications/IosPushBanner'
 import { useRailUnread } from '../useRailUnread'
 import { useNotificationSettings } from '../../notifications/sounds'
-import { MeDrawer } from './MeDrawer'
 import { PullToRefresh } from './PullToRefresh'
 import { useViewportFitCover, useVisualViewportHeight } from './useVisualViewportHeight'
 import { mobileScreen, type MobileScreen, type MobileTab } from './screens'
@@ -29,13 +28,12 @@ import '../../styles/mobile.css'
 
 /**
  * 手机外框：顶部栏（2026-12 改版草图：左边大标题，右边「新聊天」的笔（聊天页）或搜索、我的头像；聊天页标题下面一个搜索框），
- * 中间内容、底部「动态 / 聊天 / 团队 / 日历 / 更多」。
+ * 中间内容、底部「聊天 / 工作 / 团队 / 日历 / 动态」；点头像进「更多」，底部没有那一格。
  * 打开会话时整屏，顶部栏和标签栏都不要；个人资料、成员这些子页面顶部是返回
  */
 export function MobileShell({ teams, current }: { teams: Team[]; current?: Team }) {
   const { pathname } = useLocation()
   const screen = mobileScreen(pathname)
-  const [menuOpen, setMenuOpen] = useState(false)
   const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null)
   const main = useRef<HTMLElement>(null)
   // 返回、切回标签时回到原来滚到的地方（会话整屏时消息列表自己滚，不管）
@@ -50,7 +48,7 @@ export function MobileShell({ teams, current }: { teams: Team[]; current?: Team 
 
   return (
     <div className={`app app-mobile app-mobile-${screen.kind}${screen.kind === 'tab' ? ` app-mobile-${screen.tab}` : ''}`}>
-      {screen.kind !== 'conversation' && <TopBar screen={screen} onOpenMenu={() => setMenuOpen(true)} searchSlot={setSearchSlot} />}
+      {screen.kind !== 'conversation' && <TopBar screen={screen} searchSlot={setSearchSlot} />}
       <main className="app-main" id="main" ref={main}>
         <UpdateBanner />
         <ConnectionBanner />
@@ -63,18 +61,15 @@ export function MobileShell({ teams, current }: { teams: Team[]; current?: Team 
       <PullToRefresh scroller={main} enabled={pullable} sound={pullSound} onRefresh={() => pullRefresh(queryClient)} />
       {screen.kind === 'tab' && <TabBar teams={teams} active={screen.tab} />}
       <IncomingCall />
-      <MeDrawer open={menuOpen} onClose={() => setMenuOpen(false)} />
     </div>
   )
 }
 
 function TopBar({
   screen,
-  onOpenMenu,
   searchSlot,
 }: {
   screen: Exclude<MobileScreen, { kind: 'conversation' }>
-  onOpenMenu: () => void
   searchSlot: (el: HTMLElement | null) => void
 }) {
   const { t } = useTranslation()
@@ -84,10 +79,10 @@ function TopBar({
   const chats = screen.kind === 'tab' && screen.tab === 'chats'
   const updates = useUnreadReleases()
   const meButton = (
-    <button type="button" className="m-top-me" aria-label={t('mobile.openMenu')} onClick={onOpenMenu}>
+    <Link to="/more" className="m-top-me" aria-label={t('mobile.openMenu')}>
       {me && <Avatar name={me.displayName} seed={me.id} size={34} src={me.avatarUrl} />}
       {me && <MyPresenceDot />}
-    </button>
+    </Link>
   )
   return (
     <header className={`m-top${screen.kind === 'tab' ? ' is-tab' : ''}`}>
@@ -166,7 +161,7 @@ function TabBar({ teams, active }: { teams: Team[]; active: MobileTab }) {
   const teamsUnread = Object.values(unread.teams).reduce((sum, n) => sum + n, 0)
   // 「团队」：管理员一直有；员工要被加进团队才有
   const admin = useMe().data?.role === 'superadmin'
-  // 顺序和电脑竖栏一样：聊天、工作（有 AIOS 账号才有）、团队、日历、动态（电脑上还有「文件」，手机收在「更多」里）
+  // 顺序和电脑竖栏一样：聊天、工作（有 AIOS 账号才有）、团队、日历、动态（电脑上还有「文件」，手机收在「更多」里，点头像进）
   const tabs: { tab: MobileTab; to: string; label: string; count: number; icon: ReactNode }[] = [
     { tab: 'chats', to: '/chat', label: t('mobile.tabs.chats'), count: unread.chats, icon: <ChatIcon /> },
     ...(work.enabled ? [{ tab: 'work' as const, to: '/work', label: t('work.title'), count: work.unread, icon: <ListChecksIcon /> }] : []),
@@ -175,7 +170,6 @@ function TabBar({ teams, active }: { teams: Team[]; active: MobileTab }) {
       : []),
     { tab: 'calendar', to: '/calendar', label: t('mobile.tabs.calendar'), count: 0, icon: <CalendarIcon /> },
     { tab: 'activity', to: '/activity', label: t('mobile.tabs.activity'), count: activity, icon: <AtIcon /> },
-    { tab: 'more', to: '/more', label: t('mobile.tabs.more'), count: 0, icon: <MoreIcon /> },
   ]
   const at = tabs.findIndex((item) => item.tab === active)
   return (

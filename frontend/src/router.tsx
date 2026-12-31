@@ -82,6 +82,7 @@ export const routes: RouteObject[] = [
           { path: '/files/team/:teamId', element: <FilesPage view="team" /> },
           { path: '/files/channel/:channelId', element: <FilesPage view="channel" /> },
           { path: '/files/trash', element: <FilesPage view="trash" /> },
+          // 手机上点自己的头像进来，底部没有这一格
           { path: '/more', element: <MorePage /> },
           // 设置：点头像进来。电脑上四块在同一页（/settings/<哪一块> 滚到那一块）；手机上一块一页，从「更多」进
           { path: '/settings', element: <SettingsPage /> },

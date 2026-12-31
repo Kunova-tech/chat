@@ -222,19 +222,22 @@ describe('Android back button in the app', () => {
     expect(app.minimize).toHaveBeenCalledOnce()
   })
 
-  it('closes the me drawer (a sheet) before anything else', async () => {
+  it('closes the status sheet on the More page first, then goes to chats, then to the background', async () => {
     const app = fakeShell()
     stubViewport(true)
     const { router } = renderAt('/chat', backend)
-    fireEvent.click(await screen.findByRole('button', { name: 'Open my menu' }))
-    expect(await screen.findByRole('dialog', { name: 'My menu' })).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('link', { name: 'Open my menu' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Set status/ }))
+    expect(await screen.findByRole('dialog', { name: 'Set status' })).toBeInTheDocument()
     await waitFor(() => expect(app.listening()).toBe(true))
 
     app.back()
-    expect(screen.queryByRole('dialog', { name: 'My menu' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Set status' })).not.toBeInTheDocument()
+    expect(router.state.location.pathname).toBe('/more')
+    app.back()
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat'))
     expect(app.minimize).not.toHaveBeenCalled()
     app.back()
     expect(app.minimize).toHaveBeenCalledOnce()
-    expect(router.state.location.pathname).toBe('/chat')
   })
 })

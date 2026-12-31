@@ -1,3 +1,4 @@
+/** more 不在底部标签栏里：点右上角自己的头像进，顶部栏和标签栏照样在 */
 export type MobileTab = 'activity' | 'chats' | 'work' | 'teams' | 'calendar' | 'more'
 
 /**

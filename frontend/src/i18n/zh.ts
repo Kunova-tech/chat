@@ -473,9 +473,6 @@ export const zh = {
     chatsEmpty: '还没有聊天，找同事说句话吧。',
     filter: { label: '筛选聊天', all: '全部', unread: '未读', mention: '@我', group: '群聊', none: '没有符合的聊天' },
     me: {
-      title: '我的菜单',
-      profile: '个人资料',
-      settings: '设置',
       theme: '深浅色',
       dark: '深色',
       light: '浅色',

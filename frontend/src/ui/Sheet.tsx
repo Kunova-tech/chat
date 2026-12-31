@@ -3,7 +3,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 interface Props {
   open: boolean
   onClose: () => void
-  /** left：从左边滑出的抽屉（头像菜单）；bottom：从底部升起的操作列表（团队的 ⋯） */
+  /** left：从左边滑出的抽屉；bottom：从底部升起的操作列表（团队的 ⋯） */
   side: 'left' | 'bottom'
   /** 读屏软件念的名字 */
   label: string

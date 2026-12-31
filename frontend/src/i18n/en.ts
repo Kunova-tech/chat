@@ -477,9 +477,6 @@ export const en: Messages = {
     chatsEmpty: 'No chats yet. Say hi to a colleague.',
     filter: { label: 'Filter chats', all: 'All', unread: 'Unread', mention: '@Me', group: 'Groups', none: 'No chats match' },
     me: {
-      title: 'My menu',
-      profile: 'Profile',
-      settings: 'Settings',
       theme: 'Theme',
       dark: 'Dark',
       light: 'Light',
