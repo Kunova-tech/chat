@@ -8171,15 +8171,69 @@ button.camera-glass:disabled {
   object-fit: cover;
 }
 
-.viewer-play {
+/* 暂停时画面中间一排：倒退 10 秒、播放、快进 10 秒（VideoPlayer 的 CenterControls）。刚出来时点不到（没有 is-ready），
+   双击的第二下还算点画面 */
+.viewer-center {
   position: absolute;
-  top: 50%;
+  top: calc(50% - 8px);
   left: 50%;
+  z-index: 1;
+  translate: -50% -50%;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  pointer-events: none;
+  animation: viewer-center 0.14s ease-out;
+}
+
+.viewer-center.is-ready > button {
+  pointer-events: auto;
+}
+
+@keyframes viewer-center {
+  from {
+    opacity: 0;
+    scale: 0.85;
+  }
+}
+
+/* 电脑上控制条里有倒退、快进，中间不重复放；手机、窄的地方控制条里没有，放在中间（下面 680px 那一段） */
+.viewer-center-seek {
+  display: none;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.viewer-center-seek svg {
+  width: 30px;
+  height: 30px;
+}
+
+/* 停着时双击两边：闪出来的「10 秒」盖在这两个键的位置，键先让开 */
+.viewer-flash.is-back ~ .viewer-center .viewer-center-seek:first-child,
+.viewer-flash.is-forward ~ .viewer-center .viewer-center-seek:last-child {
+  opacity: 0;
+}
+
+.viewer-center.is-reel .viewer-center-seek {
+  display: grid;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .viewer-center {
+    animation: none;
+  }
+}
+
+.viewer-play {
   display: grid;
   place-items: center;
   width: 72px;
   height: 72px;
-  margin: -44px 0 0 -36px;
   padding: 0;
   border-radius: 50%;
   cursor: pointer;
@@ -8191,7 +8245,7 @@ button.camera-glass:disabled {
   translate: 2px 0;
 }
 
-/* 播放时 3 秒没碰就淡出（见 VideoPlayer 的 ViewerVideo），点一下画面再出来 */
+/* 播放时 3 秒没碰就淡出（见 VideoPlayer 的 ViewerVideo），鼠标一动、一暂停就出来 */
 .viewer-scrub.is-hidden {
   opacity: 0;
   pointer-events: none;
@@ -8352,7 +8406,7 @@ button.camera-glass:disabled {
   }
 }
 
-/* 看视频的地方窄（发图预览只盖聊天栏、手机）：先让出倒退 / 快进键（键盘、双击照样能用），进度条才有地方 */
+/* 看视频的地方窄（发图预览只盖聊天栏、手机）：先让出倒退 / 快进键（暂停时在画面中间，键盘、双击照样能用），进度条才有地方 */
 .viewer-slide.is-video,
 .drive-preview-video {
   container-type: inline-size;
@@ -8367,6 +8421,10 @@ button.camera-glass:disabled {
 
   .viewer-scrub-toggle.is-seek {
     display: none;
+  }
+
+  .viewer-center-seek {
+    display: grid;
   }
 }
 
@@ -8601,7 +8659,7 @@ button.camera-glass:disabled {
   background: rgb(255 255 255 / 0.28);
 }
 
-/* 最下面贴边一条细进度条（一直在），上面一行小字 0:25 / 0:34，横拍的右边一个全屏键；下面一层淡黑，字看得清 */
+/* 最下面贴边一条细进度条，上面一行小字 0:25 / 0:34，横拍的右边一个全屏键；下面一层淡黑，字看得清 */
 .viewer-reel-progress {
   position: absolute;
   left: 0;
@@ -8701,7 +8759,7 @@ button.camera-glass:disabled {
   color: var(--danger);
 }
 
-/* 视频播着 3 秒没碰、或点了一下画面：顶栏、控制条、下面一块都藏起来，只剩画面；再点一下出来 */
+/* 视频播着 3 秒没碰、或点了一下图片：顶栏、控制条、下面一块都藏起来，只剩画面；再点一下（视频是暂停）出来 */
 .viewer.is-bare .viewer-bar,
 .viewer.is-bare .viewer-foot,
 .viewer.is-bare .viewer-reel,
