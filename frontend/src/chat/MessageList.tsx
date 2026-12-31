@@ -21,6 +21,7 @@ import {
 } from './attachmentDrafts'
 import { AttachmentList, type UploadState } from './Attachments'
 import { FileQuoteCard } from './FileQuoteCard'
+import { WorkCardView } from '../work/WorkCardView'
 import { ChatPeople, ImageGallery, captionBelow, isMediaAttachment } from './imageGallery'
 import { IMAGE_MARK, bodyToSend, isInlineImage } from './inlineImages'
 import { centerInList, flashMessage } from './flash'
@@ -601,14 +602,16 @@ export function PendingRow({ conversationId, clientMsgId, members }: { conversat
     </p>
   )
   const fileQuote = p ? p.fileQuote : q!.fileQuote
+  const workCard = p ? p.workCard : q!.workCard
   const caption = captionBelow(body, attachments)
-  const bare = body === '' && ((!replyToId && !fileQuote && attachments.length > 0) || !!sticker)
+  const bare = body === '' && ((!replyToId && !fileQuote && !workCard && attachments.length > 0) || !!sticker)
   return (
     <Bubble mine grouped={false} author={me.displayName} authorId={me.id} createdAt={p?.createdAt ?? q!.createdAt} lang={i18n.language}
       below={status} dim bare={bare} sticker={!!sticker} stamp={phone ? stampPlace(bare, !!sticker, attachments) : undefined}
       stampInside={phone && caption}>
       {replyToId && <Quote conversationId={conversationId} replyToId={replyToId} preview={preview} members={members} />}
       {fileQuote && <FileQuoteCard quote={fileQuote} />}
+      {workCard && <WorkCardView card={workCard} />}
       {sticker && <StickerMessage sticker={sticker} interactive={false} />}
       {!caption && !body.includes(IMAGE_MARK) && body}
       <AttachmentList attachments={attachments} body={body} renderText={(text) => text} uploads={upload?.uploads} />

@@ -5,6 +5,7 @@ import { useMe } from '../api/account'
 import { useActivityUnread } from '../api/activity'
 import { useReportTimeZone } from '../api/calendar'
 import { useTeams } from '../api/teams'
+import { useWorkSummary } from '../api/work'
 import { ActivitySidebar } from '../activity/ActivityPage'
 import type { Team } from '../api/types'
 import { CallGate } from '../calls/CallGate'
@@ -19,7 +20,7 @@ import { NewChatDialog } from '../chat/NewChatDialog'
 import { useRealtime } from '../chat/useRealtime'
 import { useWarmOfficeLater } from '../chat/warmOffice'
 import { useShotSuggestions } from '../chat/useShotSuggestions'
-import { AtIcon, CalendarIcon, ChatIcon, FolderIcon, ShieldIcon, UsersIcon } from '../ui/icons'
+import { AtIcon, CalendarIcon, ChatIcon, ListChecksIcon, FolderIcon, ShieldIcon, UsersIcon } from '../ui/icons'
 import { RailBell } from '../releases/RailBell'
 import { setRailInShell, useRailCollapsed } from './railCollapse'
 import { RailMe, RailSignOut, RailToggle } from './RailMenu'
@@ -64,6 +65,7 @@ export function AppShell() {
   const inFiles = useMatch('/files/*') !== null
   const inTeams = !inActivity && !inFiles && (onTeamsPage || teamId !== undefined)
   const inCalendar = useMatch('/calendar') !== null
+  const inWork = useMatch('/work') !== null
   const teams = useTeams()
   const current = inFiles ? undefined : teams.data?.find((team) => team.id === teamId)
   useRealtime()
@@ -136,6 +138,7 @@ export function AppShell() {
             inChats={inChats}
             inTeams={inTeams}
             inCalendar={inCalendar}
+            inWork={inWork}
             inFiles={inFiles}
             collapsed={railCollapsed}
           />
@@ -152,7 +155,7 @@ export function AppShell() {
           <UpdateCard />
           <IncomingCall />
           <span className="visually-hidden" aria-live="polite">
-            {(inActivity ? t('activity.title') : current?.name) ?? (inChats ? t('chats.title') : inTeams ? t('teams.title') : inCalendar ? t('calendar.title') : inFiles ? t('files.title') : '')}
+            {(inActivity ? t('activity.title') : current?.name) ?? (inChats ? t('chats.title') : inTeams ? t('teams.title') : inCalendar ? t('calendar.title') : inWork ? t('work.title') : inFiles ? t('files.title') : '')}
           </span>
         </div>
       )}
@@ -179,6 +182,7 @@ function Rail({
   inChats,
   inTeams,
   inCalendar,
+  inWork,
   inFiles,
   collapsed,
 }: {
@@ -187,6 +191,7 @@ function Rail({
   inChats: boolean
   inTeams: boolean
   inCalendar: boolean
+  inWork: boolean
   inFiles: boolean
   /** 竖栏收起来了：只画最上面的按钮 */
   collapsed: boolean
@@ -194,6 +199,7 @@ function Rail({
   const { t } = useTranslation()
   const unread = useRailUnread(teams)
   const activity = useActivityUnread()
+  const work = useWorkSummary()
   const me = useMe().data
   const admin = me?.role === 'superadmin'
   const platformAdmin = me?.platformAdmin === true
@@ -207,9 +213,10 @@ function Rail({
     return () => window.removeEventListener(NEW_CHAT_EVENT, onNew)
   }, [])
   // 竖栏上的一列应用
-  // 顺序和改版草图一样：聊天、团队、日历、动态、文件；设置在最下面
+  // 顺序和改版草图一样：聊天、团队、日历、动态、文件；设置在最下面。「工作」在聊天下面，有 AIOS 账号的人才有（ADR-0044）
   const apps: RailApp[] = [
     { key: 'chats', to: '/chat', label: t('chats.title'), icon: <ChatIcon />, current: inChats, unread: unread.chats },
+    ...(work.enabled ? [{ key: 'work', to: '/work', label: t('work.title'), icon: <ListChecksIcon />, current: inWork, unread: work.unread }] : []),
     // 「团队」：管理员一直有；员工要被加进团队才有
     ...(admin || teams.length > 0
       ? [

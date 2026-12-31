@@ -33,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
     "chat.office.secret=" + FakeOffice.SECRET, "chat.office.callback-url=http://backend.test",
     // 部门名单从假的 AIOS 拿，测试自己决定什么时候去拿（ADR-0042）
     "chat.aios.key=" + FakeAios.KEY, "chat.aios.sync.enabled=false",
+    "chat.work.key=" + FakeAios.WORK_KEY, "chat.work.sync.enabled=false",
     // 链接卡片的测试网站开在本机（正式环境不抓内网地址）
     "chat.link-previews.allow-private-addresses=true"})
 @Import(IntegrationTest.Infra.class)
@@ -62,7 +63,10 @@ public abstract class IntegrationTest {
 
         @Bean
         org.springframework.test.context.DynamicPropertyRegistrar aios() {
-            return registry -> registry.add("chat.aios.url", FakeAios::url);
+            return registry -> {
+                registry.add("chat.aios.url", FakeAios::url);
+                registry.add("chat.work.url", FakeAios::url);
+            };
         }
 
         @Bean

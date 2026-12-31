@@ -2,7 +2,7 @@
 // 记着是谁的：只恢复当前登录的人的，别人的顺手删掉；退出登录全清。
 // 浏览器不让用 IndexedDB（无痕模式、禁用网站数据）时什么都不存，和以前一样刷新就没了。
 import type { VideoEdit } from '../api/files'
-import type { Attachment, FileQuote, Message } from '../api/types'
+import type { Attachment, FileQuote, Message, WorkCard } from '../api/types'
 import { sharedList } from './sharedList'
 
 const DB = 'chat-drafts'
@@ -36,6 +36,7 @@ export interface StoredQueuedSend {
   picked: [string, string][]
   pickedAll: string | null
   fileQuote?: FileQuote
+  workCard?: WorkCard
 }
 
 /** 几个标签页共用一份，各写各的，不会互相盖掉 */

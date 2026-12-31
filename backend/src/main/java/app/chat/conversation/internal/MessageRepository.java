@@ -26,7 +26,7 @@ class MessageRepository {
                       UUID clientMsgId, String body, UUID replyToId, boolean mentionsAll, Instant editedAt, Instant deletedAt, Instant createdAt,
                       ConversationDtos.CallInfo callInfo, SystemEvent systemEvent,
                       ConversationDtos.ForwardedFrom forwardedFrom, ConversationDtos.StickerInfo sticker,
-                      MessageAttachments.FileQuote fileQuote) {
+                      MessageAttachments.FileQuote fileQuote, ConversationDtos.WorkCard workCard) {
 
         boolean deleted() {
             return deletedAt != null;
@@ -40,7 +40,7 @@ class MessageRepository {
         SELECT id, team_id, conversation_id, seq, updated_seq, sender_id, client_msg_id, body, reply_to_id,
                mentions_all, edited_at, deleted_at, created_at, call_info::text AS call_info,
                system_event::text AS system_event, forwarded_from::text AS forwarded_from,
-               sticker::text AS sticker, file_quote::text AS file_quote
+               sticker::text AS sticker, file_quote::text AS file_quote, work_card::text AS work_card
         FROM messages
         """;
 
@@ -147,6 +147,13 @@ class MessageRepository {
     MessageRow setFileQuote(UUID id, MessageAttachments.FileQuote quote) {
         jdbc.sql("UPDATE messages SET file_quote = CAST(:quote AS jsonb) WHERE id = :id")
             .param("id", id).param("quote", JSON.writeValueAsString(quote)).update();
+        return findById(id).orElseThrow();
+    }
+
+    /** 给刚写好的消息带上工作卡片 */
+    MessageRow setWorkCard(UUID id, ConversationDtos.WorkCard card) {
+        jdbc.sql("UPDATE messages SET work_card = CAST(:card AS jsonb) WHERE id = :id")
+            .param("id", id).param("card", JSON.writeValueAsString(card)).update();
         return findById(id).orElseThrow();
     }
 
@@ -257,7 +264,7 @@ class MessageRepository {
     /** 撤回：只清空正文（和贴纸），留下这一行，seq 不会空出来。编辑记录一起删掉。 */
     void markDeleted(UUID id, long seq) {
         jdbc.sql("""
-                UPDATE messages SET body = '', sticker = NULL, file_quote = NULL, mentions_all = false, deleted_at = now(),
+                UPDATE messages SET body = '', sticker = NULL, file_quote = NULL, work_card = NULL, mentions_all = false, deleted_at = now(),
                                     updated_seq = :seq
                 WHERE id = :id
                 """)
@@ -466,6 +473,7 @@ class MessageRepository {
         var forwarded = rs.getString("forwarded_from");
         var sticker = rs.getString("sticker");
         var quote = rs.getString("file_quote");
+        var card = rs.getString("work_card");
         return new MessageRow(
             rs.getObject("id", UUID.class),
             rs.getObject("team_id", UUID.class),
@@ -484,7 +492,8 @@ class MessageRepository {
             event == null ? null : JSON.readValue(event, SystemEvent.class),
             forwarded == null ? null : JSON.readValue(forwarded, ConversationDtos.ForwardedFrom.class),
             sticker == null ? null : JSON.readValue(sticker, ConversationDtos.StickerInfo.class),
-            quote == null ? null : JSON.readValue(quote, MessageAttachments.FileQuote.class));
+            quote == null ? null : JSON.readValue(quote, MessageAttachments.FileQuote.class),
+            card == null ? null : JSON.readValue(card, ConversationDtos.WorkCard.class));
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {

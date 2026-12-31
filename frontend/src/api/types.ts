@@ -293,6 +293,22 @@ export interface FileQuote {
   text?: string
 }
 
+/** 跟着问题一起发的工作（ADR-0044）：发的时候的样子，以后不跟着变 */
+export interface WorkCard {
+  itemId: string
+  title: string
+  /** urgent、important、normal，或者自己加的优先级的名字 */
+  priority: string
+  color: string
+  /** 状态的代号（work/rules.ts 的 StatusCode） */
+  status: string
+  /** yyyy-mm-dd */
+  due: string
+  content?: string
+  returnReason?: string
+  files?: string[]
+}
+
 export interface Message {
   id: string
   conversationId: string
@@ -336,6 +352,8 @@ export interface Message {
   linkPreview?: LinkPreview | null
   /** 引用了文件里的一个位置才有 */
   fileQuote?: FileQuote | null
+  /** 「问 Head」带着的那项工作才有 */
+  workCard?: WorkCard | null
 }
 
 /** 链接卡片。title、description 至少有一个；image 是服务器缩小过的图（最长边 720） */
@@ -514,6 +532,7 @@ export type RealtimeEvent =
   /** 贴纸包变了（packId），或者我的面板变了（packId 为 null）：重新拉 */
   | { type: 'stickers.changed'; conversationId: null; seq: null; occurredAt: string; data: { packId: string | null } }
   /** 更新内容发布了、改了、删了，或者我在别的设备上读了：重新拉 */
+  | { type: 'work.changed'; conversationId: null; seq: null; occurredAt: string; data: Record<string, never> }
   | { type: 'releases.changed'; conversationId: null; seq: null; occurredAt: string; data: Record<string, never> }
   | { type: 'activity.created'; conversationId: null; seq: null; occurredAt: string; data: ActivityItem }
   | { type: 'activity.read'; conversationId: null; seq: null; occurredAt: string; data: ActivityReadChange }

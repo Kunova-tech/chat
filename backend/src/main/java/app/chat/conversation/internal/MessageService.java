@@ -12,6 +12,7 @@ import app.chat.conversation.internal.ConversationDtos.ChannelSettings;
 import app.chat.conversation.internal.ConversationDtos.Conversation;
 import app.chat.conversation.internal.ConversationDtos.FileQuote;
 import app.chat.conversation.internal.ConversationDtos.FileQuoteRequest;
+import app.chat.conversation.internal.ConversationDtos.WorkCard;
 import app.chat.conversation.internal.ConversationDtos.ForwardedFrom;
 import app.chat.conversation.internal.ConversationDtos.Message;
 import app.chat.conversation.internal.ConversationDtos.MessagePage;
@@ -112,19 +113,20 @@ class MessageService implements MeetingCards, FileNotices, AttachmentChanges {
     SendResult send(UUID conversationId, UUID senderId, UUID clientMsgId, String body, UUID replyToId,
                     Collection<UUID> mentionIds, boolean mentionsAll, List<UUID> attachmentIds, UUID stickerId) {
         return send(conversationId, senderId, clientMsgId, body, replyToId, mentionIds, mentionsAll, attachmentIds,
-            stickerId, true, null);
+            stickerId, true, null, null);
     }
 
     /**
      * linkPreview：正文里有网址时带不带卡片（{@link LinkPreviewService#choose} 定用哪个网址）。
      * 网址还没抓过的先发出去，抓到了再推 message.updated 补上卡片。
      * fileQuote：引用这个会话里某个文件的一页或一格（ADR-0038），和回复一样要写点字或带附件，不能和贴纸一起。
+     * workCard：跟着问题一起发的工作卡片（ADR-0044），规矩一样。
      */
     SendResult send(UUID conversationId, UUID senderId, UUID clientMsgId, String body, UUID replyToId,
                     Collection<UUID> mentionIds, boolean mentionsAll, List<UUID> attachmentIds, UUID stickerId,
-                    boolean linkPreview, FileQuoteRequest fileQuote) {
+                    boolean linkPreview, FileQuoteRequest fileQuote, WorkCard workCard) {
         var files = attachmentIds.stream().distinct().toList();
-        if (stickerId != null && (!body.isBlank() || !files.isEmpty() || fileQuote != null)) {
+        if (stickerId != null && (!body.isBlank() || !files.isEmpty() || fileQuote != null || workCard != null)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "validation_failed",
                 "A sticker is sent on its own, without text, attachments or a file quote");
         }
@@ -164,6 +166,9 @@ class MessageService implements MeetingCards, FileNotices, AttachmentChanges {
                         replyToId, mentionsAll && conversation.hasMentionAll());
                 if (quote != null) {
                     row = messages.setFileQuote(row.id(), quote);
+                }
+                if (workCard != null) {
+                    row = messages.setWorkCard(row.id(), workCard);
                 }
                 if (!files.isEmpty()) {
                     attachments.attach(row.id(), conversationId, senderId, files);
