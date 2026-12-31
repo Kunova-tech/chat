@@ -170,11 +170,17 @@ tr:is(:hover, :focus-within) .wk-mini { opacity: 1; }
 /* 弹窗：交结果、延期、加工作、退回。手机上从下面升上来 */
 .wk-dialog .dialog-body { padding: 22px 24px; color: var(--wk-text); font-size: 14px; }
 .wk-dialog .dialog-title { margin-bottom: 4px; font-size: 18px; font-weight: 650; letter-spacing: 0; }
+/* 名单长的时候只滚中间，按钮一直看得到 */
+.wk-dialog[open]:has(.wk-people) { display: flex; overflow: hidden; }
+.wk-dialog:has(.wk-people) .dialog-body { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.wk-dialog:has(.wk-people) .wk-form { flex: 1; min-height: 0; margin-inline: -24px; padding: 2px 24px; overflow-y: auto; overscroll-behavior: contain; }
+.wk-dialog:has(.wk-people) .dialog-actions { flex: none; }
 .wk-dialog .wk-about { margin: 0 0 6px; overflow-wrap: anywhere; }
 .wk-form { display: grid; gap: 16px; margin-top: 14px; }
 .wk-field { display: grid; gap: 7px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .wk-field > :is(span, legend) { padding: 0; font-weight: 600; }
 .wk-field > legend { margin-bottom: 7px; }
+.wk-field > .field { margin: 0; }
 .wk-field textarea.input { height: auto; min-height: 84px; padding: 9px 12px; line-height: 1.5; resize: vertical; }
 .wk-choices { display: flex; flex-wrap: wrap; gap: 7px; }
 .wk-choices label { position: relative; cursor: pointer; border-radius: 8px; }
@@ -185,6 +191,19 @@ tr:is(:hover, :focus-within) .wk-mini { opacity: 1; }
 .wk-choices input:checked + span { border-color: var(--key-ring); box-shadow: inset 0 0 0 1px var(--key-ring); }
 .wk-choices label:not(.is-tinted) input:checked + span { background: var(--wk-main); color: var(--wk-main-ink); font-weight: 600; }
 .wk-choices input:focus-visible + span { outline: 2px solid var(--key-ring); outline-offset: 2px; }
+/* 派给谁：一个部门一块，一人一行 */
+.wk-people { display: grid; gap: 8px; }
+.wk-people section { overflow: hidden; border: 1px solid var(--wk-line); border-radius: 11px; }
+.wk-people header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 40px; padding: 2px 12px; background: var(--wk-head); }
+.wk-people header b { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.wk-people header label { display: flex; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
+.wk-people input { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--key-ring); }
+.wk-people > .wk-quiet { justify-self: start; }
+.wk-person { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; border-top: 1px solid var(--wk-line); cursor: pointer; }
+.wk-person:hover { background: var(--key-hover); }
+.wk-person > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wk-person > small { flex: none; margin-left: auto; color: var(--wk-soft); font-size: 13px; }
+.wk-person > small.is-bad { color: var(--wk-late); }
 .wk-attach { padding: 9px; border: 1px dashed var(--wk-line); border-radius: 11px; }
 .wk-attach.is-over { border-color: var(--key-ring); background: var(--key-hover); }
 .wk-attach .wk-files { margin: 0 0 9px; }
@@ -197,6 +216,7 @@ tr:is(:hover, :focus-within) .wk-mini { opacity: 1; }
 @media (max-width: 760px) {
   .dialog.wk-dialog { width: 100%; max-width: none; max-height: 92dvh; margin: auto 0 0; border-radius: 24px 24px 0 0; }
   .wk-dialog .dialog-body { padding: 20px 18px calc(18px + env(safe-area-inset-bottom)); }
+  .wk-dialog:has(.wk-people) .wk-form { margin-inline: -18px; padding-inline: 18px; }
   .wk-dialog .dialog-actions .btn { flex: 1; min-height: 44px; }
   .wk-dialog .wk-need { flex-basis: 100%; }
   .wk-dialog .input { font-size: 16px; }

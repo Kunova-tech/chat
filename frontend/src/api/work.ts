@@ -69,9 +69,11 @@ export interface WorkPriority {
 
 export interface WorkBoard {
   mine: { today: string; me: string; entityId: string | null; people: WorkPerson[]; items: WorkItem[]; priorities: WorkPriority[] }
+  /** 能不能派工作：公司老板，或者职位是 L0 到 L4 */
+  head: boolean
   /** 等我验收、等我回复延期的（Head 才有） */
   queue: WorkItem[]
-  /** 派给我的部门、还没分的，要去 AIOS 派 */
+  /** 派给我的部门、还没分的 */
   toShare: WorkItem[]
   /** 我的人超时了的 */
   late: WorkItem[]
@@ -88,6 +90,32 @@ export interface WorkBoard {
   opened?: WorkItem | null
 }
 
+/** 派工作的弹窗用的：这家公司里能派给谁 */
+export interface WorkTeam {
+  today: string
+  me: string
+  entityId: string
+  /** 能在哪几家公司派，多半只有一家 */
+  entities: { id: string; name: string }[]
+  /** mine：我管的部门。heads：交给这个部门时由谁去分 */
+  departments: { id: string; name: string; mine: boolean; heads: string[] }[]
+  /** assignable 是 false 的只是部门的 Head，写名字用。open、late：手上几项、超时几项 */
+  people: (WorkPerson & {
+    departmentId: string | null
+    assignable: boolean
+    open: number
+    late: number
+    departure: { kind: 'leave' | 'move'; on: string } | null
+  })[]
+  priorities: WorkPriority[]
+  chat: Record<string, string>
+}
+
+export interface WorkTargets {
+  userIds: string[]
+  departmentIds: string[]
+}
+
 export interface WorkEvent {
   kind: string
   actor: string | null
@@ -100,6 +128,8 @@ export interface WorkChanged {
   undo: string | null
   count: number
   skipped: number
+  /** 派到别的部门时，那边哪几位 Head 也会知道 */
+  told?: string[]
 }
 
 export interface LateReason {
@@ -138,6 +168,15 @@ export const useWorkBoard = () =>
 export const useWorkOpened = (id: string | null) =>
   useQuery({ queryKey: [...workBoardKey, id], queryFn: () => api<WorkBoard>(`/api/work?open=${encodeURIComponent(id ?? '')}`), enabled: id !== null, staleTime: 10_000 })
 
+/** 弹窗开着才拿，每次都拿新的：手上几项一直在变 */
+export const useWorkTeam = (entityId: string | null) =>
+  useQuery({
+    queryKey: ['work-team', entityId],
+    queryFn: () => api<WorkTeam>(`/api/work/team${entityId ? `?entityId=${encodeURIComponent(entityId)}` : ''}`),
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  })
+
 /** 一项工作发生过的事。工作变了（状态、期限、退回……）就重新拿 */
 export const useWorkLog = (item: WorkItem) =>
   useQuery({ queryKey: [...workKey, 'log', item.id, item], queryFn: () => api<WorkEvent[]>(`/api/work/items/${item.id}/log`) })
@@ -156,6 +195,10 @@ export function openedWork(client: QueryClient, id: string) {
 
 export const workApi = {
   add: (entityId: string, work: WorkContent) => post<WorkChanged>('/api/work/own', { entityId, ...work }),
+  /** 派工作：每人一份 */
+  give: (entityId: string, work: WorkContent, to: WorkTargets) => post<WorkChanged>('/api/work/items', { entityId, ...work, ...to }),
+  /** 把派给我部门的那一项分给人 */
+  share: (id: string, to: WorkTargets) => post<WorkChanged>('/api/work/items/assign', { ids: [id], ...to }),
   edit: (id: string, change: Partial<WorkContent> & LateReason) => patch<WorkChanged>('/api/work/items', { ids: [id], ...change }),
   plan: (id: string, on: string) => post<WorkChanged>('/api/work/items/plan', { ids: [id], on }),
   remove: (id: string) => post<WorkChanged>('/api/work/items/remove', { ids: [id] }),

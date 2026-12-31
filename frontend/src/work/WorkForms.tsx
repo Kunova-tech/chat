@@ -1,60 +1,21 @@
-import { useState, type ReactNode, type RefObject } from 'react'
-import type { LateCode, LateReason, WorkContent, WorkFile, WorkItem } from '../api/work'
+import { useState, type ReactNode } from 'react'
+import type { LateCode, LateReason, WorkContent, WorkItem } from '../api/work'
 import { DateField } from '../calendar/DateField'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { addDays, isLate, owesReason, tint, type Level } from './rules'
 import { shortName, type WorkText } from './useWorkText'
+import { useForm, type Draft, type Drafts, type Save } from './useForm'
 import { useUploads } from './useUploads'
 import { Attach } from './WorkFiles'
 
 const REASONS: LateCode[] = ['waiting', 'busy', 'harder', 'interrupted', 'other']
 
-interface Draft {
-  title?: string
-  content?: string
-  priority?: string
-  files?: WorkFile[]
-  result?: string
-  code?: LateCode
-  note?: string
-}
-/** 不小心关掉弹窗，写过的还在；点「取消」才不要 */
-export type Drafts = RefObject<Map<string, Draft>>
-
-interface FormProps {
+export interface FormProps {
   text: WorkText
   today: string
   drafts: Drafts
   onClose: () => void
-}
-
-/** 做成了就关掉、草稿也不要了；没成功弹窗留着，错误写在页面底下的提示里 */
-type Save = Promise<boolean>
-
-function useForm(drafts: Drafts, key: string, onClose: () => void) {
-  const [draft] = useState<Draft>(() => drafts.current.get(key) ?? {})
-  const [busy, setBusy] = useState(false)
-  const [need, setNeed] = useState('')
-  return {
-    draft, busy, need, setNeed,
-    leave: (now: Draft) => {
-      drafts.current.set(key, now)
-      onClose()
-    },
-    drop: () => {
-      drafts.current.delete(key)
-      onClose()
-    },
-    send: async (save: () => Save) => {
-      setBusy(true)
-      const done = await save()
-      setBusy(false)
-      if (!done) return
-      drafts.current.delete(key)
-      onClose()
-    },
-  }
 }
 
 function useReason(draft: Draft) {
@@ -85,7 +46,23 @@ function ReasonField({ text, label, reason }: { text: WorkText; label: string; r
   )
 }
 
-function Frame({ text, title, note, label, need, busy, onSend, onCancel, onClose, children }: {
+export function LevelField({ text, levels, value, onChange }: { text: WorkText; levels: Level[]; value: string; onChange: (id: string) => void }) {
+  return (
+    <fieldset className="wk-field">
+      <legend>{text.t('work.column.priority')}</legend>
+      <div className="wk-choices">
+        {levels.map((l) => (
+          <label key={l.id} style={tint(l.color)} className="is-tinted">
+            <input type="radio" name="wk-priority" checked={value === l.id} onChange={() => onChange(l.id)} />
+            <span>{l.name}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+export function Frame({ text, title, note, label, need, busy, onSend, onCancel, onClose, children }: {
   text: WorkText
   title: string
   note?: string
@@ -159,17 +136,7 @@ export function OwnForm({ item, due: wish, entityId, levels, onSave, ...form }: 
           <span>{t('work.attachments')}</span>
           <Attach uploads={uploads} />
         </div>
-        <fieldset className="wk-field">
-          <legend>{t('work.column.priority')}</legend>
-          <div className="wk-choices">
-            {levels.map((l) => (
-              <label key={l.id} style={tint(l.color)} className="is-tinted">
-                <input type="radio" name="wk-priority" checked={priority === l.id} onChange={() => setPriority(l.id)} />
-                <span>{l.name}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <LevelField text={text} levels={levels} value={priority} onChange={setPriority} />
         <div className="wk-field">
           <DateField label={t('work.column.due')} value={due} min={item && !moved ? undefined : today} onChange={setDue} />
           {item && moved && isLate(item, today) && <small className="wk-soft">{t('work.staysLate', { date: day(item.due) })}</small>}

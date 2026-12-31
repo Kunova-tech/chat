@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
-/** 「工作」页用的接口：除了红点，其余原样转给 AIOS，由 AIOS 检查内容和权限。派工作、交接、管优先级只在 AIOS，这里没有。 */
+/** 「工作」页用的接口：除了红点，其余原样转给 AIOS，由 AIOS 检查内容和权限。固定工作、交接、管优先级只在 AIOS，这里没有。 */
 @RestController
 @RequestMapping("/api/work")
 class WorkController {
@@ -63,6 +63,22 @@ class WorkController {
     @PostMapping("/own")
     JsonNode own(@AuthenticationPrincipal CurrentUser user, @RequestBody byte[] body) {
         return work.change(user.id(), "POST", "/own", body);
+    }
+
+    /** 派工作的弹窗要的：能派给谁。entityId 是管几家公司的 Head 选了哪一家。 */
+    @GetMapping("/team")
+    JsonNode team(@AuthenticationPrincipal CurrentUser user, @RequestParam(required = false) String entityId) {
+        return work.team(user.id(), entityId);
+    }
+
+    @PostMapping("/items")
+    JsonNode give(@AuthenticationPrincipal CurrentUser user, @RequestBody byte[] body) {
+        return work.change(user.id(), "POST", "/items", body);
+    }
+
+    @PostMapping("/items/assign")
+    JsonNode assign(@AuthenticationPrincipal CurrentUser user, @RequestBody byte[] body) {
+        return work.change(user.id(), "POST", "/items/assign", body);
     }
 
     @PatchMapping("/items")

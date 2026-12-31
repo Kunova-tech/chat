@@ -4931,7 +4931,39 @@ paths:
         "404": { description: "work_no_account：没有 AIOS 账号；work_gone：没有这一项，或者跟你没关系" }
         "503": { description: "work_unavailable：连不上 AIOS" }
 
+  /api/work/team:
+    get:
+      tags: [work]
+      summary: 派工作时能派给谁（Head 才有），每次从 AIOS 现拿
+      parameters:
+        - { name: entityId, in: query, schema: { type: string }, description: 哪家公司；不写就是自己的那家 }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/WorkTeam" } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { description: "work_heads_only：不是 Head" }
+        "404": { description: "work_no_account：没有 AIOS 账号；work_gone：没有这一项，或者跟你没关系" }
+        "503": { description: "work_unavailable：连不上 AIOS" }
+
   /api/work/items:
+    post:
+      tags: [work]
+      summary: 派工作，每人一份；不能不选人，也不能设重复
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [entityId, title, due], properties: { entityId: { type: string }, title: { type: string, maxLength: 200 }, content: { type: string, maxLength: 5000 }, priority: { type: string }, due: { type: string, format: date }, fileIds: { type: array, items: { type: string } }, userIds: { type: array, items: { type: string } }, departmentIds: { type: array, items: { type: string }, description: 交给那个部门的 Head 去分 } } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/WorkChanged" } } }
+        "400": { description: "work_target_required：没选人；work_target_gone：选的人不能派或不在了；work_due_past 等" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { description: "work_heads_only：不是 Head" }
+        "404": { description: "work_no_account：没有 AIOS 账号；work_gone：没有这一项，或者跟你没关系" }
+        "503": { description: "work_unavailable：连不上 AIOS" }
     patch:
       tags: [work]
       summary: 改自己加的工作
@@ -4945,6 +4977,25 @@ paths:
           description: OK
           content: { application/json: { schema: { $ref: "#/components/schemas/WorkChanged" } } }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { description: "work_no_account：没有 AIOS 账号；work_gone：没有这一项，或者跟你没关系" }
+        "503": { description: "work_unavailable：连不上 AIOS" }
+
+  /api/work/items/assign:
+    post:
+      tags: [work]
+      summary: 把派给我部门的工作分给人
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [ids], properties: { ids: { type: array, items: { type: string } }, userIds: { type: array, items: { type: string } }, departmentIds: { type: array, items: { type: string }, description: 交给那个部门的 Head 去分 } } }
+      responses:
+        "200":
+          description: OK
+          content: { application/json: { schema: { $ref: "#/components/schemas/WorkChanged" } } }
+        "400": { description: "work_target_required：没选人；work_target_gone：选的人不能派或不在了；work_due_past 等" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { description: "work_heads_only：不是 Head" }
         "404": { description: "work_no_account：没有 AIOS 账号；work_gone：没有这一项，或者跟你没关系" }
         "503": { description: "work_unavailable：连不上 AIOS" }
 
@@ -5684,7 +5735,7 @@ components:
       description: 每一项的字段见 frontend/src/api/work.ts 的 WorkItem，和 AIOS 的一样，原样转过来
       properties:
         mine: { type: object, description: 我的工作（today、me、items、people、priorities……） }
-        head: { type: boolean, description: 有没有部下 }
+        head: { type: boolean, description: 能不能派工作：公司老板，或者职位是 L0 到 L4 }
         queue: { type: array, items: { type: object }, description: 等我处理：交了结果的、想延期的 }
         toShare: { type: array, items: { type: object }, description: 派给我的部门、还没分的 }
         late: { type: array, items: { type: object }, description: 我的人超时了的 }
@@ -5695,6 +5746,18 @@ components:
         chat: { type: object, additionalProperties: { type: string, format: uuid }, description: AIOS 的人 → chat 的人，有的才能私聊 }
         fresh: { type: array, items: { type: string, format: uuid }, description: 有红点的 }
         opened: { type: [object, "null"], description: 指名要看的那一项；看不到是 null }
+    WorkTeam:
+      type: object
+      description: 字段见 frontend/src/api/work.ts 的 WorkTeam
+      properties:
+        today: { type: string, format: date }
+        me: { type: string }
+        entityId: { type: string }
+        entities: { type: array, items: { type: object }, description: 能在哪几家公司派 }
+        departments: { type: array, items: { type: object }, description: 部门；mine 是我管的，heads 是由谁去分 }
+        people: { type: array, items: { type: object }, description: 能派的人（assignable）和各部门的 Head，带着手上几项、超时几项 }
+        priorities: { type: array, items: { type: object } }
+        chat: { type: object, additionalProperties: { type: string, format: uuid }, description: AIOS 的人 → chat 的人 }
     ReleaseContent:
       type: object
       description: |
