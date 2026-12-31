@@ -9,7 +9,8 @@ import type { MediaSource } from './mediaSource'
 import { DesktopMediaBar, DesktopMediaFooter, MessageMediaBar, MessageMediaFooter, MessageVideoBar, VideoRail } from './MediaTools'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { ViewerVideo, type ViewerVideoHandle } from './VideoPlayer'
-import { BIG_SEEK, SEEK_AGAIN, ViewerVideoControls, isDoubleTap, tapSide, videoKeyDown, type VideoControls } from './viewerVideoControls'
+import { useVideoTaps } from './useVideoTaps'
+import { ViewerVideoControls, videoKeyDown, type VideoControls } from './viewerVideoControls'
 import { paneStyle, type PaneBounds } from './chatPane'
 import { fromMouse } from '../lib/pointer'
 import { useImageLoaded } from '../lib/useImageLoaded'
@@ -20,7 +21,7 @@ import { LONG_PRESS_MS } from './useLongPress'
 const GAP = 20
 /** 翻页、回弹的动画时长（毫秒），和 chat.css 里 .viewer 的 --viewer-ease 时长一致 */
 const DURATION = 220
-/** 手机上点视频后等多久才算单击（播放 / 暂停）：这段时间里再点一下就是双击（铺满 / 完整） */
+/** 手机上点图片后等多久才算单击（藏起 / 叫出按钮）：这段时间里再点一下就是双击（放大） */
 const DOUBLE_TAP_WAIT = 260
 /** 双击放大到几倍 */
 const TAP_ZOOM = 2.5
@@ -179,12 +180,11 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
   // 刚拖动过：松手后浏览器还会补一个 click，不能把它当成「点黑色区域关闭」
   const moved = useRef(false)
   const lastTap = useRef<{ t: number; p: Point } | null>(null)
-  // 刚双击视频的哪一边快进 / 倒退过
-  const seekTap = useRef<{ t: number; side: number } | null>(null)
+  const videoTap = useVideoTaps()
   // 正在翻页的动画里：不接新的翻页
   const turning = useRef(false)
   const timer = useRef<number | undefined>(undefined)
-  // 手机上点视频：等一下看是不是双击（双击是铺满 / 完整），不是才播放 / 暂停
+  // 手机上点图片：等一下看是不是双击（双击是放大），不是才藏起 / 叫出按钮
   const tapTimer = useRef<number | undefined>(undefined)
   // 手机上按住图片不动：到时间就发「viewer-hold」，下面一块（MessageMediaFooter）弹出复制、下载
   const holdTimer = useRef<number | undefined>(undefined)
@@ -329,6 +329,8 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
     if (menu) moved.current = true
     if (menu || (e.pointerType === 'mouse' && e.button !== 0)) return
     if (turning.current) return
+    // 视频全屏时用浏览器自带的控制条：这里不接（一接，它就收不到点按，点画面停不下来）
+    if (document.fullscreenElement) return
     // 点在左右按钮、视频的播放键和进度条上：交给它们
     if ((e.target as HTMLElement).closest('button, input, .viewer-scrub, .viewer-reel-progress')) return
     const p = { x: e.clientX, y: e.clientY }
@@ -444,42 +446,14 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
 
   /** 双击（双点）：没放大时以点的地方为中心放大，放大了就还原 */
   const tap = (p: Point, pointer: string) => {
-    // 视频：点画面（视频上、旁边黑的地方）只是藏起 / 叫出进度条，不暂停、不关闭；暂停只用进度条上的键
+    // 视频：点画面（视频上、旁边黑的地方）马上暂停 / 接着放，不关闭；双击两边倒退、快进（见 useVideoTaps）
     if (isVideo) {
-      if (document.elementFromPoint?.(p.x, p.y)?.closest('.viewer-scrub, .viewer-play, .viewer-reel-progress')) return
+      if (document.elementFromPoint?.(p.x, p.y)?.closest('button, .viewer-scrub, .viewer-reel-progress')) return
       moved.current = true
-      // 双击左边三分之一倒退、右边三分之一快进 10 秒，接着点同一边就接着走（电脑上的鼠标用按钮和键盘，点画面照旧）
-      const side = tapSide(p.x, stage.current?.getBoundingClientRect())
-      const again = seekTap.current
-      const seekSide = (at: number) => {
-        seekTap.current = { t: at, side }
-        videoCtl?.seekBy(side * BIG_SEEK)
-      }
-      if (again && again.side === side && performance.now() - again.t < SEEK_AGAIN) return seekSide(performance.now())
-      if (!immersive) {
-        const first = lastTap.current
-        const at = performance.now()
-        if (pointer === 'touch' && side !== 0 && isDoubleTap(first, { t: at, p })) {
-          lastTap.current = null
-          return seekSide(at)
-        }
-        lastTap.current = { t: at, p }
-        return video.current?.tapScreen()
-      }
-      // 手机上（像 FB Reels）：控制藏着时点一下马上叫出来（不等）；出来时点一下播放 / 暂停，要等 260 毫秒看有没有第二下；
-      // 双击两边倒退 / 快进，双击中间铺满 / 完整换一下
-      const before = lastTap.current
-      const now = performance.now()
-      window.clearTimeout(tapTimer.current)
-      if (isDoubleTap(before, { t: now, p })) {
-        lastTap.current = null
-        if (side !== 0) seekSide(now)
-        else video.current?.toggleFill()
-      } else {
-        lastTap.current = { t: now, p }
-        if (videoCtl && !videoCtl.shown) videoCtl.keep()
-        else tapTimer.current = window.setTimeout(() => video.current?.tapScreen(), DOUBLE_TAP_WAIT)
-      }
+      videoTap(p, stage.current?.getBoundingClientRect(), videoCtl, {
+        doubles: immersive || pointer === 'touch',
+        onMiddle: immersive ? () => video.current?.toggleFill() : undefined,
+      })
       return
     }
     const before = lastTap.current

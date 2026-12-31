@@ -289,38 +289,75 @@ describe('videos in the viewer', () => {
     }
   })
 
-  it('the progress bar fades 3 seconds into playback; tapping the screen only shows or hides it, only its button pauses', async () => {
+  /** 让视频的「停着没有」跟着 play() / pause() 变，事件也照浏览器的发（jsdom 不会真的放） */
+  const live = (video: HTMLVideoElement) => {
+    let paused = true
+    Object.defineProperty(video, 'paused', { configurable: true, get: () => paused })
+    play.mockImplementation(() => {
+      paused = false
+      fireEvent.play(video)
+      return Promise.resolve()
+    })
+    pause.mockImplementation(() => {
+      paused = true
+      fireEvent.pause(video)
+    })
+    act(() => void video.play())
+    play.mockClear()
+    pause.mockClear()
+    return () => paused
+  }
+
+  it('on a computer a click on the picture pauses at once and the next one plays; the bar fades and comes back with the mouse', () => {
     renderAlbum()
     fireEvent.click(screen.getByRole('button', { name: 'Play video: v.mp4' }))
-    await waitFor(() => expect(play).toHaveBeenCalled())
     const video = document.querySelector<HTMLVideoElement>('video[aria-label]')!
     const bar = () => document.querySelector('.viewer-scrub')!
-    const tapScreen = () => drag([200, 300], [200, 300])
-    vi.useFakeTimers()
+    const click = () => act(() => drag([200, 300], [200, 300]))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
-      act(() => {
-        fireEvent.play(video)
-      })
+      const paused = live(video)
       expect(bar()).not.toHaveClass('is-hidden')
-      act(() => {
-        vi.advanceTimersByTime(3000)
+      act(() => void vi.advanceTimersByTime(3000))
+      expect(bar()).toHaveClass('is-hidden')
+      // 鼠标动了才出来；画面变了、鼠标没动时浏览器报的那一次（位置一样）不算
+      const move = (x: number, at: number) => act(() => {
+        const e = new MouseEvent('pointermove', { bubbles: true, clientX: x, clientY: 300 })
+        Object.defineProperties(e, { pointerType: { value: 'mouse' }, timeStamp: { value: at } })
+        video.dispatchEvent(e)
       })
+      move(200, 1000)
+      move(200, 2000)
       expect(bar()).toHaveClass('is-hidden')
-      // 点画面：进度条出来，不暂停；再点藏起来，也不暂停，看图也不关
-      pause.mockClear()
-      act(() => tapScreen())
+      move(210, 3000)
       expect(bar()).not.toHaveClass('is-hidden')
-      act(() => tapScreen())
-      expect(bar()).toHaveClass('is-hidden')
-      expect(pause).not.toHaveBeenCalled()
+      act(() => void vi.advanceTimersByTime(3000))
+      // 藏着时点一下也是马上暂停，看图不关；停着时控制条一直在
+      click()
+      expect(paused()).toBe(true)
+      act(() => void vi.advanceTimersByTime(5000))
+      expect(bar()).not.toHaveClass('is-hidden')
       expect(screen.getByRole('dialog')).toBeInTheDocument()
-      // 只有进度条上的暂停键才暂停
-      act(() => tapScreen())
-      Object.defineProperty(video, 'paused', { configurable: true, value: false })
+      click()
+      expect(paused()).toBe(false)
       fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
-      expect(pause).toHaveBeenCalled()
+      expect(paused()).toBe(true)
     } finally {
       vi.useRealTimers()
+    }
+  })
+
+  it('in full screen the browser has its own controls, so a tap on the picture is left to them', () => {
+    renderAlbum()
+    fireEvent.click(screen.getByRole('button', { name: 'Play video: v.mp4' }))
+    const video = document.querySelector<HTMLVideoElement>('video[aria-label]')!
+    live(video)
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: video })
+    try {
+      act(() => drag([200, 300], [200, 300]))
+      expect(pause).not.toHaveBeenCalled()
+    } finally {
+      Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null })
     }
   })
 
@@ -416,7 +453,7 @@ describe('videos in the viewer', () => {
       const video = openLong()
       vi.spyOn(stage(), 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 390, height: 800 } as DOMRect)
       const tapAt = (x: number) => act(() => drag([x, 300], [x, 300]))
-      play.mockClear()
+      const paused = live(video)
       tapAt(350)
       clock += 100
       tapAt(350)
@@ -433,7 +470,8 @@ describe('videos in the viewer', () => {
       act(() => {
         vi.advanceTimersByTime(300)
       })
-      expect(play).not.toHaveBeenCalled()
+      // 第一下先停住，第二下接着放：快进、倒退完还在播
+      expect(paused()).toBe(false)
       expect(video).not.toHaveClass('is-fill')
     } finally {
       vi.useRealTimers()
@@ -458,31 +496,19 @@ describe('videos in the viewer', () => {
       expect(document.querySelector('.viewer-reel-progress')).not.toBeNull()
       expect(document.querySelector('.viewer-thumbs')).toBeNull()
       expect(screen.queryByRole('textbox')).toBeNull()
-      act(() => {
-        fireEvent.play(video)
-      })
+      const paused = live(video)
       expect(screen.getByRole('button', { name: 'Mute' })).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'More' }))
       fireEvent.click(screen.getByRole('button', { name: 'Playback speed 1×' }))
       expect(video.playbackRate).toBe(1.5)
-      // 播着时控制条是藏着的：先点一下叫出来，再点一下画面：过一会儿（确定不是双击）才暂停
-      Object.defineProperty(video, 'paused', { configurable: true, value: false })
+      // 播着时点一下画面：马上暂停，不等；再点马上接着放
       act(() => drag([200, 300], [200, 300]))
-      act(() => {
-        vi.advanceTimersByTime(300)
-      })
-      expect(pause).not.toHaveBeenCalled()
+      expect(paused()).toBe(true)
       clock += 1000
       act(() => drag([200, 300], [200, 300]))
-      expect(pause).not.toHaveBeenCalled()
-      act(() => {
-        vi.advanceTimersByTime(300)
-      })
-      expect(pause).toHaveBeenCalledTimes(1)
-      // 双击：铺满 / 完整换一下，不暂停也不播放
+      expect(paused()).toBe(false)
+      // 双击：铺满 / 完整换一下，原来在播的还在播
       clock += 1000
-      pause.mockClear()
-      play.mockClear()
       expect(video).not.toHaveClass('is-fill')
       act(() => drag([200, 300], [200, 300]))
       clock += 100
@@ -491,8 +517,7 @@ describe('videos in the viewer', () => {
         vi.advanceTimersByTime(300)
       })
       expect(video).toHaveClass('is-fill')
-      expect(pause).not.toHaveBeenCalled()
-      expect(play).not.toHaveBeenCalled()
+      expect(paused()).toBe(false)
       clock += 1000
       act(() => drag([200, 300], [200, 300]))
       clock += 100
@@ -505,40 +530,36 @@ describe('videos in the viewer', () => {
     }
   })
 
-  it('on a phone the controls hide as soon as it plays; a tap brings them back without pausing', () => {
+  it('on a phone only the picture is left while it plays; a tap pauses and brings back, play and forward', () => {
     stubViewport(true)
-    let clock = 10_000
-    const now = vi.spyOn(performance, 'now').mockImplementation(() => clock)
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
-      renderAlbum()
-      fireEvent.click(screen.getByRole('button', { name: 'Play video: v.mp4' }))
+      const video = openLong()
       const dialog = screen.getByRole('dialog')
-      const video = document.querySelector<HTMLVideoElement>('video[aria-label]')!
-      Object.defineProperty(video, 'paused', { configurable: true, value: false })
-      act(() => {
-        fireEvent.play(video)
-      })
-      // 一开始播：顶栏、右边一列、细进度条马上都藏起来，只剩画面
+      // 还没放过：中间只有播放键
+      expect(screen.queryByRole('button', { name: 'Forward 10 seconds' })).toBeNull()
+      const paused = live(video)
       expect(dialog).toHaveClass('is-bare')
       expect(document.querySelector('.viewer-reel-progress')).toHaveClass('is-hidden')
-      // 藏着时点一下：只叫出来，不暂停
       act(() => drag([200, 300], [200, 300]))
-      act(() => {
-        vi.advanceTimersByTime(300)
-      })
+      expect(paused()).toBe(true)
       expect(dialog).not.toHaveClass('is-bare')
-      expect(pause).not.toHaveBeenCalled()
-      // 出来时再点一下才暂停
-      clock += 1000
-      act(() => drag([200, 300], [200, 300]))
-      act(() => {
-        vi.advanceTimersByTime(300)
-      })
-      expect(pause).toHaveBeenCalledTimes(1)
+      // 刚出来的键先点不到（双击的第二下还算点画面），过 300 毫秒才行
+      expect(document.querySelector('.viewer-center')).not.toHaveClass('is-ready')
+      act(() => void vi.advanceTimersByTime(300))
+      expect(document.querySelector('.viewer-center')).toHaveClass('is-ready')
+      // 倒退、快进完还停着
+      fireEvent.click(screen.getByRole('button', { name: 'Forward 10 seconds' }))
+      expect(video.currentTime).toBe(60)
+      fireEvent.click(screen.getByRole('button', { name: 'Back 10 seconds' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Back 10 seconds' }))
+      expect(video.currentTime).toBe(40)
+      expect(paused()).toBe(true)
+      fireEvent.click(screen.getByRole('button', { name: 'Play' }))
+      expect(paused()).toBe(false)
+      expect(dialog).toHaveClass('is-bare')
     } finally {
       vi.useRealTimers()
-      now.mockRestore()
       vi.unstubAllGlobals()
     }
   })

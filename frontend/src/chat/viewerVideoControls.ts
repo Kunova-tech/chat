@@ -92,7 +92,7 @@ export function videoKeyDown(e: Pick<KeyboardEvent, 'key' | 'repeat' | 'ctrlKey'
 }
 
 /** 双击两下最多隔多久、离多远；双击之后这么久以内再点同一边就接着快进（像 YouTube 连着点） */
-const DOUBLE_TAP = 300
+export const DOUBLE_TAP = 300
 const DOUBLE_TAP_REACH = 30
 export const SEEK_AGAIN = 700
 

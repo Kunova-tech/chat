@@ -9,7 +9,7 @@ import { useVideoScrub } from './useVideoScrub'
 import { fixInfiniteDuration } from './videoDuration'
 import { shouldFill } from './videoFill'
 import { formatClock } from './voice'
-import { BIG_SEEK, saveVolume, savedVolume, type VideoControls } from './viewerVideoControls'
+import { BIG_SEEK, DOUBLE_TAP, saveVolume, savedVolume, type VideoControls } from './viewerVideoControls'
 
 const known = (d: number) => (Number.isFinite(d) && d > 0 ? d : 0)
 
@@ -83,8 +83,8 @@ export function VideoPlayer({ attachment: a, src, onOpen, uploading, tile = fals
   )
 }
 
-/** 整屏看图里的视频能被外面控制：点了画面（进度条以外的地方） */
-export type ViewerVideoHandle = { tapScreen: () => void; toggleFill: () => void }
+/** 整屏看图里的视频能被外面控制：双击画面中间，铺满 / 完整换一下 */
+export type ViewerVideoHandle = { toggleFill: () => void }
 
 /** 快进、倒退、调音量时画面上闪一下的提示；n 每次加一，动画重新来 */
 type Flash = { kind: 'back' | 'forward' | 'volume'; value: number; n: number }
@@ -118,11 +118,12 @@ function togglePip(video: HTMLVideoElement) {
 /**
  * 整屏看图、「文件」页预览（DriveVideo）里的一段视频：自己画的进度条（浏览器自带的那条在手机上又小又挡画面，也会抢走左右滑动）。
  * 电脑、待发的视频：下面一条玻璃条，播放键、倒退 / 快进 10 秒、已播时间、进度、剩余时间（-1:57）、倍速、画中画、静音和音量条、全屏；
- * 播着 3 秒没碰就藏起来，点画面藏 / 出来，暂停时中间一个大播放键。
+ * 播着 3 秒没碰就藏起来，鼠标一动就出来。
  * immersive（手机上看消息里的视频，像 FB Reels / YouTube Shorts）：画面和屏幕比例接近就铺满（见 videoFill），
- * 最下面贴边一条细进度条（上面一行小字 0:25 / 0:34），一直显示；横拍的竖着看时画面正下方一个「全屏」；点画面播放 / 暂停，
- * 暂停时中间一个大播放键；倍速、静音、画中画在顶栏 ⋯ 和右边一列里（经 onState 交给看图）。
- * 双击左边倒退、右边快进 10 秒，双击中间铺满 / 完整换一下。电脑上的快捷键照 YouTube（见 videoShortcut）。
+ * 最下面贴边一条细进度条（上面一行小字 0:25 / 0:34），暂停时、有鼠标在动时显示；横拍的竖着看时画面正下方一个「全屏」；
+ * 倍速、静音、画中画在顶栏 ⋯ 和右边一列里（经 onState 交给看图）。
+ * 点画面马上暂停 / 接着放（外面用 useVideoTaps 接），暂停时中间是「倒退 10 秒、播放、快进 10 秒」（见 CenterControls）。
+ * 双击左边倒退、右边快进 10 秒，手机上双击中间铺满 / 完整换一下。电脑上的快捷键照 YouTube（见 videoShortcut）。
  * 不是当前这一个（翻走了）就停下；autoPlay 只在点视频打开看图的那一下用（那是用户自己点的，可以带声音）
  */
 export function ViewerVideo({ attachment: a, src = playUrl(a.id), poster = a.thumbnail ? thumbnailUrl(a.id) : undefined, current, autoPlay, handle, immersive = false, onState }: {
@@ -145,6 +146,8 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), poster = a.thu
   const [pip] = useState(canPip)
   const ref = useRef<HTMLVideoElement>(null)
   const [playing, setPlaying] = useState(false)
+  // 放过了：暂停时才给倒退、快进（还没开始放的只有播放键）
+  const [started, setStarted] = useState(false)
   const [time, setTime] = useState(0)
   // 服务器量过时长的先用它，不用等视频读到开头
   const [duration, setDuration] = useState(() => known((a.videoMs ?? 0) / 1000))
@@ -169,7 +172,7 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), poster = a.thu
     return () => watch.disconnect()
   }, [immersive])
   // 控制条：播放时 3 秒没动就藏起来（手机上顶栏、右边一列、细进度条、全屏键一起藏，见看图的 is-bare）。
-  // 电脑、待发的视频：点画面藏 / 出来，不暂停，只有播放键才暂停；手机上：藏着时点画面只叫出来，出来时点才播放 / 暂停。
+  // 暂停时一直在；播着时鼠标动一下就出来，手机上点一下（就是暂停）出来。
   // 正在打回复、开着表情面板或 ⋯ 菜单时不藏，接着数。poke 每次加一，重新数 3 秒
   const [shown, setShown] = useState(true)
   const [poke, setPoke] = useState(0)
@@ -255,13 +258,15 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), poster = a.thu
     v.currentTime = total * part
     setTime(v.currentTime)
   }, [keep])
-  const seekBy = useCallback((seconds: number) => {
+  // quiet：不闪提示（按的是画面中间的倒退、快进键，提示会正好叠在键上）
+  const seekBy = useCallback((seconds: number, quiet = false) => {
     const v = ref.current
     const total = v ? known(v.duration) : 0
     if (!v || !total) return
     keep()
     v.currentTime = Math.min(total, Math.max(0, v.currentTime + seconds))
     setTime(v.currentTime)
+    if (quiet) return
     const kind = seconds < 0 ? 'back' : 'forward'
     setFlash((f) => ({ kind, value: Math.abs(seconds) + (f?.kind === kind ? f.value : 0), n: (f?.n ?? 0) + 1 }))
   }, [keep])
@@ -279,7 +284,7 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), poster = a.thu
   }, [])
   // 手机转横、看的是横拍的视频：自动全屏（像 YouTube），转回竖着自动退出。浏览器允许在「用户转了手机」那一下请求全屏
   // （screen.orientation 的 change 事件里）。不锁方向，好让转回来时退得出去。iPhone 的网页不让全屏（Safari 只认用户点的那一下）：
-  // 横过来时马上把按钮都藏起来，只剩视频铺满屏幕，看起来就是全屏；点一下画面按钮再出来
+  // 横过来时马上把按钮都藏起来，只剩视频铺满屏幕，看起来就是全屏；点一下画面（暂停）按钮再出来
   const turnedFull = useRef(false)
   useEffect(() => {
     if (!immersive || !current || !canFullscreen) return
@@ -308,15 +313,24 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), poster = a.thu
   const pipNow = useCallback(() => {
     if (ref.current) togglePip(ref.current)
   }, [])
-  // 点画面：手机上（immersive）是播放 / 暂停，像 FB、YouTube；别的情况是进度条藏 / 出来
-  useImperativeHandle(handle, () => ({
-    tapScreen: () => {
-      if (immersive) return shown ? toggle() : keep()
-      setShown((on) => !on)
-      setPoke((n) => n + 1)
-    },
-    toggleFill: () => setFillPick({ fill: !fill, upright }),
-  }), [immersive, shown, toggle, keep, fill, upright])
+  useImperativeHandle(handle, () => ({ toggleFill: () => setFillPick({ fill: !fill, upright }) }), [fill, upright])
+  // 鼠标在画面上动了：控制条出来（点画面是暂停，不能靠点来叫它）。画面自己变了、鼠标没动时浏览器也会报一次，位置一样的不算
+  useEffect(() => {
+    const box = ref.current?.parentElement
+    if (!current || !box) return
+    let last: { x: number; y: number } | null = null
+    let kept = 0
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return
+      const still = !last || (last.x === e.clientX && last.y === e.clientY)
+      last = { x: e.clientX, y: e.clientY }
+      if (still || e.timeStamp - kept < 200) return
+      kept = e.timeStamp
+      keep()
+    }
+    box.addEventListener('pointermove', onMove)
+    return () => box.removeEventListener('pointermove', onMove)
+  }, [current, keep])
   useEffect(() => {
     if (!current) return
     onState?.({
@@ -420,12 +434,13 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), poster = a.thu
         }}
         onPlay={() => {
           setPlaying(true)
+          setStarted(true)
           // 拖完进度条接着放：控制条留着，过 3 秒再藏
           if (resumed.current) {
             resumed.current = false
             return
           }
-          // 手机上一开始播就只剩画面（像 YouTube）：顶栏、右边一列、进度条都收起来，点一下画面再叫出来
+          // 手机上一开始播就只剩画面（像 YouTube）：顶栏、右边一列、进度条都收起来，点一下画面（暂停）再出来
           if (immersive && !busyInViewer()) setShown(false)
         }}
         // 停下（自己暂停、放完）：控制条出来、不再藏
@@ -443,11 +458,8 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), poster = a.thu
           {flash.kind === 'volume' ? `${flash.value}%` : t('chat.videoSeconds', { n: flash.value })}
         </div>
       )}
-      {current && !playing && shown && (
-        <button type="button" className="viewer-play camera-glass" aria-label={t('chat.cameraPlay')} onClick={toggle}>
-          <PlayIcon />
-        </button>
-      )}
+      {current && !playing && shown && <CenterControls seeks={started} reel={immersive} toggle={toggle}
+        seekBy={(seconds) => seekBy(seconds, true)} />}
       {/* 横拍的竖着看（没铺满，上下有黑边）：画面正下方一个「全屏」，点了转成横屏看（像 YouTube） */}
       {current && immersive && shown && canFullscreen && ratio > 1 && !fill && upright && (
         <button type="button" className="viewer-reel-full" style={{ '--ar': ratio } as CSSProperties} onClick={fullscreen}>
@@ -507,6 +519,47 @@ export function ViewerVideo({ attachment: a, src = playUrl(a.id), poster = a.thu
         </div>
       )}
     </>
+  )
+}
+
+/**
+ * 暂停时画面中间：倒退 10 秒、播放、快进 10 秒（像 FB Reels）。电脑上控制条里已经有倒退、快进，中间只放播放键（样式里定）。
+ * 刚出来的 300 毫秒里点不到：双击的第二下还算点画面，不会按到刚冒出来的键
+ */
+function CenterControls({ seeks, reel, toggle, seekBy }: {
+  seeks: boolean
+  reel: boolean
+  toggle: () => void
+  seekBy: (seconds: number) => void
+}) {
+  const { t } = useTranslation()
+  const [ready, setReady] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setReady(true), DOUBLE_TAP)
+    return () => window.clearTimeout(timer)
+  }, [])
+  return (
+    <div className={`viewer-center${reel ? ' is-reel' : ''}${ready ? ' is-ready' : ''}`}>
+      {seeks && (
+        <button type="button" className="viewer-center-seek camera-glass" aria-label={t('chat.videoBack', { n: BIG_SEEK })}
+          onClick={() => seekBy(-BIG_SEEK)}>
+          <SeekGlyph back />
+        </button>
+      )}
+      <button type="button" className="viewer-play camera-glass" aria-label={t('chat.cameraPlay')} onClick={(e) => {
+        // 这个键马上就没了：焦点还给看图，快捷键才接着管用
+        e.currentTarget.closest('dialog')?.focus()
+        toggle()
+      }}>
+        <PlayIcon />
+      </button>
+      {seeks && (
+        <button type="button" className="viewer-center-seek camera-glass" aria-label={t('chat.videoForward', { n: BIG_SEEK })}
+          onClick={() => seekBy(BIG_SEEK)}>
+          <SeekGlyph />
+        </button>
+      )}
+    </div>
   )
 }
 
