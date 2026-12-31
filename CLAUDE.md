@@ -31,7 +31,7 @@ Teams 风格的团队聊天室。怎么跑、目录是什么见 [README.md](READ
     calendar：日历事件、邀请回复、提醒（ADR-0023），每人的时区和工作时间、资料卡上的空闲忙碌（`AvailabilityService`，表 `calendar_settings`）：`ReminderJob` 每 30 秒按 `next_reminder_at` 找到点的事件，由 notification 的 `CalendarReminderListener` 推送，前端在 `frontend/src/calendar/`；
     activity：「动态」通知中心，只听事件记条目（`MessagePosted`、`ReactionAdded`、`CalendarEvents.Invited`、`TeamEvents.MemberJoined`、`ConversationRead`、`DriveEvents.Shared`），
     不存正文，列表按 id 经 `MessageLookup` / `EventLookup` / `TeamMembership.names` 现查，前端在 `frontend/src/activity/`，路由 `/activity`（点开的会话是 `/activity/c/:id`、`/activity/t/:teamId/c/:id`）；
-    work：「工作」（ADR-0044）：AIOS 派的工作在 chat 里看、交、验收。资料和规矩都在 AIOS，`WorkService` 按邮箱认人、经 `AiosWork` 当场转过去，chat 只记谁有账号、红点、通知拿到哪里（V89）；`WorkSyncJob` 每 10 秒问一次变化，弹通知和早上 9 点的提醒由通知模块的 `WorkNoticeListener`、`WorkMorningJob` 发；前端 `frontend/src/work/`（路由 `/work`，`?item=` 打开一项），
+    work：「工作」（ADR-0044）：AIOS 派的工作在 chat 里看、交、验收，Head 也能派（`AssignForm.tsx`；固定工作、交接只在 AIOS）。资料和规矩都在 AIOS，`WorkService` 按邮箱认人、经 `AiosWork` 当场转过去，chat 只记谁有账号、红点、通知拿到哪里（V89）；`WorkSyncJob` 每 10 秒问一次变化，弹通知和早上 9 点的提醒由通知模块的 `WorkNoticeListener`、`WorkMorningJob` 发；前端 `frontend/src/work/`（路由 `/work`，`?item=` 打开一项），
     「问 Head」的卡片是消息的 `workCard`（`work/workCard.ts`、`WorkCardView.tsx`）；颜色在 `styles/workCard.css`，和 AIOS「我的工作」同一套，两边一起改；测试用 `FakeAios`；
     call：音视频通话（ADR-0022）：`CallService` 管状态，`LiveKitTokens` 发入场券、验 webhook，音视频走自己搭的 LiveKit，前端在 `frontend/src/calls/`；美颜在设备上处理（网页 `calls/beauty.ts`、安卓 `call/live/BeautyProcessor.kt`，两边着色器要一起改，ADR-0022「美颜」）。
     LiveKit 三项配置（`LIVEKIT_URL` / `LIVEKIT_API_KEY` / `LIVEKIT_API_SECRET`）没填时发起、加入通话回 503 `calls_unavailable`，别的功能不受影响；

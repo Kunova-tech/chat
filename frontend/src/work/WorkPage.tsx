@@ -8,16 +8,18 @@ import { openedWork, seeWork, useWorkBoard, useWorkOpened, useWorkSummary, workA
 import { PersonAvatar } from '../chat/PersonAvatar'
 import { errorMessage } from '../lib/errors'
 import { Button } from '../ui/Button'
-import { CalendarIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, CommentIcon, PencilIcon, PlusIcon, SearchIcon, TrashIcon } from '../ui/icons'
+import { CalendarIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CloseIcon, CommentIcon, PencilIcon, PlusIcon, SearchIcon, TrashIcon, UserPlusIcon } from '../ui/icons'
+import { AssignForm } from './AssignForm'
 import { asking, BUILT_IN, calendarEnd, calendarStart, doing, isLate, placeOf, slotsOf, statusOf, tint, TONES, type Tone } from './rules'
 import { shortName, useWorkText } from './useWorkText'
 import { WorkCalendar } from './WorkCalendar'
 import { startWorkCard } from './workCard'
-import { ExtendForm, OwnForm, RefuseForm, SubmitForm, type Drafts } from './WorkForms'
+import type { Drafts } from './useForm'
+import { ExtendForm, OwnForm, RefuseForm, SubmitForm } from './WorkForms'
 import { WorkPane } from './WorkPane'
 import '../styles/work.css'
 
-type Pop = { kind: 'own' | 'submit' | 'extend' | 'refuse'; id?: string; due?: string }
+type Pop = { kind: 'own' | 'assign' | 'submit' | 'extend' | 'refuse'; id?: string; due?: string }
 interface Notice {
   text: string
   bad?: boolean
@@ -42,7 +44,7 @@ function useWidth() {
 
 /**
  * 「工作」（/work，ADR-0044）：AIOS 派的工作在这里看、交、验收，和 AIOS「我的工作」同一张表。
- * ?item=<id> 打开一项（通知点开也是）。派工作、交接、管优先级只在 AIOS。
+ * ?item=<id> 打开一项（通知点开也是）。Head 能派工作（AssignForm）；固定工作、交接、管优先级只在 AIOS。
  */
 export function WorkPage() {
   const { t } = useTranslation()
@@ -147,6 +149,7 @@ function Work({ board, offline, looking }: { board: WorkBoard; offline: boolean;
   const undo = (ticket: string) => void act('undo', () => workApi.undo(ticket), t('work.undone'))
 
   const mine = (w: WorkItem) => w.assignee === me
+  const canShare = (w: WorkItem) => board.toShare.some((x) => x.id === w.id)
   const toJudge = (w: WorkItem) => board.queue.some((q) => q.id === w.id)
   const sender = (w: WorkItem) => shortName(nameOf(w.by))
   const worker = (w: WorkItem) => shortName(nameOf(w.assignee))
@@ -202,6 +205,7 @@ function Work({ board, offline, looking }: { board: WorkBoard; offline: boolean;
         ? <>{button(t('work.return'), () => setPop({ kind: 'refuse', id: w.id }), true)}{button(t('work.accept'), () => decide(w))}</>
         : <>{button(t('work.refuse'), () => setPop({ kind: 'refuse', id: w.id }), true)}{button(t('work.allow'), () => decide(w))}</>
     }
+    if (canShare(w)) return button(t('work.assignShort'), () => setPop({ kind: 'assign', id: w.id }))
     if (!mine(w)) return null
     if (w.state === 'waiting') return button(t('work.withdraw'), () => void act(w.id, () => workApi.withdraw(w.id), t('work.withdrawn', { title: w.title })), true)
     if (!doing(w)) return null
@@ -322,7 +326,6 @@ function Work({ board, offline, looking }: { board: WorkBoard; offline: boolean;
       {!phone && <td className="is-actions">{end}</td>}
     </tr>
   )
-  const inAios = t('work.inAios')
   const queueCount = queue.length + toShare.length + leaving.length
 
   const quickAdd = async (key: string, due: string) => {
@@ -343,6 +346,11 @@ function Work({ board, offline, looking }: { board: WorkBoard; offline: boolean;
         {entityId && (
           <Button size="small" onClick={() => setPop({ kind: 'own' })}>
             <PlusIcon width={16} height={16} aria-hidden="true" />{t('work.add')}
+          </Button>
+        )}
+        {board.head && (
+          <Button size="small" variant="quiet" onClick={() => setPop({ kind: 'assign' })}>
+            <UserPlusIcon width={16} height={16} aria-hidden="true" />{t('work.assign')}
           </Button>
         )}
         <label className="wk-find">
@@ -395,7 +403,7 @@ function Work({ board, offline, looking }: { board: WorkBoard; offline: boolean;
                         </tr>
                       )
                     })}
-                    {toShare.map((w) => headRow(w, fill(t('work.status.department'), 'wait'), t('work.dueOn', { date: day(w.due) }), inAios, '', <span className="is-muted">{inAios}</span>))}
+                    {toShare.map((w) => headRow(w, fill(t('work.status.department'), 'wait'), t('work.dueOn', { date: day(w.due) }), t('work.dueOn', { date: day(w.due) })))}
                     {queue.map((w) => (w.state === 'waiting'
                       ? headRow(w, fill(t('work.resultIn'), 'wait'), w.result ?? '', worker(w))
                       : headRow(w, fill(t('work.wantsLonger'), 'bad'),
@@ -482,6 +490,14 @@ function Work({ board, offline, looking }: { board: WorkBoard; offline: boolean;
           onSave={(work) => popItem
             ? act(popItem.id, () => workApi.edit(popItem.id, work), t('work.saved'))
             : act('add', () => workApi.add(entityId, work), t('work.added', { title: work.title }))} />
+      )}
+      {pop?.kind === 'assign' && (popItem || !pop.id) && (
+        <AssignForm key={formKey} {...form} item={popItem}
+          onSave={(run, done) => act('assign', run, (result) => ({ text: done(result as WorkChanged), undo: (result as WorkChanged).undo ?? undefined })).then((ok) => {
+            // 分出去的那一项不在这一页了，开着的详情跟着关
+            if (ok && popItem && open?.id === popItem.id) close()
+            return ok
+          })} />
       )}
       {pop?.kind === 'submit' && popItem && (
         <SubmitForm key={formKey} {...form} item={popItem}

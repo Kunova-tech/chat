@@ -77,16 +77,7 @@ class WorkService implements WorkMornings {
     ObjectNode board(UUID me, UUID open) {
         var who = linked(me);
         var board = object(aios.call(who.email(), "GET", "/board?entityId=" + AiosWork.encode(who.entityId()) + (open == null ? "" : "&open=" + open), null));
-        var emails = new HashMap<String, String>();
-        board.path("emails").properties().forEach(e -> emails.put(e.getKey(), e.getValue().asString("").toLowerCase(Locale.ROOT)));
-        board.remove("emails");
-        var known = people.byEmail(emails.values());
-        var chat = board.putObject("chat");
-        emails.forEach((id, email) -> {
-            if (known.containsKey(email)) {
-                chat.put(id, known.get(email).toString());
-            }
-        });
+        emailsToPeople(board);
         var here = new HashSet<UUID>();
         for (var items : List.of(board.path("mine").path("items"), board.path("queue"), board.path("toShare"), board.path("late"))) {
             items.forEach(item -> here.add(UUID.fromString(item.path("id").asString())));
@@ -98,6 +89,29 @@ class WorkService implements WorkMornings {
         var fresh = board.putArray("fresh");
         repository.marked(me).forEach(id -> fresh.add(id.toString()));
         return board;
+    }
+
+    /** 这个 Head 能派给谁；不是 Head 由 AIOS 说不行。 */
+    ObjectNode team(UUID me, String entityId) {
+        var who = linked(me);
+        var wanted = entityId == null || entityId.isBlank() ? who.entityId() : entityId;
+        var team = object(aios.call(who.email(), "GET", "/team?entityId=" + AiosWork.encode(wanted), null));
+        emailsToPeople(team);
+        return team;
+    }
+
+    /** 邮箱不给页面看，换成 chat 里的员工。 */
+    private void emailsToPeople(ObjectNode answer) {
+        var emails = new HashMap<String, String>();
+        answer.path("emails").properties().forEach(e -> emails.put(e.getKey(), e.getValue().asString("").toLowerCase(Locale.ROOT)));
+        answer.remove("emails");
+        var known = people.byEmail(emails.values());
+        var chat = answer.putObject("chat");
+        emails.forEach((id, email) -> {
+            if (known.containsKey(email)) {
+                chat.put(id, known.get(email).toString());
+            }
+        });
     }
 
     JsonNode read(UUID me, String path) {

@@ -28,6 +28,7 @@ export function useUploads(entityId: string, start: WorkFile[]) {
   return {
     files, sending, problem, add,
     remove: (id: string) => setFiles((list) => list.filter((f) => f.id !== id)),
+    clear: () => setFiles([]),
     /** 贴的是文件（截图）就当附件，贴的是字照常贴进框里 */
     onPaste: (e: ClipboardEvent) => {
       const pasted = [...e.clipboardData.files]

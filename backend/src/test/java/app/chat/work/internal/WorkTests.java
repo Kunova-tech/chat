@@ -106,6 +106,33 @@ class WorkTests extends IntegrationTest {
     }
 
     @Test
+    void aHeadGivesWorkOutAsThemselves() {
+        FakeAios.work("GET /team", 200, Map.of("entityId", "entity 1", "people", List.of(Map.of("id", "a-worker", "name", "Worker")),
+            "emails", Map.of("a-worker", workerEmail, "a-other", "nobody@example.test")));
+        var team = head.get("/api/work/team");
+        assertThat(team.status()).as(team.body()).isEqualTo(200);
+        assertThat(team.body()).doesNotContain("@");
+        assertThat(team.json().path("chat").path("a-worker").asString()).isEqualTo(idOf(worker));
+        assertThat(FakeAios.asked().getLast().path()).isEqualTo("/team?entityId=entity%201");
+        head.get("/api/work/team?entityId=other%26x");
+        assertThat(FakeAios.asked().getLast().path()).as("公司的编号不能带进别的参数").isEqualTo("/team?entityId=other%26x");
+
+        FakeAios.work("POST /items", 200, Map.of("count", 1));
+        assertThat(head.post("/api/work/items", Map.of("title", "盘点", "userIds", List.of("a-worker"))).status()).isEqualTo(200);
+        var given = FakeAios.asked().getLast();
+        assertThat(given.person()).isEqualTo(headEmail);
+        assertThat(given.body()).contains("盘点", "a-worker");
+        FakeAios.work("POST /items/assign", 200, Map.of("count", 1));
+        assertThat(head.post("/api/work/items/assign", Map.of("ids", List.of(ITEM), "userIds", List.of("a-worker"))).status()).isEqualTo(200);
+
+        // 不是 Head：谁能派由 AIOS 说
+        FakeAios.work("POST /items", 403, Map.of("message", "work.headsOnly"));
+        var refused = worker.post("/api/work/items", Map.of("title", "盘点", "userIds", List.of("a-worker")));
+        assertThat(refused.status()).isEqualTo(403);
+        assertThat(refused.code()).isEqualTo("work_heads_only");
+    }
+
+    @Test
     void changesLeaveADotACountAndANotice() throws Exception {
         var device = subscribe(worker);
         FakeAios.work("GET /feed", 200, feed(5));

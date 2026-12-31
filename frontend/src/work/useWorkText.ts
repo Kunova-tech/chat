@@ -1,6 +1,7 @@
+import type { TFunction } from 'i18next'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { LateCode, WorkBoard, WorkItem } from '../api/work'
+import type { LateCode, WorkBoard, WorkItem, WorkPriority } from '../api/work'
 import { BUILT_IN, daysBetween, doing, type Level } from './rules'
 
 /** 名字短一点叫：「Chong Kai Xin」叫 Kai Xin，「Daniel Khoo」叫 Daniel，中文名照旧 */
@@ -17,6 +18,13 @@ export function dayFormat(lang: string, options: Intl.DateTimeFormatOptions) {
   return (date: string) => f.format(Date.parse(date))
 }
 
+/** 固定的三种加上自己加的，急的在前。自己加的插在它排的位置：固定的三种在 1000、2000、3000 */
+export function allLevels(t: TFunction, custom: WorkPriority[]): Level[] {
+  const own = new Map(custom.map((p) => [p.id, p]))
+  const place = (l: Level) => own.get(l.id)?.order ?? (BUILT_IN.findIndex((b) => b.id === l.id) + 1) * 1000
+  return [...BUILT_IN.map((l) => ({ ...l, name: t(`work.priority.${l.id}`) })), ...own.values()].sort((a, b) => place(a) - place(b))
+}
+
 /** 这一页上的日期、人名、优先级怎么写 */
 export function useWorkText(board: WorkBoard | undefined) {
   const { t, i18n } = useTranslation()
@@ -30,12 +38,8 @@ export function useWorkText(board: WorkBoard | undefined) {
     const day = (date: string) => (now && Math.abs(daysBetween(date, now)) < 180 ? near : far)(date)
     const clock = new Intl.DateTimeFormat(locale(lang), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
     const names = new Map([...(board?.people ?? []), ...(board?.mine.people ?? [])].map((p) => [p.id, p.name]))
-    const custom = new Map([...(board?.priorities ?? []), ...(board?.mine.priorities ?? [])].map((p) => [p.id, p]))
-    const builtIn: Level[] = BUILT_IN.map((l) => ({ ...l, name: t(`work.priority.${l.id}`) }))
-    // 自己加的插在它排的位置：固定的三种在 1000、2000、3000
-    const place = (l: Level) => custom.get(l.id)?.order ?? (BUILT_IN.findIndex((b) => b.id === l.id) + 1) * 1000
-    const levels = [...builtIn, ...custom.values()].sort((a, b) => place(a) - place(b))
-    const levelOf = (w: WorkItem) => levels.find((l) => l.id === w.priority) ?? builtIn[2]
+    const levels = allLevels(t, [...(board?.priorities ?? []), ...(board?.mine.priorities ?? [])])
+    const levelOf = (w: WorkItem) => levels.find((l) => l.id === w.priority) ?? levels.find((l) => l.id === 'normal')!
     const left = (due: string, today: string) => {
       const n = daysBetween(due, today)
       return n < 0 ? t('work.over', { count: -n }) : n === 0 ? t('work.dueToday') : t('work.left', { count: n })

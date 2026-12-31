@@ -33,6 +33,16 @@ const me = {
   id: 'u1', email: 'ana@kunzz.example', displayName: 'Ana', companyName: 'Kunzz', role: 'employee', locale: 'zh-CN', theme: 'system', policyAccepted: true, avatarUrl: null,
 }
 
+const team = {
+  today: '2026-12-31', me: 'a-me', entityId: 'e1', entities: [{ id: 'e1', name: 'Kunzz' }], priorities: [], chat: { 'a-kai': 'u3' },
+  departments: [{ id: 'd1', name: 'IT', mine: true, heads: ['a-me'] }, { id: 'd2', name: 'Marketing', mine: false, heads: ['a-mei'] }],
+  people: [
+    { id: 'a-kai', name: 'Chong Kai Xin', departmentId: 'd1', assignable: true, open: 2, late: 1, departure: null },
+    { id: 'a-arj', name: 'Arjun Nair', departmentId: 'd1', assignable: true, open: 0, late: 0, departure: null },
+    { id: 'a-mei', name: 'Mei Ling', departmentId: 'd2', assignable: false, open: 0, late: 0, departure: null },
+  ],
+}
+
 function open(path: string, answer: WorkBoard, summary = { enabled: true, unread: 2 }) {
   const asked: { method: string; url: string; body: unknown }[] = []
   renderAt(path, (url, init) => {
@@ -44,6 +54,7 @@ function open(path: string, answer: WorkBoard, summary = { enabled: true, unread
     if (url === '/api/work/summary') return { status: 200, body: summary }
     if (/\/(seen|opened)$/.test(url)) return { status: 204 }
     if (url.endsWith('/log')) return { status: 200, body: [] }
+    if (url.startsWith('/api/work/team')) return { status: 200, body: team }
     if (/^\/api\/work(\?|$)/.test(url)) return { status: 200, body: answer }
     if (url.startsWith('/api/work/')) return { status: 200, body: { undo: null, count: 1, skipped: 0 } }
     if (url === '/api/chats' && method === 'POST') return { status: 200, body: { id: 'd1', type: 'dm', teamId: null, memberIds: ['u1', 'u2'] } }
@@ -111,6 +122,46 @@ describe('「工作」页', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '取消', hidden: true }))
     fireEvent.click(within(row).getByRole('button', { name: '通过' }))
     await waitFor(() => expect(asked.filter((a) => a.url.includes('/decision')).map((a) => a.body)).toEqual([expect.objectContaining({ ok: true })]))
+  })
+
+  it('一般员工没有「派工作」', async () => {
+    open('/work', board({ head: false }))
+    await screen.findByText('修摄像头')
+    expect(screen.queryByRole('button', { name: '派工作' })).toBeNull()
+  })
+
+  it('Head 派工作：没选人不能派，选了两个人一起派', async () => {
+    const { asked } = open('/work', board({ head: true }))
+    fireEvent.click(await screen.findByRole('button', { name: '派工作' }))
+    const form = await screen.findByRole('dialog', { name: '派工作' })
+    fireEvent.change(within(form).getByLabelText('做什么'), { target: { value: '盘点仓库' } })
+    expect(await within(form).findByText('手上 2 项 · 1 项超时')).toBeTruthy()
+    fireEvent.click(within(form).getByRole('button', { name: '派出去' }))
+    expect(within(form).getByRole('alert').textContent).toBe('选派给谁')
+
+    fireEvent.click(within(form).getByRole('checkbox', { name: /Chong Kai Xin/ }))
+    expect(within(form).getByRole('button', { name: '派给 Kai Xin' })).toBeTruthy()
+    fireEvent.click(within(form).getByRole('checkbox', { name: /Arjun/ }))
+    // 别的部门先收着，按了才出来；那边只能交给 Head 去分
+    expect(within(form).queryByText('Marketing')).toBeNull()
+    fireEvent.click(within(form).getByRole('button', { name: /派给别的部门/ }))
+    fireEvent.click(within(form).getByRole('checkbox', { name: '交给 Mei 去分' }))
+    fireEvent.click(within(form).getByRole('button', { name: '派给 2 人、Marketing' }))
+
+    await waitFor(() => expect(asked.find((a) => a.method === 'POST' && a.url === '/api/work/items')?.body).toEqual({
+      entityId: 'e1', title: '盘点仓库', content: '', priority: 'normal', due: '2027-01-01', fileIds: [], userIds: ['a-kai', 'a-arj'], departmentIds: ['d2'],
+    }))
+    expect(await screen.findByText('「盘点仓库」已派给 2 人、Marketing')).toBeTruthy()
+  })
+
+  it('派给我部门的工作：按「派」分给人', async () => {
+    const { asked } = open('/work', board({ head: true, toShare: [work({ id: 'w9', title: '换收据纸', state: 'department', assignee: null, department: 'd1' })], departments: { d1: 'IT' } }))
+    fireEvent.click(await screen.findByRole('button', { name: '派' }))
+    const form = await screen.findByRole('dialog', { name: '派给谁' })
+    expect(within(form).queryByLabelText('做什么')).toBeNull()
+    fireEvent.click(await within(form).findByRole('checkbox', { name: /Arjun/ }))
+    fireEvent.click(within(form).getByRole('button', { name: '派给 Arjun' }))
+    await waitFor(() => expect(asked.find((a) => a.url === '/api/work/items/assign')?.body).toEqual({ ids: ['w9'], userIds: ['a-arj'], departmentIds: [] }))
   })
 
   it('点聊天里的卡片：不在表里的那一项也打得开', async () => {
