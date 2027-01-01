@@ -17,7 +17,7 @@ class JdbcAiosPeople implements AiosPeople {
     private static final String LINKED = """
          FROM users u
          JOIN companies c ON c.id = u.company_id AND c.disabled_at IS NULL
-         JOIN aios_links l ON l.company_id = u.company_id
+         JOIN aios_links l ON l.company_id = u.company_id AND l.work
         WHERE u.status = 'active'
         """;
 
@@ -35,10 +35,21 @@ class JdbcAiosPeople implements AiosPeople {
 
     @Override
     public Map<String, UUID> byEmail(Collection<String> emails) {
+        return byEmail(emails, null);
+    }
+
+    @Override
+    public Map<String, UUID> colleaguesByEmail(UUID viewerId, Collection<String> emails) {
+        return byEmail(emails, Objects.requireNonNull(viewerId));
+    }
+
+    private Map<String, UUID> byEmail(Collection<String> emails, UUID viewerId) {
         var wanted = emails.stream().filter(Objects::nonNull).map(e -> e.strip().toLowerCase(Locale.ROOT)).distinct().toList();
         var found = new HashMap<String, UUID>();
         if (!wanted.isEmpty()) {
-            jdbc.sql("SELECT u.id, lower(u.email) AS email" + LINKED + " AND lower(u.email) IN (:emails)").param("emails", wanted)
+            var sql = "SELECT u.id, lower(u.email) AS email" + LINKED + " AND lower(u.email) IN (:emails)"
+                + (viewerId == null ? "" : " AND u.company_id = (SELECT company_id FROM users WHERE id = :viewer)");
+            jdbc.sql(sql).param("emails", wanted).param("viewer", viewerId)
                 .query(rs -> {
                     found.put(rs.getString("email"), rs.getObject("id", UUID.class));
                 });

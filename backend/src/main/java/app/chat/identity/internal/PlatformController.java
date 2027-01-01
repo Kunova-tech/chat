@@ -2,8 +2,10 @@ package app.chat.identity.internal;
 
 import app.chat.identity.internal.AdminDtos.MailResult;
 import app.chat.identity.internal.PlatformDtos.AddAdminRequest;
+import app.chat.identity.internal.PlatformDtos.AiosDirectory;
 import app.chat.identity.internal.PlatformDtos.Company;
 import app.chat.identity.internal.PlatformDtos.CompanyAdmin;
+import app.chat.identity.internal.PlatformDtos.ConnectRequest;
 import app.chat.identity.internal.PlatformDtos.CreateCompanyRequest;
 import app.chat.identity.internal.PlatformDtos.CreatedCompany;
 import app.chat.identity.internal.PlatformDtos.NewAdmin;
@@ -40,6 +42,31 @@ class PlatformController {
     @GetMapping("/api/platform/companies")
     List<Company> companies(@AuthenticationPrincipal CurrentUser user) {
         return platform.companies(user.id());
+    }
+
+    /** AIOS 的所有商户和它们的集团、公司（ADR-0042）。拿不到也是 200，problem 写原因。 */
+    @GetMapping("/api/platform/aios")
+    AiosDirectory aios(@AuthenticationPrincipal CurrentUser user) {
+        return platform.aiosDirectory(user.id());
+    }
+
+    /** 给还没连 AIOS 的公司连上一个集团或公司。 */
+    @PutMapping("/api/platform/companies/{id}/aios")
+    Company connectAios(@AuthenticationPrincipal CurrentUser user, @PathVariable String id, @Valid @RequestBody ConnectRequest body) {
+        return platform.connectAios(user.id(), companyId(id), body.entityId());
+    }
+
+    @DeleteMapping("/api/platform/companies/{id}/aios")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void disconnectAios(@AuthenticationPrincipal CurrentUser user, @PathVariable String id) {
+        platform.disconnectAios(user.id(), companyId(id));
+    }
+
+    /** AIOS 那边出了问题（商户停用了），公司先留着。 */
+    @PostMapping("/api/platform/companies/{id}/aios/keep")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void keep(@AuthenticationPrincipal CurrentUser user, @PathVariable String id) {
+        platform.keepCompany(user.id(), companyId(id));
     }
 
     /** 开公司，同时建它的第一个管理员（邮件发临时密码）。 */

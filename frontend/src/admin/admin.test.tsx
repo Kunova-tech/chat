@@ -70,7 +70,7 @@ function backend(opts: Backend = {}) {
     if (url === '/api/auth/csrf') return { status: 204 }
     if (url === '/api/admin/employees') return { status: 200, body: opts.employees ?? [] }
     if (url === '/api/admin/departments' && method === 'GET') return { status: 200, body: opts.departments ?? [] }
-    if (url === '/api/admin/aios' && method === 'GET') return { status: 200, body: opts.aios ?? { canManage: false, page: null, link: null } }
+    if (url === '/api/admin/aios' && method === 'GET') return { status: 200, body: opts.aios ?? { page: null, link: null } }
     if (url === '/api/admin/department-channels') return { status: 200, body: { links: [], options: [] } }
     if (url === '/api/stickers/editors') return { status: 200, body: { userIds: opts.stickerEditors ?? [] } }
     if (url.startsWith('/api/stickers/editors/') && method !== 'GET') return { status: 204 }
@@ -602,40 +602,36 @@ describe('admin console', () => {
 
   describe('departments that follow AIOS', () => {
     const page = 'https://aios.example/system/core/organization'
-    const linkedState = (patch: Partial<NonNullable<AiosState['link']>> = {}, canManage = true): AiosState => ({
-      canManage,
+    const linkedState = (patch: Partial<NonNullable<AiosState['link']>> = {}): AiosState => ({
       page,
-      link: { entityId: 'g1', entityName: 'Holdings', lastOkAt: new Date().toISOString(), problem: null, ...patch },
+      link: { entityName: 'Holdings', lastOkAt: new Date().toISOString(), problem: null, ...patch },
     })
     const holdings: AiosEntity = {
-      id: 'g1',
-      type: 'group',
       name: 'Holdings',
       departments: [
-        { id: 'a1', parentId: null, name: 'IT Department' },
-        { id: 'a2', parentId: null, name: 'finance' },
-        { id: 'a3', parentId: 'a1', name: 'Support' },
+        { id: 'a1', parent: null, company: null, name: 'IT Department' },
+        { id: 'a2', parent: null, company: null, name: 'finance' },
+        { id: 'a3', parent: 'IT Department', company: null, name: 'Support' },
       ],
     }
 
-    it('matches departments first and only then starts following', async () => {
+    it('corrects matches from a table that only has the company’s own AIOS departments', async () => {
       const tech = dept('技术部', 'Technology', 2)
       const finance = dept('财务部', 'Finance', 1)
       const design = dept('设计部', 'Design')
-      const base = backend({ departments: [tech, finance, design], aios: { canManage: true, page, link: null } })
+      const base = backend({ departments: [tech, finance, design], aios: linkedState() })
       const { fetchMock } = renderAt('/admin?tab=departments', (url, init) => {
-        if (url === '/api/admin/aios/departments') {
-          return { status: 200, body: { entities: [{ ...holdings, id: 'c1', type: 'company', name: 'Outlet' }, holdings] } }
-        }
+        if (url === '/api/admin/aios/departments') return { status: 200, body: holdings }
         if (url === '/api/admin/aios' && init?.method === 'PUT') return { status: 200, body: linkedState() }
         return base(url, init)
       })
-      fireEvent.click(await screen.findByRole('button', { name: '连接 AIOS' }))
-      const form = await screen.findByRole('region', { name: '部门连接 AIOS' })
-      // 先看集团；名字一样的已经选好，拿不准的留着；AIOS 多出来的会加进来
+      fireEvent.click(await screen.findByRole('button', { name: '对照表' }))
+      const form = await screen.findByRole('region', { name: '部门对照表' })
+      // 名字一样的已经选好，拿不准的留着；AIOS 多出来的会加进来
       const pickFor = (name: string) => within(form).getByRole('button', { name: new RegExp(`^${name} 对应的 AIOS 部门`) })
-      expect(await within(form).findByRole('button', { name: /^跟着 AIOS 的哪一家/ })).toHaveTextContent('Holdings')
-      expect(pickFor('财务部')).toHaveTextContent('finance')
+      expect(await within(form).findByRole('button', { name: /^财务部 对应的 AIOS 部门/ })).toHaveTextContent('finance')
+      // 没有地方换成别家
+      expect(within(form).queryByText('Holdings')).toBeNull()
       expect(pickFor('技术部')).toHaveTextContent('AIOS 还没有，先留着')
       expect(within(form).getByText('1 个对上，2 个先留着，新加 2 个')).toBeInTheDocument()
 
@@ -652,21 +648,21 @@ describe('admin console', () => {
 
       const puts = () => callsTo(fetchMock, '/api/admin/aios').filter(([, init]) => (init as RequestInit)?.method === 'PUT')
       expect(puts()).toHaveLength(0)
-      fireEvent.click(within(form).getByRole('button', { name: '开始跟着 AIOS' }))
+      fireEvent.click(within(form).getByRole('button', { name: '保存' }))
       await waitFor(() => expect(puts()).toHaveLength(1))
-      expect(bodyOf(puts()[0])).toEqual({ entityId: 'g1', matches: [{ departmentId: tech.id, aiosId: 'a1' }] })
+      expect(bodyOf(puts()[0])).toEqual({ matches: [{ departmentId: tech.id, aiosId: 'a1' }] })
       expect(await screen.findByRole('region', { name: '部门名单' })).toBeInTheDocument()
     })
 
     it('says why the list cannot be fetched', async () => {
-      const base = backend({ departments: [dept('技术部')], aios: { canManage: true, page, link: null } })
+      const base = backend({ departments: [dept('技术部')], aios: linkedState() })
       renderAt('/admin?tab=departments', (url, init) =>
         url === '/api/admin/aios/departments' ? { status: 503, body: { code: 'aios_key_rejected' } } : base(url, init),
       )
-      fireEvent.click(await screen.findByRole('button', { name: '连接 AIOS' }))
+      fireEvent.click(await screen.findByRole('button', { name: '对照表' }))
       expect(await screen.findByText(/两台服务器上填的不一样/)).toBeInTheDocument()
       expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: '开始跟着 AIOS' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: '保存' })).toBeDisabled()
     })
 
     it('keeps the AIOS name out of reach and the rest editable', async () => {
@@ -730,11 +726,30 @@ describe('admin console', () => {
       )
     })
 
-    it('lets a company admin see the link but not change it, and shows nothing without AIOS', async () => {
-      renderAt('/admin?tab=departments', backend({ departments: [dept('技术部')], aios: linkedState({}, false) }))
-      expect(await screen.findByText(/跟着 AIOS/)).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: '对照表' })).toBeNull()
-      expect(screen.queryByRole('button', { name: '对到 AIOS' })).toBeNull()
+    it('lists the departments of each outlet of a group apart', async () => {
+      const outlet = (name: string, id: string) => ({ ...dept(null, name), aiosId: id, aiosCompany: name.split(' · ')[0] })
+      const rows = [
+        outlet('Lakeside · Kitchen', 'a2'),
+        { ...dept('财务部', 'Finance'), aiosId: 'a1' },
+        outlet('Airport · Kitchen', 'a3'),
+      ]
+      renderAt('/admin?tab=departments', backend({ departments: rows, aios: linkedState() }))
+      const list = await screen.findByRole('region', { name: '部门名单' })
+      const head = await within(list).findByRole('region', { name: '总部' })
+      expect(within(head).getAllByRole('listitem')).toHaveLength(1)
+      expect(within(list).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['总部', 'Airport', 'Lakeside'])
+      // 先选中显示出来的第一个（总部的），不是按字母的第一个
+      expect(within(head).getByRole('button')).toHaveAttribute('aria-current', 'true')
+      // 段名写了是哪一家，名字不再带一遍；右边的详情写全
+      const kitchen = within(within(list).getByRole('region', { name: 'Lakeside' })).getByText('Kitchen')
+      fireEvent.click(kitchen)
+      expect(screen.getByRole('region', { name: 'Lakeside · Kitchen' })).toBeInTheDocument()
+    })
+
+    it('shows nothing about AIOS when the company is not connected', async () => {
+      renderAt('/admin?tab=departments', backend({ departments: [dept('技术部')] }))
+      expect(await screen.findByRole('button', { name: '新建部门' })).toBeInTheDocument()
+      expect(screen.queryByText(/AIOS/)).toBeNull()
     })
   })
 

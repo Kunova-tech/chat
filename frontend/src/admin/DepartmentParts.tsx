@@ -147,14 +147,14 @@ export function DepartmentDetail({
               <span role="img" aria-label={t('admin.aios.from')} title={t('admin.aios.from')}>
                 <LockIcon width={13} height={13} aria-hidden="true" />
               </span>
-              {[other ?? d.nameEn, t('admin.departments.people', { count: d.memberCount })].join(' · ')}
+              {[other, t('admin.departments.people', { count: d.memberCount })].filter(Boolean).join(' · ')}
             </p>
           ) : (
             <p>{[other, t('admin.departments.people', { count: d.memberCount })].filter(Boolean).join(' · ')}</p>
           )}
         </div>
         <div className="department-actions">
-          {linked && !d.aiosId && aios.canManage && (
+          {linked && !d.aiosId && (
             <Button variant="quiet" onClick={onPair}>
               <LinkIcon width={16} height={16} aria-hidden="true" />
               {t('admin.aios.pair')}

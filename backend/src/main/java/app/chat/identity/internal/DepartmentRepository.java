@@ -3,7 +3,9 @@ package app.chat.identity.internal;
 import app.chat.identity.Department;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -16,9 +18,11 @@ class DepartmentRepository {
     /**
      * 管理后台的一行：部门、图标（一个表情，没有是 null）、负责人（还在这个部门里才算，没有是 null）
      * 和现在有几个人（能用的和停用的员工）在里面。
-     * aiosId 是对上的 AIOS 部门（ADR-0042），没有是 null；aiosGone 是 AIOS 已经删了它、因为还有人先留着。
+     * aiosId 是对上的 AIOS 部门（ADR-0042），没有是 null；aiosGone 是 AIOS 已经删了它、因为还有人先留着；
+     * aiosCompany 是集团下面哪一家公司的部门，集团自己的是 null。
      */
-    record Row(UUID id, String nameZh, String nameEn, String icon, int memberCount, String aiosId, boolean aiosGone) {
+    record Row(UUID id, String nameZh, String nameEn, String icon, int memberCount, String aiosId, boolean aiosGone,
+               String aiosCompany) {
     }
 
     private final JdbcClient jdbc;
@@ -44,7 +48,7 @@ class DepartmentRepository {
     /** 本公司的部门和人数，按中文名（没有就英文名）排。 */
     List<Row> list(UUID companyId) {
         return jdbc.sql("""
-                SELECT d.id, d.name_zh, d.name_en, d.icon, d.aios_id, d.aios_gone_at IS NOT NULL AS aios_gone,
+                SELECT d.id, d.name_zh, d.name_en, d.icon, d.aios_id, d.aios_gone_at IS NOT NULL AS aios_gone, d.aios_company,
                        (SELECT count(*) FROM users u
                          WHERE u.department_id = d.id AND u.status IN ('active', 'disabled')) AS members
                   FROM departments d
@@ -53,7 +57,7 @@ class DepartmentRepository {
                 """)
             .param("company", companyId)
             .query((rs, n) -> new Row(rs.getObject("id", UUID.class), rs.getString("name_zh"), rs.getString("name_en"),
-                rs.getString("icon"), rs.getInt("members"), rs.getString("aios_id"), rs.getBoolean("aios_gone")))
+                rs.getString("icon"), rs.getInt("members"), rs.getString("aios_id"), rs.getBoolean("aios_gone"), rs.getString("aios_company")))
             .list();
     }
 
@@ -100,13 +104,16 @@ class DepartmentRepository {
     }
 
     /** 对上 AIOS 的部门并用它的名字（ADR-0042）。 */
-    void follow(UUID id, String aiosId, String name) {
+    void follow(UUID id, String aiosId, String name, String company) {
         jdbc.sql("""
-                UPDATE departments SET aios_id = :aios, aios_gone_at = NULL, name_en = :name, updated_at = now() WHERE id = :id
+                UPDATE departments
+                   SET aios_id = :aios, aios_gone_at = NULL, name_en = :name, aios_company = :company, updated_at = now()
+                 WHERE id = :id
                 """)
             .param("id", id)
             .param("aios", aiosId)
             .param("name", name)
+            .param("company", company)
             .update();
     }
 
@@ -119,7 +126,8 @@ class DepartmentRepository {
     void setAios(UUID id, String aiosId, boolean gone) {
         jdbc.sql("""
                 UPDATE departments
-                   SET aios_id = :aios, aios_gone_at = CASE WHEN :gone THEN coalesce(aios_gone_at, now()) END
+                   SET aios_id = :aios, aios_gone_at = CASE WHEN :gone THEN coalesce(aios_gone_at, now()) END,
+                       aios_company = CASE WHEN :gone THEN aios_company END
                  WHERE id = :id
                 """)
             .param("id", id)
@@ -130,9 +138,25 @@ class DepartmentRepository {
 
     /** 不跟 AIOS 了：都变回只在 chat 的部门，名字留着。 */
     void forgetAios(UUID companyId) {
-        jdbc.sql("UPDATE departments SET aios_id = NULL, aios_gone_at = NULL WHERE company_id = :company AND aios_id IS NOT NULL")
+        jdbc.sql("""
+                UPDATE departments SET aios_id = NULL, aios_gone_at = NULL, aios_company = NULL
+                 WHERE company_id = :company AND aios_id IS NOT NULL
+                """)
             .param("company", companyId)
             .update();
+    }
+
+    /** 每家公司有几个部门现在跟着 AIOS（「所有公司」页用）。 */
+    Map<UUID, Integer> followingCounts() {
+        var counts = new HashMap<UUID, Integer>();
+        jdbc.sql("""
+                SELECT company_id, count(*) AS n FROM departments
+                 WHERE aios_id IS NOT NULL AND aios_gone_at IS NULL GROUP BY company_id
+                """)
+            .query(rs -> {
+                counts.put(rs.getObject("company_id", UUID.class), rs.getInt("n"));
+            });
+        return counts;
     }
 
     /** 永久删除公司时（账号已经删掉以后）删掉这家公司的所有部门。 */

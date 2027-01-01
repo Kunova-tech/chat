@@ -77,7 +77,7 @@ class WorkService implements WorkMornings {
     ObjectNode board(UUID me, UUID open) {
         var who = linked(me);
         var board = object(aios.call(who.email(), "GET", "/board?entityId=" + AiosWork.encode(who.entityId()) + (open == null ? "" : "&open=" + open), null));
-        emailsToPeople(board);
+        emailsToPeople(me, board);
         var here = new HashSet<UUID>();
         for (var items : List.of(board.path("mine").path("items"), board.path("queue"), board.path("toShare"), board.path("late"))) {
             items.forEach(item -> here.add(UUID.fromString(item.path("id").asString())));
@@ -96,16 +96,16 @@ class WorkService implements WorkMornings {
         var who = linked(me);
         var wanted = entityId == null || entityId.isBlank() ? who.entityId() : entityId;
         var team = object(aios.call(who.email(), "GET", "/team?entityId=" + AiosWork.encode(wanted), null));
-        emailsToPeople(team);
+        emailsToPeople(me, team);
         return team;
     }
 
-    /** 邮箱不给页面看，换成 chat 里的员工。 */
-    private void emailsToPeople(ObjectNode answer) {
+    /** 邮箱不给页面看，换成 chat 里的员工，只换自己公司的。 */
+    private void emailsToPeople(UUID me, ObjectNode answer) {
         var emails = new HashMap<String, String>();
         answer.path("emails").properties().forEach(e -> emails.put(e.getKey(), e.getValue().asString("").toLowerCase(Locale.ROOT)));
         answer.remove("emails");
-        var known = people.byEmail(emails.values());
+        var known = people.colleaguesByEmail(me, emails.values());
         var chat = answer.putObject("chat");
         emails.forEach((id, email) -> {
             if (known.containsKey(email)) {

@@ -9,6 +9,7 @@ import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
 import { ArrowLeftIcon } from '../ui/icons'
 import { CompanyAdminsPanel, type Notice } from './CompanyAdminsPanel'
+import { CompanyAios } from './CompanyAios'
 import { CompanyLogo } from './CompanyLogo'
 import '../styles/admin.css'
 import '../styles/platform.css'
@@ -74,6 +75,12 @@ export function CompanyDetail({ company, split = false }: { company: PlatformCom
     act.mutate(() => enableCompany(companyId))
   }
 
+  function askDisable() {
+    act.reset()
+    setNotice(null)
+    setDisabling(true)
+  }
+
   function confirmDisable() {
     act.mutate(() => disableCompany(companyId), { onSuccess: () => setDisabling(false) })
   }
@@ -116,6 +123,8 @@ export function CompanyDetail({ company, split = false }: { company: PlatformCom
       <div role="status">{notice && <div className={`notice notice-${notice.tone}`}>{notice.text}</div>}</div>
       {!disabling && <ErrorNotice error={act.error} />}
 
+      <CompanyAios company={company} onDisable={askDisable} />
+
       <CompanyAdminsPanel company={company} onNotice={setNotice} split={split} />
 
       {/* 自己所在的公司不能停用（停了自己也进不来了），服务器也会拒绝 */}
@@ -148,15 +157,7 @@ export function CompanyDetail({ company, split = false }: { company: PlatformCom
                 </h2>
                 <p className="manage-card-hint">{t('platform.disableBody')}</p>
               </div>
-              <Button
-                variant="quiet"
-                className="danger-outline"
-                onClick={() => {
-                  act.reset()
-                  setNotice(null)
-                  setDisabling(true)
-                }}
-              >
+              <Button variant="quiet" className="danger-outline" onClick={askDisable}>
                 {t('platform.disable')}
               </Button>
             </div>

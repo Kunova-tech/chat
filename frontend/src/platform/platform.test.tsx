@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CompanyAdmin, PlatformCompany } from '../api/platform'
+import type { AiosDirectory, AiosPlace, CompanyAdmin, PlatformCompany } from '../api/platform'
 import type { Me } from '../api/types'
 import i18n from '../i18n'
 import { stubViewport } from '../test/media'
@@ -28,6 +28,7 @@ const company = (patch: Partial<PlatformCompany> = {}): PlatformCompany => ({
   createdAt: '2026-12-01T08:00:00Z',
   disabled: false,
   own: false,
+  aios: null,
   ...patch,
 })
 
@@ -49,6 +50,8 @@ interface Backend {
   me?: Me
   companies?: PlatformCompany[]
   admins?: CompanyAdmin[]
+  /** AIOS 的商户；不给就是这台服务器没填 AIOS */
+  merchants?: AiosDirectory['merchants']
   /** 改写某个请求的回答（先看这里） */
   reply?: (url: string, method: string, body: unknown) => Reply | undefined
 }
@@ -63,6 +66,9 @@ function backend(opts: Backend = {}) {
     if (url === '/api/me') return { status: 200, body: opts.me ?? me() }
     if (url === '/api/teams' || url === '/api/chats') return { status: 200, body: [] }
     if (url === '/api/auth/csrf') return { status: 204 }
+    if (url === '/api/platform/aios') {
+      return { status: 200, body: { configured: !!opts.merchants, problem: null, merchants: opts.merchants ?? [] } }
+    }
     if (url === '/api/platform/companies' && method === 'GET') return { status: 200, body: opts.companies ?? [] }
     if (url === '/api/platform/companies' && method === 'POST') {
       return {
@@ -394,6 +400,144 @@ describe('companies page', () => {
     const panel = await screen.findByRole('region', { name: '「Acme」的管理员' })
     await within(panel).findByText('alice@acme.example')
     expect(within(panel).queryByRole('button', { name: '添加管理员' })).not.toBeInTheDocument()
+  })
+
+  describe('companies from AIOS', () => {
+    const place = (id: string, name: string, patch: Partial<AiosPlace> = {}): AiosPlace => ({
+      id,
+      type: 'group',
+      name,
+      companies: [],
+      departmentCount: 3,
+      companyId: null,
+      ...patch,
+    })
+    const link = (patch: Partial<NonNullable<PlatformCompany['aios']>> = {}): NonNullable<PlatformCompany['aios']> => ({
+      entityId: 'g1',
+      entityType: 'group',
+      entityName: 'Morning Group',
+      merchantId: 'm1',
+      merchantName: 'Morning',
+      departmentCount: 3,
+      lastOkAt: new Date().toISOString(),
+      problem: null,
+      problemSeen: false,
+      ...patch,
+    })
+    const merchants: AiosDirectory['merchants'] = [
+      { id: 'm2', name: 'Northbay', status: 'active', entities: [place('c5', 'Northbay Bakery', { type: 'company', departmentCount: 0 })] },
+      {
+        id: 'm1',
+        name: 'Morning',
+        status: 'active',
+        entities: [place('g1', 'Morning Group', { companyId: 'c1' }), place('g2', 'Morning Foods', { companies: ['Lakeside', 'Airport'] })],
+      },
+      { id: 'm3', name: 'Hilltop', status: 'pending', entities: [place('g3', 'Hilltop Group', { departmentCount: 0 })] },
+      { id: 'm4', name: 'Oldtown', status: 'disabled', entities: [place('g4', 'Oldtown Group')] },
+    ]
+
+    it('groups them by merchant and opens chat for one that has none', async () => {
+      const { fetchMock } = renderAt(
+        '/platform',
+        backend({ merchants, companies: [company({ id: 'c1', name: 'Morning', own: true, aios: link() }), company({ id: 'c2', name: 'Older' })] }),
+      )
+      const nav = await screen.findByRole('region', { name: '公司' })
+      const northbay = await within(nav).findByRole('region', { name: 'Northbay' })
+      // 自己的商户在最前，还没连 AIOS 的在最后；停用的商户没开过的不列
+      expect(within(nav).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+        'Morning', 'Northbay', 'Hilltop', '还没连 AIOS',
+      ])
+      // 公司都来自 AIOS：没有「开新公司」；老板还没激活的开不了
+      expect(within(nav).queryByRole('button', { name: '开新公司' })).toBeNull()
+      const hilltop = within(nav).getByRole('region', { name: 'Hilltop' })
+      expect(within(hilltop).getByText('还没激活')).toBeInTheDocument()
+      expect(within(hilltop).queryByRole('button')).toBeNull()
+      expect(within(northbay).getByRole('button', { name: '给「Northbay Bakery」开通 chat' })).toBeInTheDocument()
+
+      fireEvent.click(within(nav).getByRole('button', { name: '给「Morning Foods」开通 chat' }))
+      const dialog = (await screen.findByText('给「Morning Foods」开通 chat')).closest('dialog')!
+      expect(within(dialog).getByText('Lakeside、Airport')).toBeInTheDocument()
+      expect(within(dialog).getByText('AIOS 的 3 个部门会自己进来')).toBeInTheDocument()
+      expect(within(dialog).getByLabelText('公司名称')).toHaveValue('Morning Foods')
+      expect(within(dialog).queryByLabelText('部门')).toBeNull()
+      fireEvent.change(within(dialog).getByLabelText('显示名称'), { target: { value: 'May' } })
+      fireEvent.change(within(dialog).getByLabelText('邮箱'), { target: { value: 'may@morning.example' } })
+      fireEvent.click(within(dialog).getByRole('button', { name: '开通', hidden: true }))
+      await waitFor(() => expect(callsTo(fetchMock, '/api/platform/companies')).toHaveLength(1))
+      expect(bodyOf(callsTo(fetchMock, '/api/platform/companies')[0])).toMatchObject({
+        name: 'Morning Foods',
+        adminEmail: 'may@morning.example',
+        aiosEntityId: 'g2',
+      })
+
+      // 搜商户的名字，它下面的都留着
+      fireEvent.change(within(nav).getByRole('searchbox', { name: '找公司' }), { target: { value: 'northb' } })
+      expect(within(nav).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Northbay'])
+    })
+
+    it('asks what to do when the merchant is disabled in AIOS, and never does it by itself', async () => {
+      const { fetchMock } = renderAt(
+        '/admin?tab=companies&company=c1',
+        backend({
+          merchants,
+          companies: [company({ aios: link({ problem: 'merchant_disabled' }) })],
+          reply: (url) => (url.endsWith('/aios/keep') ? { status: 204 } : undefined),
+        }),
+      )
+      const card = await screen.findByRole('status', { name: '这个商户在 AIOS 停用了' })
+      expect(screen.getByText(/^这个商户在 AIOS 停用了，部门先不动。先用着 .+ 的名单$/)).toBeInTheDocument()
+      expect(screen.getAllByRole('img', { name: /等你决定/ }).length).toBeGreaterThan(0)
+      fireEvent.click(within(card).getByRole('button', { name: '停用这家公司' }))
+      expect(await screen.findByText('停用「Acme」？')).toBeInTheDocument()
+      expect(callsTo(fetchMock, '/api/platform/companies/c1/disable')).toHaveLength(0)
+      fireEvent.click(within(card).getByRole('button', { name: '先留着', hidden: true }))
+      await waitFor(() => expect(callsTo(fetchMock, '/api/platform/companies/c1/aios/keep')).toHaveLength(1))
+    })
+
+    it('connects a company that was opened before, and can disconnect one', async () => {
+      const { fetchMock } = renderAt(
+        '/admin?tab=companies&company=c2',
+        backend({
+          // 没走过激活、但部门早就建好了的（AIOS 最早的那个商户）也能连
+          merchants: [...merchants, { id: 'm5', name: 'Oldest', status: 'pending', entities: [place('g5', 'First Group')] }],
+          companies: [company({ id: 'c1', name: 'Morning', aios: link() }), company({ id: 'c2', name: 'Older' })],
+          reply: (url, method) =>
+            url.endsWith('/aios') && url.includes('/companies/') ? (method === 'PUT' ? { status: 200, body: company() } : { status: 204 }) : undefined,
+        }),
+      )
+      fireEvent.click(await screen.findByRole('button', { name: '连上 AIOS' }))
+      const dialog = (await screen.findByText('「Older」跟着 AIOS 的哪一家？')).closest('dialog')!
+      fireEvent.click(within(dialog).getByRole('button', { name: /^选一个集团或公司/, hidden: true }))
+      // 开过的、没激活的、停用的都选不到
+      const names = (await screen.findAllByRole('option', { hidden: true })).map((o) => o.textContent)
+      expect(names).toHaveLength(4)
+      expect(names.join()).toContain('First Group')
+      expect(names.join()).not.toMatch(/Morning Group|Hilltop|Oldtown/)
+      fireEvent.click(screen.getByRole('option', { name: /Northbay Bakery/, hidden: true }))
+      fireEvent.click(within(dialog).getByRole('button', { name: '连上 AIOS', hidden: true }))
+      await waitFor(() => expect(callsTo(fetchMock, '/api/platform/companies/c2/aios', 'PUT')).toHaveLength(1))
+      expect(bodyOf(callsTo(fetchMock, '/api/platform/companies/c2/aios', 'PUT')[0])).toEqual({ entityId: 'c5' })
+
+      fireEvent.click(within(await screen.findByRole('region', { name: '公司' })).getByRole('link', { name: /Morning/ }))
+      expect(await screen.findByText('Morning › Morning Group')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: '断开' }))
+      const ask = (await screen.findByText('「Morning」不再跟着 AIOS？')).closest('dialog')!
+      fireEvent.click(within(ask).getByRole('button', { name: '断开', hidden: true }))
+      await waitFor(() => expect(callsTo(fetchMock, '/api/platform/companies/c1/aios', 'DELETE')).toHaveLength(1))
+    })
+
+    it('keeps opened companies usable on a phone when AIOS cannot be reached', async () => {
+      stubViewport(true)
+      renderAt(
+        '/platform',
+        backend({
+          companies: [company({ aios: link({ problem: 'unreachable' }) })],
+          reply: (url) => (url === '/api/platform/aios' ? { status: 200, body: { configured: true, problem: 'unreachable', merchants: [] } } : undefined),
+        }),
+      )
+      expect(await screen.findByText(/看不到还能开通哪些/)).toHaveTextContent('连不上 AIOS')
+      expect(screen.getByRole('link', { name: /Acme/ })).toHaveAttribute('href', '/platform/c/c1')
+    })
   })
 
   it('sends everyone else away', async () => {

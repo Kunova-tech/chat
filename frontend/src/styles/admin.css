@@ -2452,6 +2452,25 @@
   margin: 0 6px 6px;
 }
 
+/* 集团下面有几家公司：名单按公司分段，整个一起滚 */
+.dept-outlets {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.dept-outlets > section {
+  min-width: 0;
+}
+
+.dept-outlets .employee-list {
+  overflow: visible;
+}
+
 .aios-only {
   flex: none;
   padding: 2px 8px;
@@ -2559,13 +2578,6 @@
   display: grid;
   gap: 12px;
   justify-items: start;
-}
-
-.aios-entity {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 16px;
 }
 
 .aios-pairs {

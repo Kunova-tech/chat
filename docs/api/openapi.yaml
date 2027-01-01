@@ -444,7 +444,7 @@ paths:
   /api/admin/aios:
     get:
       tags: [admin]
-      summary: 本公司的部门现在跟不跟着 AIOS（ADR-0042）
+      summary: 本公司的部门现在跟不跟着 AIOS（ADR-0042）。连上、断开在 /api/platform/companies/{companyId}/aios
       responses:
         "200":
           description: 现在的状态
@@ -455,20 +455,19 @@ paths:
         "404": { $ref: "#/components/responses/AdminNotFound" }
     put:
       tags: [admin]
-      summary: 照对照表开始跟着 AIOS，或者改对照表（只有超级管理员）
+      summary: 改部门对照表，只能对本公司连着的那个集团或公司的部门
       description: |
         服务器重新拿一次名单，按现在的来。matches 里没写的部门：AIOS 有同名的自动对上，没有的是「只在 chat」；AIOS 多出来的部门新建。
         自动加进来、还空着的部门（没人、没中文名、没图标），它的 AIOS 部门这次给了别的部门时删掉。
-        名字变了的部门，里面的人照改部门名推 me.updated、user.updated。之后每分钟自动更新一次。
+        名字变了的部门，里面的人照改部门名推 me.updated、user.updated。每分钟自动更新一次。
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [entityId, matches]
+              required: [matches]
               properties:
-                entityId: { type: string, maxLength: 64, description: 跟着 AIOS 的哪个集团或公司 }
                 matches:
                   type: array
                   maxItems: 1000
@@ -491,46 +490,38 @@ paths:
               schema: { $ref: "#/components/schemas/Error" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
-          description: department_not_found：没有这个部门；不是超级管理员是 not_found
+          description: department_not_found：没有这个部门；不是管理员是 not_found
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "409":
-          description: aios_changed：选的公司或部门刚从 AIOS 的名单里消失
+          description: aios_changed：选的部门刚从 AIOS 的名单里消失，或者不是本公司那一家的；aios_not_linked：本公司没连着 AIOS
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "503":
-          description: 拿不到名单，aios_ 加上 AiosState.link.problem 里的一种原因
+          description: 拿不到名单，aios_ 加上 AiosProblem 里的一种原因
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
-    delete:
-      tags: [admin]
-      summary: 不再跟着 AIOS（只有超级管理员）；部门、名字和里面的人都留着，没跟着时也是 204
-      responses:
-        "204": { description: 已停止 }
-        "401": { $ref: "#/components/responses/Unauthenticated" }
-        "404": { $ref: "#/components/responses/AdminNotFound" }
 
   /api/admin/aios/departments:
     get:
       tags: [admin]
-      summary: 对照时用的：AIOS 现在有哪些集团、公司和部门（只有超级管理员）
+      summary: 对照时用的：本公司连着的那个集团或公司现在有哪些部门
       responses:
         "200":
-          description: AIOS 现在的名单
+          description: AIOS 现在的名单，只有本公司那一家的
           content:
             application/json:
-              schema:
-                type: object
-                required: [entities]
-                properties:
-                  entities:
-                    type: array
-                    items: { $ref: "#/components/schemas/AiosEntity" }
+              schema: { $ref: "#/components/schemas/AiosEntity" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/AdminNotFound" }
+        "409":
+          description: aios_not_linked：本公司没连着 AIOS
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "503":
           description: 拿不到名单，错误码同 PUT /api/admin/aios
           content:
@@ -1287,6 +1278,7 @@ paths:
         公司名称去掉前后空格，不分大小写不能和已有的公司（包括停用的）重名。内部代码自动生成，界面上不出现。
         管理员是能用的账号（角色 superadmin），邮件里是登录邮箱和临时密码（72 小时），第一次登录先换密码（ADR-0024）。
         邮箱在任何一家公司已经有账号：409 email_taken。邮件没发出去公司和账号照样建好，mailSent 为 false。
+        服务器填了 AIOS 时（ADR-0042）公司只能开给 AIOS 的一个集团或公司（aiosEntityId），它的部门一起进来，之后一直跟着。
       requestBody:
         required: true
         content:
@@ -1302,10 +1294,79 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/PlatformNotFound" }
         "409":
-          description: "company_name_taken：已经有这个名字的公司；email_taken：这个邮箱已经有账号了"
+          description: |
+            company_name_taken：已经有这个名字的公司；email_taken：这个邮箱已经有账号了；
+            aios_entity_taken：这个集团或公司已经开给别家了；aios_changed：AIOS 里刚没了；
+            aios_merchant_not_active：商户还没激活（pending 而且还没有部门），或者停用了
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+
+  /api/platform/aios:
+    get:
+      tags: [platform]
+      summary: AIOS 的所有商户和它们的集团、公司，写着哪些已经开通了 chat（ADR-0042）
+      description: 拿不到也是 200，problem 写原因、merchants 是空的。只有超级管理员看得到；公司管理员在哪里都看不到别的商户。
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlatformAios" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/PlatformNotFound" }
+
+  /api/platform/companies/{companyId}/aios:
+    parameters: [{ $ref: "#/components/parameters/CompanyId" }]
+    put:
+      tags: [platform]
+      summary: 给以前开的、还没连的公司连上 AIOS 的一个集团或公司
+      description: 同名的部门自动对上，AIOS 多出来的新建，公司原来的部门、人、聊天都不动。要换一家先断开。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [entityId]
+              properties:
+                entityId: { type: string, maxLength: 64 }
+      responses:
+        "200":
+          description: 连上了
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlatformCompany" }
+        "400": { $ref: "#/components/responses/ValidationFailed" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+        "409":
+          description: aios_already_linked：已经连着了；aios_entity_taken、aios_changed、aios_merchant_not_active 同开公司
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: 连不上 AIOS，aios_ 加上 AiosProblem 里的一种原因
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      tags: [platform]
+      summary: 断开 AIOS。部门、名字和里面的人都留着，没连着也是 204
+      responses:
+        "204": { description: 已断开 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
+
+  /api/platform/companies/{companyId}/aios/keep:
+    parameters: [{ $ref: "#/components/parameters/CompanyId" }]
+    post:
+      tags: [platform]
+      summary: 商户在 AIOS 停用了，这家公司「先留着」：以后不再为这件事提醒
+      responses:
+        "204": { description: 记下了 }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/CompanyNotFound" }
 
   /api/platform/companies/{companyId}:
     parameters: [{ $ref: "#/components/parameters/CompanyId" }]
@@ -5886,7 +5947,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/Department"
         - type: object
-          required: [memberCount, icon, aiosId, aiosGone]
+          required: [memberCount, icon, aiosId, aiosGone, aiosCompany]
           properties:
             memberCount: { type: integer, description: 部门里能用的和停用的员工人数 }
             icon: { type: [string, "null"], description: 部门图标，一个表情；没有是 null }
@@ -5894,42 +5955,85 @@ components:
               type: [string, "null"]
               description: 对上的 AIOS 部门的编号（ADR-0042），这时 nameEn 是 AIOS 的名字。只在 chat 有的部门是 null
             aiosGone: { type: boolean, description: AIOS 已经删了（或停用了）它，因为里面还有人先留着 }
+            aiosCompany: { type: [string, "null"], description: 是集团下面哪一家公司的部门；集团自己的、只在 chat 的是 null }
     AiosState:
       type: object
       description: 本公司的部门跟不跟着 AIOS（ADR-0042）
-      required: [canManage, page, link]
+      required: [page, link]
       properties:
-        canManage: { type: boolean, description: 能连接、改对照表、停止：是超级管理员，而且服务器填了 AIOS（或者已经连着） }
-        page: { type: [string, "null"], description: AIOS 的组织架构页；没填 AIOS、或者没连着又不能连的是 null }
+        page: { type: [string, "null"], description: AIOS 的组织架构页；没连着、没填 AIOS 是 null }
         link:
           type: [object, "null"]
-          description: 没跟着是 null
-          required: [entityId, entityName, lastOkAt, problem]
+          description: 没连着是 null
+          required: [entityName, lastOkAt, problem]
           properties:
-            entityId: { type: string }
-            entityName: { type: string, description: 跟着的集团或公司 }
+            entityName: { type: string, description: 连着的集团或公司 }
             lastOkAt: { type: string, format: date-time, description: 上一次拿到名单的时间 }
-            problem:
-              type: [string, "null"]
-              description: 现在拿不到名单的原因，拿得到是 null。这时部门保持上一次的样子
-              enum: [not_configured, unreachable, key_rejected, not_ready, bad_answer, entity_missing, empty_list, null]
+            problem: { $ref: "#/components/schemas/AiosProblem" }
+    AiosProblem:
+      type: [string, "null"]
+      description: 现在拿不到名单的原因，拿得到是 null。这时部门保持上一次的样子
+      enum: [not_configured, unreachable, key_rejected, not_ready, bad_answer, entity_missing, empty_list, merchant_disabled, null]
     AiosEntity:
       type: object
-      description: AIOS 里的一个集团或公司和它在用的部门
-      required: [id, type, name, departments]
+      description: 本公司连着的 AIOS 集团或公司，和它在用的部门
+      required: [name, departments]
       properties:
-        id: { type: string }
-        type: { type: string, example: group, description: group 是集团，company 是公司 }
         name: { type: string }
         departments:
           type: array
           items:
             type: object
-            required: [id, parentId, name]
+            required: [id, name, company, parent]
             properties:
               id: { type: string }
-              parentId: { type: [string, "null"], description: 上一级部门，最上面一级是 null }
+              name: { type: string, description: 它在 chat 里该叫的：集团下面公司的部门前面带公司名「Lakeside · Kitchen」 }
+              company: { type: [string, "null"], description: 集团下面哪一家公司的，集团自己的是 null }
+              parent: { type: [string, "null"], description: 上一级部门的名字，最上面一级是 null }
+    PlatformAios:
+      type: object
+      description: AIOS 的所有商户，只给超级管理员开通 chat 用
+      required: [configured, problem, merchants]
+      properties:
+        configured: { type: boolean, description: 这台服务器填了 AIOS。没填时公司照旧只填名字就能开 }
+        problem: { $ref: "#/components/schemas/AiosProblem" }
+        merchants:
+          type: array
+          description: 拿不到时是空的
+          items:
+            type: object
+            required: [id, name, status, entities]
+            properties:
+              id: { type: string }
               name: { type: string }
+              status: { type: string, enum: [pending, active, disabled], description: pending 是老板还没激活账号；active 能开通，pending 的要已经有部门才能开通 }
+              entities:
+                type: array
+                description: 能开 chat 的集团，和不属于集团的公司
+                items:
+                  type: object
+                  required: [id, type, name, companies, departmentCount, companyId]
+                  properties:
+                    id: { type: string }
+                    type: { type: string, example: group, description: group 是集团，company 是公司 }
+                    name: { type: string }
+                    companies: { type: array, items: { type: string }, description: 集团下面几家公司的名字 }
+                    departmentCount: { type: integer }
+                    companyId: { type: [string, "null"], format: uuid, description: 开给了 chat 的哪家公司，还没开是 null }
+    PlatformCompanyAios:
+      type: [object, "null"]
+      description: 这家公司连着 AIOS 的哪个集团或公司，没连是 null
+      required: [entityId, entityType, entityName, merchantId, merchantName, departmentCount, lastOkAt, problem, problemSeen]
+      properties:
+        entityId: { type: string }
+        entityType: { type: string }
+        entityName: { type: string }
+        merchantId: { type: [string, "null"], description: V91 以前连上的，第一次更新以后才有 }
+        merchantName: { type: [string, "null"] }
+        departmentCount: { type: integer, description: chat 里跟着 AIOS 的部门数 }
+        lastOkAt: { type: string, format: date-time }
+        problem: { $ref: "#/components/schemas/AiosProblem" }
+        problemSeen: { type: boolean, description: 这个问题点过「先留着」。问题变了或者好了会重新变回 false }
     DepartmentChannelLink:
       type: object
       description: 部门用来写日报的频道（部门频道）
@@ -6164,7 +6268,7 @@ components:
 
     PlatformCompany:
       type: object
-      required: [id, name, employeeCount, adminCount, createdAt, disabled, own]
+      required: [id, name, employeeCount, adminCount, createdAt, disabled, own, aios]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
@@ -6173,6 +6277,7 @@ components:
         createdAt: { type: string, format: date-time }
         disabled: { type: boolean, description: 停用了 }
         own: { type: boolean, description: 是超级管理员自己所在的公司（不能停用） }
+        aios: { $ref: "#/components/schemas/PlatformCompanyAios" }
 
     CompanyAdmin:
       type: object
@@ -6196,6 +6301,7 @@ components:
         adminEmail: { type: string, format: email, maxLength: 254 }
         adminPhone: { type: string, maxLength: 32, pattern: '^[0-9 +()\-]*$', description: 可以不填 }
         adminDepartment: { type: string, maxLength: 64, description: 可以不填 }
+        aiosEntityId: { type: string, maxLength: 64, description: 开给 AIOS 的哪个集团或公司。服务器填了 AIOS 时一定要有（400 aios_entity_required），没填时不用 }
         locale: { type: string, enum: [zh-CN, en], description: 新账号的界面语言，不填是 zh-CN }
 
     AddCompanyAdminRequest:
@@ -6272,11 +6378,11 @@ components:
         id: { type: string, format: uuid }
         teamId: { type: [string, "null"], format: uuid, description: 只有频道有团队；私聊和小群为 null }
         type: { type: string, enum: [channel, group, dm, self], description: "self 是「我的笔记」（跟自己聊天，只有自己一个成员，POST /api/chats/self）" }
-        name: { type: [string, "null"], description: 频道一定有名字；小群可以被成员改名（PUT /api/chats/{id}/name），没改过是 null，用成员名字显示；私聊永远是 null }
+        name: { type: [string, "null"], description: "频道一定有名字；小群可以被成员改名（PUT /api/chats/{id}/name），没改过是 null，用成员名字显示；私聊永远是 null" }
         topic: { type: [string, "null"] }
         isPrivate: { type: boolean, description: 频道才有意义：true 是私密频道（只有拉进来的人），false 是标准频道（团队全员） }
         isDefault: { type: boolean }
-        createdBy: { type: [string, "null"], format: uuid, description: 谁建的；频道主转让后（PUT /api/conversations/{id}/owner）是新的频道主。私密频道只有他能管（改名、加人、移人、删除、转让）；他不在频道里了，频道里的负责人接手 }
+        createdBy: { type: [string, "null"], format: uuid, description: "谁建的；频道主转让后（PUT /api/conversations/{id}/owner）是新的频道主。私密频道只有他能管（改名、加人、移人、删除、转让）；他不在频道里了，频道里的负责人接手" }
         ownerId: { type: [string, "null"], format: uuid, description: 小群的群主（能设管理员、转让、解散）；私聊、频道是 null }
         adminIds: { type: array, items: { type: string, format: uuid }, description: 小群的管理员（能移出普通成员、锁定），按进群先后；私聊、频道是空的 }
         managePolicy: { type: string, enum: [everyone, admins], description: 小群里谁能改群名、群图标、拉人：everyone 所有人，admins 只有群主和管理员。私聊、频道总是 everyone }
@@ -6319,7 +6425,7 @@ components:
         topicPolicy: { type: string, enum: [everyone, managers], description: 频道里谁能开话题；话题、聊天总是 everyone }
         workgroup: { type: boolean, description: "频道里的工作组（ADR-0035，也有 parentId）：成员由频道主单独选，只有选进来的人看得到；话题、频道、聊天是 false" }
         iconUrl: { type: [string, "null"], description: "小群自己的图标地址（GET /api/chats/{id}/icon/{version}），带版本号，换图标地址就变；没有图标是 null（前端用其他成员的头像拼一个）。频道、话题上传了图片也有；私聊总是 null" }
-        clearedSeq: { type: integer, format: int64, description: 我清空聊天记录到的位置（POST /api/conversations/{id}/clear），号不超过它的消息我看不到；没清空过是 0 }
+        clearedSeq: { type: integer, format: int64, description: "我清空聊天记录到的位置（POST /api/conversations/{id}/clear），号不超过它的消息我看不到；没清空过是 0" }
         pinnedMessages:
           type: array
           maxItems: 3
@@ -6331,7 +6437,7 @@ components:
       required: [messageId, seq, senderId, excerpt, createdAt, pinnedBy, sticker]
       properties:
         messageId: { type: string, format: uuid }
-        seq: { type: integer, format: int64, description: 消息的 seq，点横幅跳到那条消息用（?m=<id>&seq=<seq>） }
+        seq: { type: integer, format: int64, description: "消息的 seq，点横幅跳到那条消息用（?m=<id>&seq=<seq>）" }
         senderId: { type: string, format: uuid, description: 消息的发送人 }
         excerpt: { type: string, description: 消息开头最多 100 字（空白合并成一个空格，超过加省略号）；没有文字时是第一个附件的文件名；贴纸是它配的 emoji（可能为空） }
         createdAt: { type: string, format: date-time, description: 消息的发送时间 }
@@ -6812,13 +6918,13 @@ components:
           description: 那条消息（reaction 是被点的那条，别的是 @我 / 回复我的那条）
           properties:
             id: { type: string, format: uuid }
-            seq: { type: integer, format: int64, description: 用来跳到那条消息（?m=id&seq=seq） }
+            seq: { type: integer, format: int64, description: "用来跳到那条消息（?m=id&seq=seq）" }
             preview: { type: string, description: 正文开头（最多 140 字符），撤回了或只有附件是空字符串；贴纸是它配的 emoji（可能为空） }
             deleted: { type: boolean }
             attachmentCount: { type: integer }
             sticker: { type: boolean, description: 是贴纸消息 }
-            voiceMs: { type: [integer, "null"], description: 语音消息的时长（毫秒），列表里写「[语音] 0:12」；不是语音为 null }
-            roundMs: { type: [integer, "null"], description: 圆形视频消息的时长（毫秒，量不出来是 0），列表里写「[视频消息] 0:12」；不是视频消息为 null }
+            voiceMs: { type: [integer, "null"], description: "语音消息的时长（毫秒），列表里写「[语音] 0:12」；不是语音为 null" }
+            roundMs: { type: [integer, "null"], description: "圆形视频消息的时长（毫秒，量不出来是 0），列表里写「[视频消息] 0:12」；不是视频消息为 null" }
         emoji: { type: [string, "null"] }
         event:
           type: [object, "null"]

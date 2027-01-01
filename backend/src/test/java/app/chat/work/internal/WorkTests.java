@@ -50,12 +50,15 @@ class WorkTests extends IntegrationTest {
     void company() {
         FakeAios.reset();
         jdbc.sql("DELETE FROM work_feed").update();
+        // 一个集团只能连一家公司：上一个测试的先断开
+        jdbc.sql("DELETE FROM aios_links WHERE entity_id = 'entity 1'").update();
         code = "work" + UUID.randomUUID().toString().substring(0, 8);
         headEmail = uniqueEmail("head");
         workerEmail = uniqueEmail("worker");
         var headId = accounts.elsewhere(code, headEmail, "Head");
         accounts.elsewhere(code, workerEmail, "Worker");
-        jdbc.sql("INSERT INTO aios_links (company_id, entity_id, entity_name) VALUES (:c, 'entity 1', 'Holdings')")
+        jdbc.sql("INSERT INTO aios_links (company_id, entity_id, entity_name, work) VALUES (:c, :e, 'Holdings', true)")
+            .param("e", "entity 1")
             .param("c", accounts.companyOf(headId)).update();
         head = signedIn(headEmail);
         worker = signedIn(workerEmail);
@@ -82,6 +85,36 @@ class WorkTests extends IntegrationTest {
         // 名单里没有了：这一格也没有了
         assertThat(head.get("/api/work/summary").json().path("enabled").asBoolean()).isFalse();
         assertThat(client().get("/api/work/summary").status()).isEqualTo(401);
+    }
+
+    /** 连着别的商户的公司没有「工作」；同一个商户的另一家公司，人也不互相显示。 */
+    @Test
+    void peopleOfAnotherCompanyAreNeverShown() {
+        var nextDoorEmail = uniqueEmail("next-door");
+        var otherEmail = uniqueEmail("other-merchant");
+        link(accounts.companyOf(accounts.elsewhere("n" + code, nextDoorEmail, "Next door")), true);
+        link(accounts.companyOf(accounts.elsewhere("o" + code, otherEmail, "Other merchant")), false);
+        FakeAios.work("GET /people", 200, Map.of("emails", List.of(workerEmail, nextDoorEmail, otherEmail)));
+        work.syncPeople();
+
+        assertThat(signedIn(nextDoorEmail).get("/api/work/summary").json().path("enabled").asBoolean()).isTrue();
+        var other = signedIn(otherEmail);
+        assertThat(other.get("/api/work/summary").json().path("enabled").asBoolean()).isFalse();
+        assertThat(other.get("/api/work").status()).isEqualTo(404);
+        assertThat(FakeAios.asked()).noneMatch(a -> otherEmail.equals(a.person()));
+
+        FakeAios.work("GET /board", 200, Map.of("mine", Map.of("me", "a-worker", "items", List.of()),
+            "queue", List.of(), "toShare", List.of(), "late", List.of(),
+            "emails", Map.of("a-worker", workerEmail, "a-next", nextDoorEmail, "a-other", otherEmail)));
+        var people = worker.get("/api/work").json().path("chat");
+        assertThat(people.has("a-worker")).isTrue();
+        assertThat(people.has("a-next")).isFalse();
+        assertThat(people.has("a-other")).isFalse();
+    }
+
+    private void link(java.util.UUID companyId, boolean work) {
+        jdbc.sql("INSERT INTO aios_links (company_id, entity_id, entity_name, work) VALUES (:c, :e, 'Other', :w)")
+            .param("c", companyId).param("e", "entity of " + companyId).param("w", work).update();
     }
 
     @Test

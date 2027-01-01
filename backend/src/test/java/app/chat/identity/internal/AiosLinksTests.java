@@ -13,10 +13,11 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 部门跟着 AIOS（ADR-0042）：对照、改名、新建、删除、拿不到名单、停止。
+ * 部门跟着 AIOS（ADR-0042）：连上、对照、改名、新建、删除、拿不到名单、断开。每家只看得到自己商户的在 AiosMerchantsTests。
  * 每个测试用自己的一家公司和自己的 AIOS 集团，互相不影响；定时任务关着，直接调 syncAll。
  */
 class AiosLinksTests extends IntegrationTest {
@@ -24,8 +25,12 @@ class AiosLinksTests extends IntegrationTest {
     @Autowired
     private AiosLinks links;
 
+    @Autowired
+    private JdbcClient jdbc;
+
     private String code;
     private String group;
+    private String companyId;
     private ApiClient admin;
 
     @BeforeEach
@@ -37,6 +42,7 @@ class AiosLinksTests extends IntegrationTest {
         var id = accounts.elsewhere(code, email, "Boss");
         accounts.makeSuperadmin(id);
         accounts.makePlatformAdmin(id);
+        companyId = accounts.companyOf(id).toString();
         admin = signedIn(email);
     }
 
@@ -48,17 +54,18 @@ class AiosLinksTests extends IntegrationTest {
         var worker = workerIn("技术部");
         aios(dept("1", "IT Department"), dept("2", "account department"), dept("3", "Kitchen"));
 
-        assertThat(state().path("canManage").asBoolean()).isTrue();
         assertThat(state().path("link").isNull()).isTrue();
-        var catalog = admin.get("/api/admin/aios/departments");
-        assertThat(catalog.status()).as(catalog.body()).isEqualTo(200);
-        assertThat(catalog.json().path("entities").toString()).contains(group, "Kitchen");
+        expect(admin.get("/api/admin/aios/departments"), 409, "aios_not_linked");
+        expect(match(Map.of(tech, "1")), 409, "aios_not_linked");
 
         // 只对了技术部；财务部没选，但和 AIOS 的同名（大小写不同也算），自动对上
         var started = start(Map.of(tech, "1"));
         assertThat(started.status()).as(started.body()).isEqualTo(200);
         assertThat(started.json().path("link").path("entityName").asString()).isEqualTo("Holdings");
         assertThat(started.json().path("page").asString()).endsWith("/system/core/organization");
+        var catalog = admin.get("/api/admin/aios/departments");
+        assertThat(catalog.status()).as(catalog.body()).isEqualTo(200);
+        assertThat(catalog.json().path("departments").toString()).contains("Kitchen");
         assertThat(names()).containsExactlyInAnyOrderEntriesOf(Map.of("IT Department", "技术部/1", "account department", "财务部/2",
             "Design", "设计部/-", "Kitchen", "-/3"));
         assertThat(rowOf(tech).path("memberCount").asInt()).isEqualTo(1);
@@ -151,12 +158,15 @@ class AiosLinksTests extends IntegrationTest {
         syncExpecting("bad_answer", before);
         FakeAios.reset();
         syncExpecting("entity_missing", before);
+        FakeAios.group(new FakeAios.Merchant("m", "Holdings", "disabled", true), group, "Holdings", List.of(), dept("1", "Renamed"));
+        syncExpecting("merchant_disabled", before);
+        expect(match(Map.of()), 503, "aios_merchant_disabled");
         aios();
         syncExpecting("empty_list", before);
         // 对照的时候拿不到，说清楚原因
         FakeAios.answers(401);
         expect(admin.get("/api/admin/aios/departments"), 503, "aios_key_rejected");
-        expect(start(Map.of()), 503, "aios_key_rejected");
+        expect(match(Map.of()), 503, "aios_key_rejected");
 
         FakeAios.answers(200);
         aios(dept("1", "A2"), dept("2", "B"));
@@ -181,8 +191,8 @@ class AiosLinksTests extends IntegrationTest {
         expect(start(Map.of(a, "gone")), 409, "aios_changed");
         expect(start(Map.of(UUID.randomUUID().toString(), "1")), 404, "department_not_found");
 
-        assertThat(admin.delete("/api/admin/aios").status()).isEqualTo(204);
-        assertThat(admin.delete("/api/admin/aios").status()).isEqualTo(204);
+        assertThat(admin.delete("/api/platform/companies/" + companyId + "/aios").status()).isEqualTo(204);
+        assertThat(admin.delete("/api/platform/companies/" + companyId + "/aios").status()).isEqualTo(204);
         assertThat(state().path("link").isNull()).isTrue();
         assertThat(names()).containsExactlyInAnyOrderEntriesOf(Map.of("One", "-/-", "Two", "-/-"));
         aios(dept("1", "Changed"));
@@ -214,19 +224,23 @@ class AiosLinksTests extends IntegrationTest {
     }
 
     @Test
-    void onlyTheSuperAdminManagesTheLink() {
+    void theCompanyAdminMatchesAndOnlyTheSuperAdminLinks() {
         aios(dept("1", "A"));
         start(Map.of());
+        var mine = onlyInChat("Mine");
         var email = uniqueEmail("plain");
         accounts.makeSuperadmin(accounts.elsewhere(code, email, "Company admin"));
         var companyAdmin = signedIn(email);
         var seen = companyAdmin.get("/api/admin/aios");
         assertThat(seen.status()).isEqualTo(200);
-        assertThat(seen.json().path("canManage").asBoolean()).isFalse();
         assertThat(seen.json().path("link").path("entityName").asString()).isEqualTo("Holdings");
-        assertThat(companyAdmin.get("/api/admin/aios/departments").status()).isEqualTo(404);
-        assertThat(companyAdmin.put("/api/admin/aios", Map.of("entityId", group, "matches", List.of())).status()).isEqualTo(404);
-        assertThat(companyAdmin.delete("/api/admin/aios").status()).isEqualTo(404);
+        assertThat(companyAdmin.get("/api/admin/aios/departments").json().path("departments")).hasSize(1);
+        var matched = companyAdmin.put("/api/admin/aios", Map.of("matches", List.of(Map.of("departmentId", mine, "aiosId", "1"))));
+        assertThat(matched.status()).as(matched.body()).isEqualTo(200);
+        assertThat(rowOf(mine).path("nameEn").asString()).isEqualTo("A");
+        assertThat(companyAdmin.get("/api/platform/aios").status()).isEqualTo(404);
+        assertThat(companyAdmin.put("/api/platform/companies/" + companyId + "/aios", Map.of("entityId", group)).status()).isEqualTo(404);
+        assertThat(companyAdmin.delete("/api/platform/companies/" + companyId + "/aios").status()).isEqualTo(404);
 
         // 别家公司的管理员看不出这家连着，普通员工没有这些接口
         var other = uniqueEmail("other");
@@ -242,7 +256,7 @@ class AiosLinksTests extends IntegrationTest {
     // ---- 工具 ----
 
     private static FakeAios.Department dept(String id, String name) {
-        return new FakeAios.Department(id, null, name);
+        return new FakeAios.Department(id, null, name, null);
     }
 
     private void aios(FakeAios.Department... departments) {
@@ -255,6 +269,12 @@ class AiosLinksTests extends IntegrationTest {
         return made.json().path("id").asString();
     }
 
+    /** 连上以后不能在 chat 新建部门：直接放一个只在 chat 的。 */
+    private String onlyInChat(String en) {
+        return jdbc.sql("INSERT INTO departments (id, company_id, name_en) VALUES (gen_random_uuid(), :c, :en) RETURNING id")
+            .param("c", UUID.fromString(companyId)).param("en", en).query(UUID.class).single().toString();
+    }
+
     private ApiClient workerIn(String department) {
         var email = uniqueEmail("w");
         var id = accounts.elsewhere(code, email, "Worker");
@@ -262,8 +282,18 @@ class AiosLinksTests extends IntegrationTest {
         return signedIn(email);
     }
 
+    /** 还没连就先连上，再照这个对照。 */
     private ApiClient.Response start(Map<String, String> matches) {
-        return admin.put("/api/admin/aios", Map.of("entityId", group, "matches",
+        if (state().path("link").isNull()) {
+            var linked = admin.put("/api/platform/companies/" + companyId + "/aios", Map.of("entityId", group));
+            assertThat(linked.status()).as(linked.body()).isEqualTo(200);
+            assertThat(linked.json().path("aios").path("entityName").asString()).isEqualTo("Holdings");
+        }
+        return match(matches);
+    }
+
+    private ApiClient.Response match(Map<String, String> matches) {
+        return admin.put("/api/admin/aios", Map.of("matches",
             matches.entrySet().stream().map(e -> Map.of("departmentId", e.getKey(), "aiosId", e.getValue())).toList()));
     }
 

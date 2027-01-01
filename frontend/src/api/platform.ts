@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, del, post } from './client'
+import { api, del, post, put } from './client'
 import { isStale, type MailResult } from './admin'
 
 /** 「公司」页的一家公司：只有名字和人数，看不到员工和聊天 */
@@ -14,6 +14,47 @@ export interface PlatformCompany {
   disabled: boolean
   /** 超级管理员自己所在的公司（不能停用） */
   own: boolean
+  /** 连着 AIOS 的哪个集团或公司（ADR-0042），没连是 null */
+  aios: CompanyAios | null
+}
+
+/** problem 是现在拿不到名单的原因，拿得到是 null；problemSeen 是这个问题点过「先留着」 */
+export interface CompanyAios {
+  entityId: string
+  entityType: string
+  entityName: string
+  merchantId: string | null
+  merchantName: string | null
+  departmentCount: number
+  lastOkAt: string
+  problem: string | null
+  problemSeen: boolean
+}
+
+/** AIOS 的所有商户，只有超级管理员看得到。configured 为假：这台服务器没填 AIOS */
+export interface AiosDirectory {
+  configured: boolean
+  problem: string | null
+  merchants: AiosMerchant[]
+}
+
+export interface AiosMerchant {
+  id: string
+  name: string
+  /** pending：老板还没激活账号 */
+  status: 'pending' | 'active' | 'disabled'
+  entities: AiosPlace[]
+}
+
+/** 能开 chat 的一个集团（group，companies 是下面几家公司）或者不属于集团的公司（company） */
+export interface AiosPlace {
+  id: string
+  type: string
+  name: string
+  companies: string[]
+  departmentCount: number
+  /** 开给了 chat 的哪家公司，还没开是 null */
+  companyId: string | null
 }
 
 /** 公司的一个管理员：超级管理员只看得到名字、邮箱、状态、换没换过自己的密码 */
@@ -47,6 +88,8 @@ export interface CreateCompanyBody {
   adminEmail: string
   adminPhone: string
   adminDepartment: string
+  /** 开给 AIOS 的哪个集团或公司：服务器填了 AIOS 就一定要有 */
+  aiosEntityId?: string
 }
 
 export interface AddAdminBody {
@@ -61,8 +104,26 @@ export const companyAdminsKey = (companyId: string) => ['platform', 'admins', co
 
 const companyPath = (id: string, tail = '') => `/api/platform/companies/${encodeURIComponent(id)}${tail}`
 
-export const useCompanies = () =>
-  useQuery({ queryKey: companiesKey, queryFn: () => api<PlatformCompany[]>('/api/platform/companies') })
+export const useCompanies = (enabled = true) =>
+  useQuery({
+    queryKey: companiesKey,
+    queryFn: () => api<PlatformCompany[]>('/api/platform/companies'),
+    enabled,
+    // 连着 AIOS 的服务器每分钟更新一次
+    refetchInterval: (query) => (query.state.data?.some((c) => c.aios) ? 60_000 : false),
+  })
+
+export const useAiosDirectory = () =>
+  useQuery({ queryKey: ['platform', 'aios'], queryFn: () => api<AiosDirectory>('/api/platform/aios') })
+
+/** 给以前开的公司连上 AIOS：原来的部门、人、聊天都不动 */
+export const connectCompany = (id: string, entityId: string) => put<PlatformCompany>(companyPath(id, '/aios'), { entityId })
+
+/** 断开：部门、名字和里面的人都留着 */
+export const disconnectCompany = (id: string) => del<void>(companyPath(id, '/aios'))
+
+/** 商户在 AIOS 停用了，这家公司「先留着」 */
+export const keepCompany = (id: string) => post<void>(companyPath(id, '/aios/keep'))
 
 export const useCompanyAdmins = (companyId: string) =>
   useQuery({ queryKey: companyAdminsKey(companyId), queryFn: () => api<CompanyAdmin[]>(companyPath(companyId, '/admins')) })

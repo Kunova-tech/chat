@@ -22,24 +22,22 @@ export function AiosPageLink({ page, small, children }: { page: string | null | 
   )
 }
 
-/** 名单上面的一条：没连时「连接 AIOS」，连着时写几点更新的；拿不到名单时变成提醒，写明原因 */
+/** 名单上面的一条：写几点更新的，能打开对照表；拿不到名单时变成提醒，写明原因。没连着的公司没有这一条 */
 export function AiosStrip({ state, onPair }: { state: AiosState | undefined; onPair: () => void }) {
   const { t, i18n } = useTranslation()
-  if (!state || (!state.link && !state.canManage)) return null
-  const link = state.link
-  const time = link ? formatListTime(link.lastOkAt, i18n.language, t('chat.yesterday')) : ''
+  const link = state?.link
+  if (!link) return null
+  const time = formatListTime(link.lastOkAt, i18n.language, t('chat.yesterday'))
   return (
-    <div className={`aios-strip${link ? (link.problem ? ' is-warn' : ' is-on') : ''}`} role={link?.problem ? 'status' : undefined}>
-      {link && !link.problem ? <CheckIcon width={15} height={15} aria-hidden="true" /> : <LinkIcon width={15} height={15} aria-hidden="true" />}
+    <div className={`aios-strip ${link.problem ? 'is-warn' : 'is-on'}`} role={link.problem ? 'status' : undefined}>
+      {!link.problem ? <CheckIcon width={15} height={15} aria-hidden="true" /> : <LinkIcon width={15} height={15} aria-hidden="true" />}
       <span className="aios-strip-text">
-        {!link ? t('admin.aios.off') : t(link.problem ? 'admin.aios.stale' : 'admin.aios.on', { time })}
-        {link?.problem && <small>{t(`errors.aios_${link.problem}`)}</small>}
+        {t(link.problem ? 'admin.aios.stale' : 'admin.aios.on', { time })}
+        {link.problem && <small>{t(`errors.aios_${link.problem}`)}</small>}
       </span>
-      {state.canManage && (
-        <Button variant="quiet" size="small" onClick={onPair}>
-          {t(link ? 'admin.aios.table' : 'admin.aios.connect')}
-        </Button>
-      )}
+      <Button variant="quiet" size="small" onClick={onPair}>
+        {t('admin.aios.table')}
+      </Button>
     </div>
   )
 }

@@ -5,8 +5,12 @@ import app.chat.identity.internal.AdminService.Outgoing;
 import app.chat.identity.internal.CompanyRepository.CompanyRow;
 import app.chat.identity.internal.CompanyRepository.CompanyStats;
 import app.chat.identity.internal.PlatformDtos.AddAdminRequest;
+import app.chat.identity.internal.PlatformDtos.AiosDirectory;
+import app.chat.identity.internal.PlatformDtos.AiosEntity;
+import app.chat.identity.internal.PlatformDtos.AiosMerchant;
 import app.chat.identity.internal.PlatformDtos.Company;
 import app.chat.identity.internal.PlatformDtos.CompanyAdmin;
+import app.chat.identity.internal.PlatformDtos.CompanyAios;
 import app.chat.identity.internal.PlatformDtos.CreateCompanyRequest;
 import app.chat.identity.internal.PlatformDtos.CreatedCompany;
 import app.chat.identity.UserEvents.CompanyDeleting;
@@ -15,6 +19,8 @@ import app.chat.shared.web.ApiException;
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -50,10 +56,14 @@ class PlatformService {
     private final TransactionTemplate tx;
     private final AvatarService avatars;
     private final ApplicationEventPublisher events;
+    private final AiosLinks aios;
+    private final AiosLinkRepository links;
+    private final DepartmentRepository departmentRows;
 
     PlatformService(AdminAccess access, DepartmentService departments, CompanyRepository companies, UserRepository users, TempPasswords tempPasswords,
                     AccessRevoker revoker, AccountEmails emails, AdminActions actions, AdminMail mail,
-                    TransactionTemplate tx, AvatarService avatars, ApplicationEventPublisher events) {
+                    TransactionTemplate tx, AvatarService avatars, ApplicationEventPublisher events, AiosLinks aios,
+                    AiosLinkRepository links, DepartmentRepository departmentRows) {
         this.access = access;
         this.departments = departments;
         this.companies = companies;
@@ -66,6 +76,9 @@ class PlatformService {
         this.tx = tx;
         this.avatars = avatars;
         this.events = events;
+        this.aios = aios;
+        this.links = links;
+        this.departmentRows = departmentRows;
     }
 
     // ---- 公司 ----
@@ -73,17 +86,85 @@ class PlatformService {
     /** 所有公司，先建的在前。 */
     List<Company> companies(UUID actorId) {
         var actor = access.requirePlatformAdmin(actorId);
-        return companies.findAllStats().stream().map(stats -> company(stats, actor)).toList();
+        var linked = links.all().stream().collect(Collectors.toMap(AiosLinkRepository.Link::companyId, Function.identity()));
+        var following = departmentRows.followingCounts();
+        return companies.findAllStats().stream().map(stats -> company(stats, actor, linked.get(stats.company().id()),
+            following.getOrDefault(stats.company().id(), 0))).toList();
+    }
+
+    /**
+     * AIOS 的所有商户，和它们的集团、公司开给了 chat 的哪家。只有这一个接口看得到所有商户的名字，只给超级管理员。
+     * 拿不到时照样 200：problem 写原因，已经开好的公司还是看得到、管得了。
+     */
+    AiosDirectory aiosDirectory(UUID actorId) {
+        access.requirePlatformAdmin(actorId);
+        if (!aios.configured()) {
+            return new AiosDirectory(false, null, List.of());
+        }
+        List<AiosClient.Merchant> merchants;
+        try {
+            merchants = aios.merchants();
+        } catch (AiosProblem.AiosUnavailable e) {
+            return new AiosDirectory(true, e.problem().name(), List.of());
+        }
+        var opened = links.all().stream().collect(Collectors.toMap(AiosLinkRepository.Link::entityId, AiosLinkRepository.Link::companyId));
+        return new AiosDirectory(true, null, merchants.stream().map(m -> new AiosMerchant(m.id(), m.name(), m.status(),
+            m.entities().stream().map(e -> new AiosEntity(e.id(), e.type(), e.name(), e.companies(), e.departments(),
+                opened.get(e.id()))).toList())).toList());
+    }
+
+    /**
+     * 给以前开的、还没连 AIOS 的公司连上：原来的部门、人、聊天都不动，AIOS 的部门加进来（同名的对上）。
+     * 已经连着：409 aios_already_linked（要换先断开）；那个集团开给别家了：409 aios_entity_taken。
+     */
+    Company connectAios(UUID actorId, UUID companyId, String entityId) {
+        var actor = access.requirePlatformAdmin(actorId);
+        companies.findById(companyId).orElseThrow(PlatformService::companyNotFound);
+        requireNotLinked(companyId);
+        var entity = aios.openable(entityId);
+        tx.executeWithoutResult(status -> {
+            companies.lockForCreate();
+            lockCompany(companyId);
+            requireNotLinked(companyId);
+            aios.attach(actorId, companyId, entity);
+        });
+        return one(companyId, actor);
+    }
+
+    /** 断开：部门和人都留着，以后在 chat 里管。 */
+    void disconnectAios(UUID actorId, UUID companyId) {
+        access.requirePlatformAdmin(actorId);
+        companies.findById(companyId).orElseThrow(PlatformService::companyNotFound);
+        aios.stop(actorId, companyId);
+    }
+
+    /** 商户停用了、集团找不到了，「先留着」：不再提醒，公司照常用。 */
+    void keepCompany(UUID actorId, UUID companyId) {
+        access.requirePlatformAdmin(actorId);
+        companies.findById(companyId).orElseThrow(PlatformService::companyNotFound);
+        links.sawProblem(companyId);
+    }
+
+    private void requireNotLinked(UUID companyId) {
+        if (links.linked(companyId)) {
+            throw new ApiException(HttpStatus.CONFLICT, "aios_already_linked", "This company already follows AIOS");
+        }
     }
 
     /**
      * 开公司和它的第一个管理员（直接能用，发临时密码，第一次登录要换成自己的密码），在同一个事务里。
      * 公司名字已经有了（去掉前后空格、不分大小写）：409 company_name_taken；邮箱已经有账号（不管哪家公司）：409 email_taken。
      * 两种情况都不会留下半个公司。
+     * 服务器填了 AIOS 时只能开给 AIOS 的一个集团或公司（没写 400 aios_entity_required，别的规则见 AiosLinks.openable、attach），
+     * 它的部门同一个事务里带进来。
      */
     CreatedCompany createCompany(UUID actorId, CreateCompanyRequest request) {
         var actor = access.requirePlatformAdmin(actorId);
         var address = AccountService.normalizeEmail(request.adminEmail());
+        if (aios.configured() && request.aiosEntityId() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "aios_entity_required", "Choose a group or company from AIOS");
+        }
+        var entity = request.aiosEntityId() == null ? null : aios.openable(request.aiosEntityId());
         /** 事务里建好的公司、管理员和要发的登录信息邮件。toString 不带邮件内容。 */
         record Created(UUID companyId, UserRow admin, Outgoing outgoing) {
 
@@ -102,6 +183,9 @@ class PlatformService {
                 AdminService.requireEmailFree(users, address, null);
                 var companyId = companies.insert(newCode(), request.name());
                 actions.record(companyId, actorId, null, "create_company");
+                if (entity != null) {
+                    aios.attach(actorId, companyId, entity);
+                }
                 var admin = insertAdmin(actorId, companyId, request.adminName(), address, request.adminPhone(),
                     request.adminDepartment(), request.locale());
                 return new Created(companyId, admin, credentials(admin, request.name()));
@@ -111,8 +195,7 @@ class PlatformService {
             throw AdminService.emailTaken();
         }
         boolean sent = mail.sendIfAllowed(created.outgoing()::message);
-        var stats = companies.findStats(created.companyId()).orElseThrow();
-        return new CreatedCompany(company(stats, actor), admin(created.admin()), sent);
+        return new CreatedCompany(one(created.companyId(), actor), admin(created.admin()), sent);
     }
 
     /**
@@ -383,10 +466,18 @@ class PlatformService {
         }
     }
 
-    private static Company company(CompanyStats stats, UserRow actor) {
+    private Company one(UUID companyId, UserRow actor) {
+        return company(companies.findStats(companyId).orElseThrow(), actor, links.find(companyId).orElse(null),
+            departmentRows.followingCounts().getOrDefault(companyId, 0));
+    }
+
+    private static Company company(CompanyStats stats, UserRow actor, AiosLinkRepository.Link link, int departmentCount) {
         var c = stats.company();
         return new Company(c.id(), c.name(), stats.employeeCount(), stats.adminCount(), c.createdAt(),
-            c.disabledAt() != null, c.id().equals(actor.companyId()));
+            c.disabledAt() != null, c.id().equals(actor.companyId()),
+            link == null ? null : new CompanyAios(link.entityId(), link.entityType(), link.entityName(), link.merchantId(),
+                link.merchantName(), departmentCount, link.lastOkAt(), link.problem() == null ? null : link.problem().name(),
+                link.problemSeen()));
     }
 
     private static CompanyAdmin admin(UserRow user) {

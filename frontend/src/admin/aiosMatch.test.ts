@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DepartmentRow } from '../api/admin'
 import type { AiosEntity } from '../api/aios'
-import { firstEntity, firstMatches, isUntouched, outcome } from './aiosMatch'
+import { firstMatches, isUntouched, outcome } from './aiosMatch'
 
 const row = (id: string, patch: Partial<DepartmentRow> = {}): DepartmentRow => ({
   id,
@@ -11,11 +11,9 @@ const row = (id: string, patch: Partial<DepartmentRow> = {}): DepartmentRow => (
   memberCount: 0,
   ...patch,
 })
-const group = (id: string, names: string[], type: AiosEntity['type'] = 'group'): AiosEntity => ({
-  id,
-  type,
+const group = (id: string, names: string[]): AiosEntity => ({
   name: id,
-  departments: names.map((name, i) => ({ id: `${id}-${i}`, parentId: null, name })),
+  departments: names.map((name, i) => ({ id: `${id}-${i}`, parent: null, company: null, name })),
 })
 
 describe('matching departments with AIOS', () => {
@@ -44,13 +42,5 @@ describe('matching departments with AIOS', () => {
     for (const patch of [{ memberCount: 1 }, { nameZh: '市场' }, { icon: '📣' }, { aiosId: null }]) {
       expect(isUntouched({ ...added, ...patch })).toBe(false)
     }
-  })
-
-  it('looks at the linked entity first, then at a group that has departments', () => {
-    const list = [group('c', ['Kitchen'], 'company'), group('empty', []), group('g', ['IT'])]
-    expect(firstEntity(list)?.id).toBe('g')
-    expect(firstEntity(list, 'c')?.id).toBe('c')
-    expect(firstEntity([list[0], list[1]])?.id).toBe('c')
-    expect(firstEntity([list[1]])).toBeNull()
   })
 })

@@ -1,33 +1,32 @@
 import { useQuery } from '@tanstack/react-query'
-import { api, del, put } from './client'
+import { api, put } from './client'
 
-/** 跟着 AIOS 的哪个集团或公司。problem 是现在拿不到名单的原因，拿得到是 null */
+/** 本公司连着的那个集团或公司。problem 是现在拿不到名单的原因，拿得到是 null */
 export interface AiosLink {
-  entityId: string
   entityName: string
   lastOkAt: string
   problem: string | null
 }
 
-/** 本公司的部门跟不跟着 AIOS（ADR-0042） */
+/** 本公司的部门跟不跟着 AIOS（ADR-0042）。连上、断开在「所有公司」（api/platform.ts） */
 export interface AiosState {
-  /** 能连接、改对照表、停止：只有超级管理员，而且服务器上填好了 AIOS */
-  canManage: boolean
-  /** AIOS 的组织架构页，没填 AIOS 时是 null */
+  /** AIOS 的组织架构页，没连着时是 null */
   page: string | null
   link: AiosLink | null
 }
 
 export interface AiosDepartment {
   id: string
-  parentId: string | null
+  /** 它在 chat 里该叫的：集团下面那几家公司的部门前面带着公司名 */
   name: string
+  /** 集团下面哪一家公司的；集团自己的是 null */
+  company: string | null
+  /** 上一级部门的名字 */
+  parent: string | null
 }
 
-/** AIOS 里的一个集团（group）或公司（company）和它在用的部门 */
+/** 本公司连着的那个集团或公司，和它在用的部门 */
 export interface AiosEntity {
-  id: string
-  type: string
   name: string
   departments: AiosDepartment[]
 }
@@ -41,17 +40,13 @@ export const useAios = (enabled = true) =>
     refetchInterval: (query) => (query.state.data?.link ? 60_000 : false),
   })
 
-/** 对照表用的：现在去 AIOS 拿一份名单 */
+/** 对照表用的：现在去 AIOS 拿一份自己那一家的名单 */
 export const useAiosCatalog = () =>
   useQuery({
     queryKey: ['admin', 'aios', 'departments'],
-    queryFn: () => api<{ entities: AiosEntity[] }>('/api/admin/aios/departments'),
+    queryFn: () => api<AiosEntity>('/api/admin/aios/departments'),
     retry: false,
   })
 
-/** 开始跟着，或者改对照表。没写的部门是「只在 chat」 */
-export const startAios = (entityId: string, matches: { departmentId: string; aiosId: string }[]) =>
-  put<AiosState>('/api/admin/aios', { entityId, matches })
-
-/** 不跟了：部门、名字和里面的人都留着 */
-export const stopAios = () => del<void>('/api/admin/aios')
+/** 改对照表。没写的部门是「只在 chat」 */
+export const matchAios = (matches: { departmentId: string; aiosId: string }[]) => put<AiosState>('/api/admin/aios', { matches })

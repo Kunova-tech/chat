@@ -1,13 +1,15 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router'
-import { useCompanies } from '../api/platform'
+import { useAiosDirectory, useCompanies, type AiosMerchant, type AiosPlace } from '../api/platform'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { formatDateTime } from '../lib/format'
 import { Button } from '../ui/Button'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { ChevronRightIcon, LockIcon, PlusIcon, SearchIcon } from '../ui/icons'
+import { companyGroups } from './aiosGroups'
 import { type Notice } from './CompanyAdminsPanel'
+import { CompanyList } from './CompanyList'
 import { CompanyDetail, CompanyPage } from './CompanyPage'
 import { CompanyLogo } from './CompanyLogo'
 import { CreateCompanyDialog } from './CreateCompanyDialog'
@@ -17,6 +19,7 @@ import '../styles/platform.css'
 /**
  * 超级管理员的「公司」（ADR-0025）：所有公司的名字、人数、状态，开新公司。看不到员工名单，也进不去任何聊天。
  * 2026-12 起放进管理后台，是那里的一个分页「所有公司」（/admin?tab=companies，CompaniesTab；?company=<id> 选中一家）。
+ * 连着 AIOS 时（ADR-0042）公司都来自 AIOS 的集团和公司：名单按商户分段，还没开的旁边是「开通 chat」，没有「＋」。
  * 旧地址 /platform 跳过去；/platform/c/:companyId 电脑上也跳过去，手机上还是那家公司自己的页面（CompanyPage）
  */
 export function PlatformPage() {
@@ -44,8 +47,8 @@ function useDeletedNotice() {
 }
 
 /**
- * 管理后台的「所有公司」分页（只有超级管理员）。split（电脑）：左边公司名单（搜索、＋开新公司、隐私说明），右边选中那家的详情；
- * 不是 split（手机）：公司表，点一家进它自己的页面
+ * 管理后台的「所有公司」分页（只有超级管理员）。split（电脑）：左边公司名单（搜索、隐私说明），右边选中那家的详情；
+ * 不是 split（手机）：点一家进它自己的页面；没填 AIOS 时是一张公司表
  */
 export function CompaniesTab({ split = false }: { split?: boolean }) {
   return split ? <CompaniesSplit /> : <CompaniesTable />
@@ -56,13 +59,16 @@ function CompaniesSplit() {
   const companies = useCompanies()
   const [params] = useSearchParams()
   const companyId = params.get('company')
-  const [creating, setCreating] = useState(false)
+  const directory = useAiosDirectory()
+  const configured = directory.data?.configured ?? false
+  const [creating, setCreating] = useState<Creating | null>(null)
   const [query, setQuery] = useState('')
   const [notice, setNotice] = useDeletedNotice()
-  const q = query.trim().toLowerCase()
   const all = companies.data ?? []
-  const shown = all.filter((c) => !q || c.name.toLowerCase().includes(q))
-  const picked = companyId ? all.find((c) => c.id === companyId) : all[0]
+  const everything = companyGroups(all, directory.data)
+  const shown = companyGroups(all, directory.data, query)
+  const first = everything.flatMap((g) => g.rows).find((r) => 'company' in r)
+  const picked = companyId ? all.find((c) => c.id === companyId) : first && 'company' in first ? first.company : undefined
 
   return (
     <div className="employee-split">
@@ -79,54 +85,38 @@ function CompaniesSplit() {
               onChange={(e) => setQuery(e.target.value)}
             />
           </span>
-          <Button
-            className="employee-add"
-            aria-label={t('platform.create.open')}
-            title={t('platform.create.open')}
-            onClick={() => {
-              setNotice(null)
-              setCreating(true)
-            }}
-          >
-            <PlusIcon width={17} height={17} />
-          </Button>
+          {directory.data && !configured && (
+            <Button
+              className="employee-add"
+              aria-label={t('platform.create.open')}
+              title={t('platform.create.open')}
+              onClick={() => {
+                setNotice(null)
+                setCreating({})
+              }}
+            >
+              <PlusIcon width={17} height={17} />
+            </Button>
+          )}
         </div>
         <div role="status">{notice && <div className={`notice notice-${notice.tone}`}>{notice.text}</div>}</div>
         <ErrorNotice error={companies.error} />
         {companies.isPending && <p className="empty">{t('common.loading')}</p>}
         {companies.data?.length === 0 && <p className="empty">{t('platform.empty')}</p>}
-        {all.length > 0 && shown.length === 0 && <p className="empty">{t('platform.noMatch')}</p>}
-        <ul className="platform-list">
-          {shown.map((c) => (
-            <li key={c.id}>
-              <Link
-                to={`/admin?tab=companies&company=${c.id}`}
-                replace
-                className={`platform-item${c.disabled ? ' is-disabled' : ''}`}
-                aria-current={picked?.id === c.id ? 'page' : undefined}
-              >
-                <CompanyLogo name={c.name} small />
-                <span className="employee-item-text">
-                  <span className="employee-item-name">
-                    <span className="name-clip">{c.name}</span>
-                  </span>
-                </span>
-                {/* 右边一列只放人数（停用的写「已停用」），读屏念全 */}
-                <span className="platform-item-count" aria-hidden="true">
-                  {c.disabled ? t('platform.state.disabled') : c.employeeCount}
-                </span>
-                <span className="visually-hidden">
-                  {[
-                    t('platform.people', { count: c.employeeCount }),
-                    c.disabled ? t('platform.state.disabled') : c.own ? t('platform.own') : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        {everything.length > 0 && shown.length === 0 && <p className="empty">{t('platform.noMatch')}</p>}
+        <DirectoryProblem problem={directory.data?.problem} />
+        {companies.data && (
+          <CompanyList
+            groups={shown}
+            grouped={configured || all.some((c) => c.aios)}
+            pickedId={picked?.id}
+            to={(c) => `/admin?tab=companies&company=${c.id}`}
+            onOpen={(merchant, place) => {
+              setNotice(null)
+              setCreating({ merchant, place })
+            }}
+          />
+        )}
         <p className="platform-nav-privacy">
           <LockIcon width={14} height={14} aria-hidden="true" />
           {t('platform.privacy')}
@@ -147,16 +137,36 @@ function CompaniesSplit() {
           )
         )}
       </div>
-      <CreateDialog open={creating} onClose={() => setCreating(false)} onNotice={setNotice} />
+      <CreateDialog creating={creating} onClose={() => setCreating(null)} onNotice={setNotice} />
     </div>
   )
 }
 
-function CreateDialog({ open, onClose, onNotice }: { open: boolean; onClose: () => void; onNotice: (n: Notice) => void }) {
+/** 正在开哪一家：AIOS 的哪个集团或公司；没填 AIOS 的服务器是空的 */
+interface Creating {
+  merchant?: AiosMerchant
+  place?: AiosPlace
+}
+
+/** 拿不到 AIOS 的商户名单：开好的公司照样能管，只是暂时看不到还能开通哪些 */
+function DirectoryProblem({ problem }: { problem: string | null | undefined }) {
+  const { t } = useTranslation()
+  if (!problem) return null
+  return (
+    <p className="platform-directory-problem" role="status">
+      {t('platform.aios.two', { first: t(`errors.aios_${problem}`), second: t('platform.aios.directoryProblem') })}
+    </p>
+  )
+}
+
+function CreateDialog({ creating, onClose, onNotice }: { creating: Creating | null; onClose: () => void; onNotice: (n: Notice) => void }) {
   const { t } = useTranslation()
   return (
     <CreateCompanyDialog
-      open={open}
+      key={creating?.place?.id}
+      open={creating !== null}
+      merchant={creating?.merchant}
+      place={creating?.place}
       onClose={onClose}
       onCreated={(r) =>
         onNotice(
@@ -169,11 +179,14 @@ function CreateDialog({ open, onClose, onNotice }: { open: boolean; onClose: () 
   )
 }
 
-/** 手机上的公司表：点一家进它自己的页面 */
+/** 手机上：连着 AIOS 时和电脑一样的名单，没填 AIOS 时是公司表。点一家进它自己的页面 */
 function CompaniesTable() {
   const { t, i18n } = useTranslation()
   const companies = useCompanies()
-  const [creating, setCreating] = useState(false)
+  const directory = useAiosDirectory()
+  const configured = directory.data?.configured ?? false
+  const grouped = configured || (companies.data ?? []).some((c) => c.aios)
+  const [creating, setCreating] = useState<Creating | null>(null)
   const [notice, setNotice] = useDeletedNotice()
 
   return (
@@ -181,14 +194,16 @@ function CompaniesTable() {
       <div className="platform-head">
         {/* 隐私小字放在「开新公司」左边 */}
         <p className="field-hint platform-privacy">{t('platform.privacy')}</p>
-        <Button
-          onClick={() => {
-            setNotice(null)
-            setCreating(true)
-          }}
-        >
-          {t('platform.create.open')}
-        </Button>
+        {directory.data && !configured && (
+          <Button
+            onClick={() => {
+              setNotice(null)
+              setCreating({})
+            }}
+          >
+            {t('platform.create.open')}
+          </Button>
+        )}
       </div>
 
       <div role="status">{notice && <div className={`notice notice-${notice.tone}`}>{notice.text}</div>}</div>
@@ -196,7 +211,19 @@ function CompaniesTable() {
       {companies.isPending && <p className="empty">{t('common.loading')}</p>}
       {companies.data?.length === 0 && <p className="empty">{t('platform.empty')}</p>}
 
-      {companies.data && companies.data.length > 0 && (
+      <DirectoryProblem problem={directory.data?.problem} />
+      {companies.data && grouped && (
+        <CompanyList
+          groups={companyGroups(companies.data, directory.data)}
+          grouped
+          to={(c) => `/platform/c/${c.id}`}
+          onOpen={(merchant, place) => {
+            setNotice(null)
+            setCreating({ merchant, place })
+          }}
+        />
+      )}
+      {companies.data && !grouped && companies.data.length > 0 && (
         <div className="admin-table-scroll">
           <table className="rows admin-table platform-table">
             <thead>
@@ -247,7 +274,7 @@ function CompaniesTable() {
         </div>
       )}
 
-      <CreateDialog open={creating} onClose={() => setCreating(false)} onNotice={setNotice} />
+      <CreateDialog creating={creating} onClose={() => setCreating(null)} onNotice={setNotice} />
     </div>
   )
 }

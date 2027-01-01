@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 假的 AIOS：测试定好有哪些公司和部门，后端来拿名单（ADR-0042）。密钥不对回 401，和真的一样。 */
+/** 假的 AIOS：测试定好有哪些商户、集团和部门，后端来拿名单（ADR-0042）。密钥不对回 401，和真的一样。 */
 public final class FakeAios {
 
     public static final String KEY = "test-aios-key-0123456789-0123456789";
@@ -21,13 +21,15 @@ public final class FakeAios {
     public record Asked(String method, String path, String person, String body) {
     }
 
-    public record Department(String id, String parentId, String name) {
+    /** company 是集团下面哪一家公司的部门，集团自己的是空 */
+    public record Department(String id, String parentId, String name, String company) {
     }
 
-    public record Entity(String id, String type, String name, List<Department> departments) {
+    /** work：「工作」答不答这个商户 */
+    public record Merchant(String id, String name, String status, boolean work) {
     }
 
-    private record Feed(List<Entity> entities) {
+    private record Entity(Merchant merchant, String id, String type, String name, List<String> companies, List<Department> departments) {
     }
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
@@ -37,6 +39,8 @@ public final class FakeAios {
     private static volatile String body;
     /** 「工作」那边每个地址回什么（"GET /feed" → 状态和正文） */
     private static final java.util.Map<String, java.util.Map.Entry<Integer, String>> WORK = new java.util.concurrent.ConcurrentHashMap<>();
+    /** 后端拿过哪些名单："/merchants"、"/entities/…" */
+    private static final List<String> LISTS = new java.util.concurrent.CopyOnWriteArrayList<>();
     private static final List<Asked> ASKED = new java.util.concurrent.CopyOnWriteArrayList<>();
     private static final HttpServer SERVER = start();
 
@@ -48,8 +52,11 @@ public final class FakeAios {
             var server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
             server.createContext("/api/identity/department-feed", exchange -> {
                 var allowed = ("Bearer " + KEY).equals(exchange.getRequestHeaders().getFirst("Authorization"));
-                int code = allowed ? status : 401;
-                var answer = body != null ? body : JSON.writeValueAsString(new Feed(entities));
+                var path = exchange.getRequestURI().getPath().substring("/api/identity/department-feed".length());
+                LISTS.add(path);
+                var list = list(path);
+                int code = !allowed ? 401 : status == 200 && list == null ? 404 : status;
+                var answer = body != null ? body : JSON.writeValueAsString(list);
                 var bytes = code == 200 ? answer.getBytes(StandardCharsets.UTF_8) : new byte[0];
                 exchange.getResponseHeaders().add("Content-Type", "application/json");
                 exchange.sendResponseHeaders(code, bytes.length == 0 ? -1 : bytes.length);
@@ -79,6 +86,27 @@ public final class FakeAios {
         }
     }
 
+    private static Object list(String path) {
+        if (path.equals("/merchants")) {
+            var merchants = new java.util.LinkedHashMap<String, java.util.Map<String, Object>>();
+            for (var e : entities) {
+                var m = merchants.computeIfAbsent(e.merchant().id(), id -> new java.util.LinkedHashMap<>(java.util.Map.of("id", id,
+                    "name", e.merchant().name(), "status", e.merchant().status(), "entities", new ArrayList<>())));
+                @SuppressWarnings("unchecked")
+                var list = (List<Object>) m.get("entities");
+                list.add(java.util.Map.of("id", e.id(), "type", e.type(), "name", e.name(), "companies", e.companies(),
+                    "departments", e.departments().size()));
+            }
+            return java.util.Map.of("merchants", merchants.values());
+        }
+        if (!path.startsWith("/entities/")) {
+            return null;
+        }
+        var answer = new java.util.HashMap<String, Object>();
+        answer.put("entity", entities.stream().filter(e -> path.equals("/entities/" + e.id())).findFirst().orElse(null));
+        return answer;
+    }
+
     public static String url() {
         return "http://127.0.0.1:" + SERVER.getAddress().getPort();
     }
@@ -88,6 +116,7 @@ public final class FakeAios {
         status = 200;
         body = null;
         WORK.clear();
+        LISTS.clear();
         ASKED.clear();
     }
 
@@ -100,11 +129,37 @@ public final class FakeAios {
         return List.copyOf(ASKED);
     }
 
-    /** 这个集团现在有这些部门（换掉以前的；别的集团不动）。 */
+    /** 这个集团现在有这些部门（换掉以前的；别的集团不动）。商户就叫集团的名字，在用，「工作」也答它。 */
     public static void departments(String entityId, String name, Department... departments) {
-        var next = new ArrayList<>(entities.stream().filter(e -> !e.id().equals(entityId)).toList());
-        next.add(new Entity(entityId, "group", name, List.of(departments)));
+        group(new Merchant("merchant-of-" + entityId, name, "active", true), entityId, name, List.of(), departments);
+    }
+
+    /** 某个商户的一个集团，下面有这几家公司。 */
+    public static void group(Merchant merchant, String entityId, String name, List<String> companies, Department... departments) {
+        put(new Entity(merchant, entityId, "group", name, companies, List.of(departments)));
+    }
+
+    /** 某个商户的一家不属于集团的公司。 */
+    public static void company(Merchant merchant, String entityId, String name, Department... departments) {
+        put(new Entity(merchant, entityId, "company", name, List.of(), List.of(departments)));
+    }
+
+    private static void put(Entity entity) {
+        var next = new ArrayList<>(entities.stream().filter(e -> !e.id().equals(entity.id())).toList());
+        next.add(entity);
         entities = List.copyOf(next);
+    }
+
+    public static void remove(String entityId) {
+        entities = entities.stream().filter(e -> !e.id().equals(entityId)).toList();
+    }
+
+    public static List<String> lists() {
+        return List.copyOf(LISTS);
+    }
+
+    public static void forgetLists() {
+        LISTS.clear();
     }
 
     public static void answers(int code) {

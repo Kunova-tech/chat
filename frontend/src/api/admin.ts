@@ -126,6 +126,8 @@ export interface DepartmentRow extends Department {
   aiosId?: string | null
   /** AIOS 已经删了它，因为里面还有人先留着 */
   aiosGone?: boolean
+  /** 集团下面哪一家公司的部门（名字前面也带着它）；集团自己的、只在 chat 的是 null */
+  aiosCompany?: string | null
 }
 
 export const departmentsKey = ['admin', 'departments'] as const

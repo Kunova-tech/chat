@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /** 「公司」页（超级管理员，ADR-0025）接口的请求和响应，字段和 docs/api/openapi.yaml 一致。 */
@@ -19,12 +20,40 @@ final class PlatformDtos {
      * 只有名字和人数，看不到员工和聊天。
      */
     record Company(UUID id, String name, int employeeCount, int adminCount, Instant createdAt, boolean disabled,
-                   boolean own) {
+                   boolean own, CompanyAios aios) {
+    }
+
+    /**
+     * 公司连着 AIOS 的哪个集团（group）或公司（company），是哪个商户的（升级后第一次更新之前 merchant 两个字段是 null）；没连着整个是 null。
+     * departmentCount 是现在跟着 AIOS 的部门数；problem 是现在拿不到名单的原因，拿得到是 null；
+     * problemSeen 是这个问题已经点过「先留着」。
+     */
+    record CompanyAios(String entityId, String entityType, String entityName, String merchantId, String merchantName,
+                       int departmentCount, Instant lastOkAt, String problem, boolean problemSeen) {
+    }
+
+    /**
+     * 「所有公司」页看 AIOS：configured 是这台服务器填了 AIOS（新公司只能从里面开）；problem 是现在拿不到名单的原因，
+     * 拿不到时 merchants 是空的。
+     */
+    record AiosDirectory(boolean configured, String problem, List<AiosMerchant> merchants) {
+    }
+
+    /** status：pending 老板还没激活账号、active、disabled 停用了。 */
+    record AiosMerchant(String id, String name, String status, List<AiosEntity> entities) {
+    }
+
+    /** companies 是集团下面几家公司的名字；departmentCount 是 AIOS 那边的部门数；companyId 是开给了 chat 的哪家公司，还没开是 null。 */
+    record AiosEntity(String id, String type, String name, List<String> companies, int departmentCount, UUID companyId) {
+    }
+
+    record ConnectRequest(@NotBlank @Size(max = 64) String entityId) {
     }
 
     /**
      * 开公司，同时建它的第一个管理员（直接能用，邮件发临时密码）。名字、真名先去掉前后空格；
      * 邮箱去掉前后空格（存的时候转小写）；电话、部门可以不填；locale 不填当 zh-CN。toString 不带个人资料。
+     * aiosEntityId 是开给 AIOS 的哪个集团或公司：服务器填了 AIOS 就一定要有。
      */
     record CreateCompanyRequest(
         @NotBlank @Size(max = 80) @Pattern(regexp = Dtos.NO_CONTROL_CHARS) String name,
@@ -32,7 +61,8 @@ final class PlatformDtos {
         @NotBlank @Email @Size(max = 254) String adminEmail,
         @Size(max = 32) @Pattern(regexp = Dtos.PHONE_RULE) String adminPhone,
         @Size(max = 64) @Pattern(regexp = Dtos.NO_CONTROL_CHARS) String adminDepartment,
-        @Pattern(regexp = "zh-CN|en") String locale) {
+        @Pattern(regexp = "zh-CN|en") String locale,
+        @Size(max = 64) String aiosEntityId) {
 
         CreateCompanyRequest {
             name = Dtos.strip(name);
@@ -40,6 +70,7 @@ final class PlatformDtos {
             adminEmail = Dtos.strip(adminEmail);
             adminPhone = Dtos.strip(adminPhone);
             adminDepartment = Dtos.strip(adminDepartment);
+            aiosEntityId = Dtos.emptyToNull(Dtos.strip(aiosEntityId));
         }
 
         @Override

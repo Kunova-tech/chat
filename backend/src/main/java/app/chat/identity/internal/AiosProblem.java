@@ -17,8 +17,10 @@ enum AiosProblem {
     bad_answer("AIOS sent something that is not a department list"),
     /** 跟着的那个集团或公司在 AIOS 里找不到了 */
     entity_missing("The linked company is no longer in AIOS"),
-    /** 名单里一个部门都没有：多半是那边出了错，不照着清空 */
-    empty_list("AIOS sent no departments");
+    /** 对上过的部门名单里一个都没有了：多半是那边出了错，不照着清空 */
+    empty_list("AIOS sent no departments"),
+    /** 这个商户在 AIOS 停用了：部门不动，由超级管理员决定 chat 要不要也停 */
+    merchant_disabled("The merchant is disabled in AIOS");
 
     private final String message;
 
@@ -30,14 +32,24 @@ enum AiosProblem {
         return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "aios_" + name(), message);
     }
 
-    /** AiosClient 拿不到名单时抛这个。 */
+    /** AiosClient 拿不到名单时抛这个。everywhere：别家的也一样拿不到（连不上、密钥不对），不用接着一家家问。 */
     static class AiosUnavailable extends RuntimeException {
 
         private final transient AiosProblem problem;
+        private final boolean everywhere;
 
         AiosUnavailable(AiosProblem problem) {
+            this(problem, false);
+        }
+
+        AiosUnavailable(AiosProblem problem, boolean everywhere) {
             super(problem.message);
             this.problem = problem;
+            this.everywhere = everywhere;
+        }
+
+        boolean everywhere() {
+            return everywhere;
         }
 
         AiosProblem problem() {

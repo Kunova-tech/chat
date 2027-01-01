@@ -8,6 +8,7 @@ import app.chat.identity.internal.AiosProblem.AiosUnavailable;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Test;
 
 /** AIOS 的部门在 chat 里叫什么，和读名单（ADR-0042） */
@@ -16,13 +17,13 @@ class AiosNamesTests {
     @Test
     void repeatedNamesGetTheirParentThenANumber() {
         var names = AiosNames.assign(List.of(
-            new Department("a", null, "IT"), new Department("b", null, "HR"),
-            new Department("c", "a", "Support"), new Department("d", "b", "support"),
-            new Department("e", "a", "Support "), new Department("f", "a", "Network")), id -> Set.of());
+            new Department("a", null, "IT", null), new Department("b", null, "HR", null),
+            new Department("c", "a", "Support", null), new Department("d", "b", "support", null),
+            new Department("e", "a", "Support ", null), new Department("f", "a", "Network", null)), id -> Set.of());
 
         assertThat(names).containsEntry("a", "IT").containsEntry("f", "Network")
             .containsEntry("c", "Support (IT)").containsEntry("d", "support (HR)").containsEntry("e", "Support (AIOS)");
-        assertThat(AiosNames.assign(List.of(new Department("x", null, "Ops")), id -> Set.of("ops", "ops (aios)")))
+        assertThat(AiosNames.assign(List.of(new Department("x", null, "Ops", null)), id -> Set.of("ops", "ops (aios)")))
             .containsEntry("x", "Ops 2");
     }
 
@@ -34,22 +35,33 @@ class AiosNamesTests {
         // 第 64 格正好是一个表情的前一半：整个表情不要
         assertThat(AiosNames.clean("d".repeat(63) + "🎨")).isEqualTo("d".repeat(63));
 
-        var twins = List.of(new Department("p", null, "P".repeat(100)), new Department("a", "p", "S".repeat(100)),
-            new Department("b", "p", "S".repeat(100)), new Department("c", null, "S".repeat(100)));
+        var twins = List.of(new Department("p", null, "P".repeat(100), null), new Department("a", "p", "S".repeat(100), null),
+            new Department("b", "p", "S".repeat(100), null), new Department("c", null, "S".repeat(100), null));
         var names = AiosNames.assign(twins, id -> Set.of());
         assertThat(names.values()).doesNotHaveDuplicates().allMatch(n -> n.length() <= 64);
     }
 
     @Test
     void anythingButAWholeListIsRefused() {
-        assertThat(parse("""
-            {"entities":[{"id":"g","type":"group","name":"G","departments":[{"id":"d","parentId":null,"name":"IT","more":1}]}]}
-            """)).singleElement().satisfies(e -> assertThat(e.departments()).containsExactly(new Department("d", null, "IT")));
-        for (var bad : List.of("", "<html>", "[]", "{}", "{\"entities\":[{\"id\":\"g\",\"type\":\"group\",\"name\":\"G\"}]}",
-            "{\"entities\":[{\"id\":\"g\",\"type\":\"group\",\"name\":\"G\",\"departments\":[{\"id\":\"d\"}]}]}")) {
-            assertThatThrownBy(() -> parse(bad)).as(bad).isInstanceOfSatisfying(AiosUnavailable.class,
-                e -> assertThat(e.problem()).isEqualTo(AiosProblem.bad_answer));
+        var owner = "\"merchant\":{\"id\":\"m\",\"name\":\"M\",\"status\":\"active\",\"work\":true}";
+        var entity = parse("{\"entity\":{\"id\":\"g\",\"type\":\"group\",\"name\":\"G\"," + owner + """
+            ,"departments":[{"id":"d","parentId":null,"name":"IT","company":null,"more":1},{"id":"k","name":"Kitchen","company":"Lake"}]}}
+            """);
+        assertThat(entity.departments()).containsExactly(new Department("d", null, "IT", null), new Department("k", null, "Kitchen", "Lake"));
+        assertThat(entity.merchant().work()).isTrue();
+        for (var bad : List.of("", "<html>", "[]", "{}", "{\"entity\":{\"id\":\"g\",\"type\":\"group\",\"name\":\"G\"," + owner + "}}",
+            "{\"entity\":{\"id\":\"g\",\"type\":\"group\",\"name\":\"G\",\"departments\":[]}}",
+            "{\"entity\":{\"id\":\"g\",\"type\":\"group\",\"name\":\"G\"," + owner + ",\"departments\":[{\"id\":\"d\"}]}}")) {
+            refused(() -> parse(bad), AiosProblem.bad_answer, bad);
         }
+        refused(() -> parse("{\"entity\":null}"), AiosProblem.entity_missing, "没有这个编号");
+        for (var bad : List.of("{}", "{\"merchants\":[{\"id\":\"m\",\"name\":\"M\",\"status\":\"active\"}]}")) {
+            refused(() -> AiosClient.parseMerchants(bad.getBytes(StandardCharsets.UTF_8)), AiosProblem.bad_answer, bad);
+        }
+    }
+
+    private static void refused(ThrowingCallable call, AiosProblem problem, String why) {
+        assertThatThrownBy(call).as(why).isInstanceOfSatisfying(AiosUnavailable.class, e -> assertThat(e.problem()).isEqualTo(problem));
     }
 
     @Test
@@ -64,7 +76,7 @@ class AiosNamesTests {
         assertThat(new AiosProperties("https://aios.example", "secret-key").toString()).doesNotContain("secret-key");
     }
 
-    private static List<AiosClient.Entity> parse(String json) {
-        return AiosClient.parse(json.getBytes(StandardCharsets.UTF_8));
+    private static AiosClient.Entity parse(String json) {
+        return AiosClient.parseEntity(json.getBytes(StandardCharsets.UTF_8));
     }
 }

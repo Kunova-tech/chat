@@ -49,9 +49,3 @@ export function outcome(departments: DepartmentRow[], entity: AiosEntity, matche
   }
   return { auto, merged, added: entity.departments.filter((a) => !used.has(a.id)) }
 }
-
-/** 一开始看哪一家：已经跟着的；没有就第一个有部门的集团，再没有就第一家有部门的公司 */
-export function firstEntity(entities: AiosEntity[], linkedId?: string) {
-  const filled = entities.filter((e) => e.departments.length > 0)
-  return entities.find((e) => e.id === linkedId) ?? filled.find((e) => e.type === 'group') ?? filled[0] ?? null
-}

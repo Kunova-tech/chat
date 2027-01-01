@@ -4,6 +4,8 @@ import { Link, useSearchParams } from 'react-router'
 import { useMe } from '../api/account'
 import { useDepartments, useEmployees } from '../api/admin'
 import { useAios } from '../api/aios'
+import { useCompanies } from '../api/platform'
+import { needsDecision } from '../platform/aiosGroups'
 import { useAdminTeams } from '../api/teams'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { Button } from '../ui/Button'
@@ -54,6 +56,8 @@ export function AdminPage() {
   const followsAios = !!useAios(companyAdmin).data?.link
   // AIOS 删了、里面还有人的部门：「部门」旁边一个点，提醒去处理
   const toSort = departments?.some((d) => d.aiosGone) ?? false
+  // 有公司的商户在 AIOS 停用了：「所有公司」旁边一个点，由超级管理员决定
+  const toDecide = useCompanies(platformAdmin).data?.some(needsDecision) ?? false
   const counts: Record<Tab, number | undefined> = {
     employees: employees?.length,
     departments: departments?.length,
@@ -125,6 +129,9 @@ export function AdminPage() {
                 {TAB_ICONS[x]}
                 <span className="files-nav-label">{t(`admin.tab.${x}`)}</span>
                 {x === 'departments' && toSort && <span className="aios-dot" role="img" aria-label={t('admin.aios.dot')} title={t('admin.aios.dot')} />}
+                {x === 'companies' && toDecide && (
+                  <span className="aios-dot" role="img" aria-label={t('platform.aios.dot')} title={t('platform.aios.dot')} />
+                )}
                 {counts[x] !== undefined && (
                   <span className="files-nav-count" aria-hidden="true">
                     {counts[x]}

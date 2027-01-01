@@ -3,6 +3,7 @@ package app.chat.identity;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import app.chat.support.ApiClient;
+import app.chat.support.FakeAios;
 import app.chat.support.IntegrationTest;
 import java.util.HashMap;
 import java.util.List;
@@ -61,7 +62,7 @@ class PlatformTests extends IntegrationTest {
         // 邮件写明是哪家公司的管理员，里面有临时密码
         assertThat(mail.last(email).text()).contains(name);
         var companyId = UUID.fromString(company.path("id").asString());
-        assertThat(actions(companyId)).containsExactly("create_company", "add_company_admin");
+        assertThat(actions(companyId)).containsExactly("create_company", "aios_link_start", "add_company_admin");
 
         var device = signInWithTemp(email);
         var me = device.get("/api/me").json();
@@ -141,7 +142,7 @@ class PlatformTests extends IntegrationTest {
 
         assertThat(enable.status()).isEqualTo(204);
         assertThat(login(client(), email, NEW_PASSWORD).status()).isEqualTo(200);
-        assertThat(actions(UUID.fromString(companyId))).containsExactly("create_company", "add_company_admin",
+        assertThat(actions(UUID.fromString(companyId))).containsExactly("create_company", "aios_link_start", "add_company_admin",
             "disable_company", "enable_company");
     }
 
@@ -180,9 +181,14 @@ class PlatformTests extends IntegrationTest {
         var second = uniqueEmail("second-admin");
 
         var add = boss.post("/api/platform/companies/" + companyId + "/admins",
-            Map.of("displayName", "Second Admin", "email", second, "department", "hr"));
+            Map.of("displayName", "Second Admin", "email", second));
 
         assertThat(add.status()).as(add.body()).isEqualTo(201);
+        // 部门来自 AIOS：那边没有的写不进来，账号也不建
+        var nowhere = uniqueEmail("nowhere");
+        assertThat(boss.post("/api/platform/companies/" + companyId + "/admins",
+            Map.of("displayName", "Nowhere", "email", nowhere, "department", "hr")).code()).isEqualTo("department_not_found");
+        assertThat(count("SELECT count(*) FROM users WHERE email = :v", nowhere)).isZero();
         assertThat(add.json().path("mailSent").asBoolean()).isTrue();
         var secondId = add.json().path("admin").path("id").asString();
         var admins = boss.get("/api/platform/companies/" + companyId + "/admins").json();
@@ -216,7 +222,7 @@ class PlatformTests extends IntegrationTest {
             Map.of("displayName", "Dup", "email", first));
         assertThat(dup.status()).isEqualTo(409);
         assertThat(dup.code()).isEqualTo("email_taken");
-        assertThat(actions(UUID.fromString(companyId))).containsExactly("create_company", "add_company_admin",
+        assertThat(actions(UUID.fromString(companyId))).containsExactly("create_company", "aios_link_start", "add_company_admin",
             "add_company_admin", "send_temp_password");
     }
 
@@ -313,7 +319,7 @@ class PlatformTests extends IntegrationTest {
 
         // 公司管理员（不是超级管理员）调不到这个接口
         assertThat(companyAdmin().delete(admins + firstId).status()).isEqualTo(404);
-        assertThat(actions(UUID.fromString(companyId))).containsExactly("create_company", "add_company_admin",
+        assertThat(actions(UUID.fromString(companyId))).containsExactly("create_company", "aios_link_start", "add_company_admin",
             "add_company_admin", "revoke_superadmin", "add_company_admin");
     }
 
@@ -335,6 +341,10 @@ class PlatformTests extends IntegrationTest {
         body.put("adminName", "Admin of " + name);
         body.put("adminEmail", adminEmail);
         body.put("adminPhone", "+60 12-345 6789");
+        // 新公司只能从 AIOS 的集团或公司开（开通的规矩在 AiosMerchantsTests）
+        var entityId = UUID.randomUUID().toString();
+        FakeAios.departments(entityId, name);
+        body.put("aiosEntityId", entityId);
         return boss.post("/api/platform/companies", body);
     }
 

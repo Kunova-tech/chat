@@ -245,7 +245,12 @@ export function CompanyAdminsPanel({
         }
       >
         <div className="admin-form admin-form-two">
-          <PersonFields value={form} onChange={setForm} error={add.error} fields={ADD_FIELDS} />
+          <PersonFields
+            value={form}
+            onChange={setForm}
+            error={add.error}
+            fields={company.aios ? { ...ADD_FIELDS, department: undefined } : ADD_FIELDS}
+          />
           <p className="field-hint">{t('platform.companyAdmins.addHint')}</p>
           {!shownInFields(add.error, Object.values(ADD_FIELDS), t) && <ErrorNotice error={add.error} />}
         </div>
