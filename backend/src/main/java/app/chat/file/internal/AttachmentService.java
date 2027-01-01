@@ -613,9 +613,7 @@ class AttachmentService implements MessageAttachments {
     String copyFile(String sourceKey, List<String> created) throws IOException {
         var key = storage.newKey();
         created.add(key);
-        try (InputStream in = storage.open(sourceKey)) {
-            storage.store(key, in, MAX_BYTES);
-        }
+        storage.copy(sourceKey, key);
         return key;
     }
 

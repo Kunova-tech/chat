@@ -159,6 +159,25 @@ class FileFlowTests extends IntegrationTest {
         assertThat(wrong.json().path("code").asString()).isEqualTo("invalid_attachment");
     }
 
+    /** 转发的和原来的在硬盘上是同一份：删掉原来那条，转发出去的原图和小图照样能看 */
+    @Test
+    void aForwardedPhotoStaysAfterTheOriginalMessageIsDeleted() throws Exception {
+        var t = team();
+        var bytes = png(1200, 800);
+        var id = upload(t.admin(), t.general(), "a.png", "image/png", bytes).path("id").asString();
+        var message = sendWith(t.admin(), t.general(), "", id).path("id").asString();
+        var res = t.member().post("/api/messages/" + message + "/forward", Map.of("conversationIds", List.of(dm(t))));
+        assertThat(res.status()).as(res.body()).isEqualTo(200);
+        var copy = res.json().path("messages").get(0).path("attachments").get(0).path("id").asString();
+        var thumb = t.member().download("/api/files/" + copy + "/thumbnail").body();
+
+        assertThat(t.admin().delete("/api/messages/" + message).status()).isLessThan(300);
+
+        assertThat(t.member().download("/api/files/" + id).statusCode()).isEqualTo(404);
+        assertThat(t.member().download("/api/files/" + copy).body()).isEqualTo(bytes);
+        assertThat(t.member().download("/api/files/" + copy + "/thumbnail").body()).isEqualTo(thumb);
+    }
+
     @Test
     void voiceMessagesKeepTheirLengthAndWaveformAndMustBeAudio() {
         var t = team();

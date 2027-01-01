@@ -47,6 +47,16 @@ public interface FileStorage {
     }
 
     /**
+     * 让 to 也有 from 的内容（转发、存到「我的文件」、恢复旧版本）；以后删掉其中一个，另一个还在。
+     * 默认是复制，存在本机硬盘的实现不占两份空间
+     */
+    default void copy(String from, String to) throws IOException {
+        try (InputStream in = open(from)) {
+            store(to, in, Long.MAX_VALUE);
+        }
+    }
+
+    /**
      * key 在本机硬盘上的位置（给 ffmpeg 读视频截封面用，它要能来回跳着读）；存在别处（对象存储）的实现返回 null，
      * 这时就不做视频封面
      */

@@ -89,6 +89,12 @@ class LocalDiskFileStorage implements FileStorage {
         return size;
     }
 
+    /** 硬链接：同一份内容两个名字。存好的文件从不在原地改（改了内容就是新的 key），所以共用一份不会互相影响 */
+    @Override
+    public void copy(String from, String to) throws IOException {
+        storeKeeping(to, resolve(from), Long.MAX_VALUE);
+    }
+
     @Override
     public InputStream open(String key) throws IOException {
         return Files.newInputStream(resolve(key));
