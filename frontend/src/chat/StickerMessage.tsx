@@ -4,6 +4,7 @@ import type { StickerInfo } from '../api/types'
 import { stickerSize } from './stickerImage'
 import { StickerSaveDialog } from './StickerSaveDialog'
 import { stickerLabel } from './stickerText'
+import { stickerView } from './stickerView'
 
 /** 聊天里的一张贴纸：没有气泡、透明背景。点一下看大图，能把这一张添加到自己的贴纸 */
 export function StickerMessage({ sticker, interactive = true }: { sticker: StickerInfo; interactive?: boolean }) {
@@ -11,7 +12,7 @@ export function StickerMessage({ sticker, interactive = true }: { sticker: Stick
   const [open, setOpen] = useState(false)
   const size = stickerSize(sticker)
   const label = stickerLabel(sticker, t)
-  const image = <img className="msg-sticker-img" src={sticker.url} alt={label} width={size.width} height={size.height} draggable={false} />
+  const image = <img className="msg-sticker-img" src={stickerView(sticker.url, 'chat')} alt={label} width={size.width} height={size.height} draggable={false} />
   if (!interactive) return <span className="msg-sticker">{image}</span>
   return (
     <>

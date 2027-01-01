@@ -17,6 +17,7 @@ import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
 import { ArrowDownIcon, ArrowUpIcon } from '../ui/icons'
 import { stickerError } from './stickerText'
+import { stickerView } from './stickerView'
 
 // 公司贴纸包的几个弹窗（ADR-0032）：新建、改名、删除（编辑和管理员），显示 / 隐藏和排顺序。
 
@@ -207,7 +208,7 @@ export function CompanyPacksDialog({ open, packs, canEdit, onClose }: {
 /** 包的图标：第一张贴纸；空包是名字的第一个字 */
 export function PackIcon({ pack }: { pack: CompanyPack }) {
   const first = pack.stickers[0]
-  if (first) return <img className="sticker-pack-icon" src={first.url} alt="" draggable={false} />
+  if (first) return <img className="sticker-pack-icon" src={stickerView(first.url, 'panel')} alt="" draggable={false} />
   return (
     <span className="sticker-pack-letter" aria-hidden="true">
       {[...pack.name][0] ?? '?'}

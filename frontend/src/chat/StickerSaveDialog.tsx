@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { refreshStickers, saveSticker, setPackHidden, useMyStickers } from '../api/stickers'
@@ -7,6 +7,7 @@ import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { BuildingIcon } from '../ui/icons'
 import { stickerError, stickerLabel } from './stickerText'
+import { stickerView } from './stickerView'
 
 /**
  * 点了聊天里的贴纸：大图和「添加到收藏」（像微信、WhatsApp，只收藏这一张，看不到发的人的收藏）。
@@ -19,6 +20,16 @@ export function StickerSaveDialog({ sticker, open, onClose }: { sticker: Sticker
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // 先用聊天里那份（已经下好了），原图下完再换上
+  const [whole, setWhole] = useState(false)
+  useEffect(() => {
+    const image = new Image()
+    image.onload = () => setWhole(true)
+    image.src = sticker.url
+    return () => {
+      image.onload = null
+    }
+  }, [sticker.url])
   const saved = (mine.data?.favorites ?? []).some((s) => s.url === sticker.url)
   const pack = (mine.data?.company ?? []).find((p) => p.published && p.stickers.some((s) => s.id === sticker.id))
 
@@ -60,7 +71,7 @@ export function StickerSaveDialog({ sticker, open, onClose }: { sticker: Sticker
       }
     >
       <div className="sticker-save-hero">
-        <img src={sticker.url} alt={stickerLabel(sticker, t)} />
+        <img src={whole ? sticker.url : stickerView(sticker.url, 'chat')} alt={stickerLabel(sticker, t)} />
       </div>
       {pack && (
         <p className="sticker-save-pack">

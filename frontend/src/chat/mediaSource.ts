@@ -1,7 +1,10 @@
+import { useContext } from 'react'
 import { create } from 'zustand'
 import type { Message } from '../api/types'
 import { addFiles, useAttachmentDrafts } from './attachmentDrafts'
+import { ChatPeople } from './imageGallery'
 import { useMessageStore } from './messageStore'
+import { useShownMessage } from './myReactions'
 import { useReplyDraft } from './replyDraft'
 
 /** 看大图时这张图、这个视频是哪条消息里的：转发、编辑后引用要用。message 是能找到时的整条消息 */
@@ -59,7 +62,8 @@ export function useLiveMessage(source?: MediaSource): Message | undefined {
   const live = useMessageStore((s) =>
     source ? s.byConversation[source.conversationId]?.messages.find((m) => m.id === source.messageId) : undefined,
   )
-  return live ?? source?.message
+  // 刚点的表情先算上，不等服务器
+  return useShownMessage(live ?? source?.message, useContext(ChatPeople)?.meId)
 }
 
 /** 把原图下载下来，交给编辑器（编辑别人发的图） */

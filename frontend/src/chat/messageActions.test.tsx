@@ -136,7 +136,7 @@ describe('message actions: desktop toolbar and menu', () => {
   it('an emoji picked from the full panel comes first in the quick row of the next message', () => {
     const first = show(message({ senderId: 'u2' }))
     fireEvent.click(screen.getByRole('button', { name: '加表情' }))
-    fireEvent.click(screen.getByRole('button', { name: '🎉' }))
+    fireEvent.click(screen.getAllByRole('button', { name: '🎉' })[0])
     first.unmount()
     show(message({ id: 'm2', senderId: 'u2' }))
     const names = within(screen.getByRole('toolbar', { name: '消息操作' })).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
@@ -389,7 +389,7 @@ describe('message actions: desktop toolbar and menu', () => {
     const row = within(screen.getByRole('menu')).getByRole('group', { name: '加表情' })
     fireEvent.click(within(row).getByRole('button', { name: '加表情' }))
     expect(screen.queryByRole('menu')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: '🎉' }))
+    fireEvent.click(screen.getAllByRole('button', { name: '🎉' })[0])
     expect(toggleReaction).toHaveBeenCalledWith(m, '🎉', 'u1')
   })
 
@@ -397,7 +397,7 @@ describe('message actions: desktop toolbar and menu', () => {
     const m = message({ senderId: 'u2' })
     show(m)
     fireEvent.click(screen.getByRole('button', { name: '加表情' }))
-    fireEvent.click(screen.getByRole('button', { name: '🎉' }))
+    fireEvent.click(screen.getAllByRole('button', { name: '🎉' })[0])
     expect(toggleReaction).toHaveBeenCalledWith(m, '🎉', 'u1')
   })
 
@@ -695,7 +695,7 @@ describe('message actions: desktop toolbar and menu', () => {
   it('plus: after picking from the full panel focus goes back to the plus button', () => {
     show(message({ senderId: 'u2' }))
     fireEvent.click(screen.getByRole('button', { name: '加表情' }))
-    fireEvent.click(screen.getByRole('button', { name: '🎉' }))
+    fireEvent.click(screen.getAllByRole('button', { name: '🎉' })[0])
     expect(screen.getByRole('button', { name: '加表情' })).toHaveFocus()
   })
 
@@ -767,7 +767,7 @@ describe('message actions: desktop toolbar and menu', () => {
     show(message())
     fireEvent.click(screen.getByRole('button', { name: '加表情' }))
     expect(screen.getByRole('group', { name: '加表情' })).toBeInTheDocument()
-    fireEvent.keyDown(screen.getByRole('button', { name: '🎉' }), { key: 'Escape' })
+    fireEvent.keyDown(screen.getAllByRole('button', { name: '🎉' })[0], { key: 'Escape' })
     expect(screen.queryByRole('group', { name: '加表情' })).not.toBeInTheDocument()
   })
 })
@@ -1322,8 +1322,8 @@ describe('message actions: phone', () => {
     const sheet = screen.getByRole('dialog', { name: '消息操作' })
     fireEvent.click(within(sheet).getByRole('button', { name: '加表情' }))
     const group = within(sheet).getByRole('group', { name: '加表情' })
-    expect(within(group).getByRole('button', { name: '🎉' })).toHaveAttribute('aria-pressed', 'true')
-    expect(within(group).getByRole('button', { name: '🙏' })).toHaveAttribute('aria-pressed', 'false')
+    expect(within(group).getAllByRole('button', { name: '🎉' })[0]).toHaveAttribute('aria-pressed', 'true')
+    expect(within(group).getAllByRole('button', { name: '🙏' })[0]).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('long press on a reaction tag opens the Reactions panel: everyone with their emojis, tabs per emoji', () => {

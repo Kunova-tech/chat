@@ -82,9 +82,11 @@ class StickerService {
     private final TransactionTemplate tx;
     private final UserDirectory users;
     private final TeamMembership teams;
+    private final StickerViews views;
 
     StickerService(StickerRepository rows, StickerStorage storage, RateLimiter limiter, EventPusher pusher,
-                   TransactionTemplate tx, UserDirectory users, TeamMembership teams) {
+                   TransactionTemplate tx, UserDirectory users, TeamMembership teams, StickerViews views) {
+        this.views = views;
         this.teams = teams;
         this.rows = rows;
         this.storage = storage;
@@ -367,6 +369,27 @@ class StickerService {
         }
     }
 
+    /** 一张小图。image 是 null 时用原图：settled 为 true 是以后也用原图，false 是还没做好 */
+    record View(InputStream image, boolean settled) {
+    }
+
+    /** 贴纸的小图（{@link StickerViews}），size 是 panel 或 chat。地址不对 404 sticker_not_found。 */
+    View openView(String key, String size) {
+        var wanted = StickerViews.Size.of(size);
+        if (wanted == null || !StickerStorage.validKey(key)) {
+            throw stickerNotFound();
+        }
+        long bytes = storage.viewSize(key, wanted);
+        if (bytes <= 0) {
+            return new View(null, bytes == 0);
+        }
+        try {
+            return new View(storage.openView(key, wanted), true);
+        } catch (IOException e) {
+            return new View(null, false);
+        }
+    }
+
     /** 发贴纸消息时用：贴纸现在的样子。没有这张贴纸（删了）、我用不了的 400 invalid_sticker。 */
     StickerInfo forMessage(UUID stickerId, UUID senderId) {
         var row = rows.findSticker(stickerId)
@@ -592,6 +615,7 @@ class StickerService {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+        views.queue(key);
         return new Stored(key, image.width(), image.height(), image.bytes().length);
     }
 

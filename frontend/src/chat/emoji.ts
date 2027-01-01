@@ -47,10 +47,12 @@ export function parseEmoji(data: string): EmojiSet {
 }
 
 let loading: Promise<EmojiSet> | null = null
+/** 加载好了的：再打开面板时第一下就画得出来 */
+let loaded: EmojiSet | null = null
 
 export function loadEmoji(): Promise<EmojiSet> {
   // 下载失败（多半是新版本上线了、旧文件没了，或者网断了一下）不记住失败，下次打开表情面板再试
-  loading ??= import('./emojiData').then((m) => parseEmoji(m.EMOJI_DATA)).catch((e: unknown) => {
+  loading ??= import('./emojiData').then((m) => (loaded = parseEmoji(m.EMOJI_DATA))).catch((e: unknown) => {
     loading = null
     throw e
   })
@@ -59,7 +61,7 @@ export function loadEmoji(): Promise<EmojiSet> {
 
 /** 全套表情，还没加载完时是 null */
 export function useEmojiSet(): EmojiSet | null {
-  const [set, setSet] = useState<EmojiSet | null>(null)
+  const [set, setSet] = useState<EmojiSet | null>(loaded)
   useEffect(() => {
     let live = true
     loadEmoji().then(

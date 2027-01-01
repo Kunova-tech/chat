@@ -12,6 +12,7 @@ import app.chat.conversation.internal.StickerDtos.Sticker;
 import app.chat.conversation.internal.StickerDtos.StickersResponse;
 import app.chat.shared.security.CurrentUser;
 import jakarta.validation.Valid;
+import java.net.URI;
 import java.util.UUID;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpHeaders;
@@ -34,6 +35,9 @@ import org.springframework.web.multipart.MultipartFile;
 /** 贴纸：我的收藏、公司贴纸包、贴纸编辑、图片。规则见 StickerService（ADR-0032）。 */
 @RestController
 class StickerController {
+
+    /** 内容不会变的图片：浏览器存一年 */
+    private static final String FOREVER = "private, max-age=31536000, immutable";
 
     private final StickerService stickers;
 
@@ -147,7 +151,28 @@ class StickerController {
             .contentType(key.endsWith(".gif") ? MediaType.IMAGE_GIF : MediaType.IMAGE_PNG)
             .header("X-Content-Type-Options", "nosniff")
             .header("Content-Security-Policy", "sandbox; default-src 'none'")
-            .header(HttpHeaders.CACHE_CONTROL, "private, max-age=31536000, immutable")
+            .header(HttpHeaders.CACHE_CONTROL, FOREVER)
             .body(new InputStreamResource(in));
+    }
+
+    /**
+     * 贴纸的小图（WebP，动图照样会动）：size 是 panel（面板）或 chat（聊天里）。还没做好、或者原图本来就小时转到原图；
+     * 还没做好的那次不让浏览器记住，做好了下次就拿到小的。
+     */
+    @GetMapping("/api/stickers/files/{key}/{size}")
+    ResponseEntity<InputStreamResource> view(@PathVariable String key, @PathVariable String size) {
+        var view = stickers.openView(key, size);
+        if (view.image() == null) {
+            return ResponseEntity.status(HttpStatus.FOUND)
+                .location(URI.create(StickerStorage.url(key)))
+                .header(HttpHeaders.CACHE_CONTROL, view.settled() ? FOREVER : "no-store")
+                .build();
+        }
+        return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType("image/webp"))
+            .header("X-Content-Type-Options", "nosniff")
+            .header("Content-Security-Policy", "sandbox; default-src 'none'")
+            .header(HttpHeaders.CACHE_CONTROL, FOREVER)
+            .body(new InputStreamResource(view.image()));
     }
 }
