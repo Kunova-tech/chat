@@ -5712,6 +5712,30 @@ paths:
               schema: { type: string, format: binary }
         "404": { description: sticker_not_found }
 
+  /api/stickers/files/{key}/{size}:
+    parameters:
+      - name: key
+        in: path
+        required: true
+        schema: { type: string, pattern: "^[0-9a-f]{20}\\.(png|gif)$" }
+      - name: size
+        in: path
+        required: true
+        description: panel 是面板用的（最长边 160，动图帧数减半），chat 是聊天里用的（最长边 320）
+        schema: { type: string, enum: [panel, chat] }
+    get:
+      tags: [stickers]
+      summary: 贴纸的小图（WebP，动图照样会动），登录了就能看
+      description: 传完以后在后台做。响应头和原图一样，可以一直缓存。
+      responses:
+        "200":
+          description: 小图
+          content:
+            image/webp:
+              schema: { type: string, format: binary }
+        "302": { description: 转到原图：还没做好（Cache-Control no-store），或者原图本来就小、做不了（可以一直缓存） }
+        "404": { description: sticker_not_found }
+
   /api/livekit/webhook:
     post:
       tags: [calls]

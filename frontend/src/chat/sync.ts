@@ -22,6 +22,7 @@ import { refreshShared } from './detailsPanelState'
 import { withNewMessage } from './lastMessage'
 import { dropCachedConversation, mayHaveCached, takeCachedConversation } from './localCache'
 import { syncStep, useMessageStore, type PendingMessage } from './messageStore'
+import { reactWith, shownMessage } from './myReactions'
 import { useRecentStickers } from './recentStickers'
 
 const PAGE = 50
@@ -393,9 +394,15 @@ export function chatRemoved(conversationId: string, clearedSeq: number) {
   store().forget(conversationId)
 }
 
+/** 点一个表情：马上显示，再告诉服务器；没成功变回原来的，抛出去让调用方提示 */
 export async function toggleReaction(message: Message, emoji: string, meId: string) {
-  const mine = message.reactions.some((r) => r.emoji === emoji && r.userIds.includes(meId))
-  await acceptFrom(mine ? removeReaction(message.id, emoji) : addReaction(message.id, emoji))
+  // 看的是画出来的样子：上一下还没等到服务器回，再点一下是去掉
+  const mine = shownMessage(message, meId).reactions.some((r) => r.emoji === emoji && r.userIds.includes(meId))
+  const outdated = sinceReset()
+  await reactWith(message.id, mine ? null : emoji, async () => {
+    // 排在后面等的时候退出、换人登录了：不能替下一个人点
+    if (!outdated()) await acceptFrom(mine ? removeReaction(message.id, emoji) : addReaction(message.id, emoji))
+  })
 }
 
 const delivering = new Set<string>()

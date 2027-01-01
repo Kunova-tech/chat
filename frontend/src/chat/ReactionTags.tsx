@@ -21,7 +21,6 @@ interface Props {
   message: Message
   members: MemberMap
   meId: string
-  busy: boolean
   onReact: (emoji: string) => void
 }
 
@@ -29,7 +28,7 @@ interface Props {
  * 消息下面的一排「表情 + 人数」小标签：我点过的高亮，点一下加 / 取消我的。
  * 电脑上鼠标停上去弹出这个表情的名单卡；手机上长按任意一个，从底部升起整条消息的「回应」面板（像 Messenger）
  */
-export function ReactionTags({ message, members, meId, busy, onReact }: Props) {
+export function ReactionTags({ message, members, meId, onReact }: Props) {
   const { t } = useTranslation()
   const phone = useMediaQuery(MOBILE)
   const [sheet, setSheet] = useState(false)
@@ -42,7 +41,6 @@ export function ReactionTags({ message, members, meId, busy, onReact }: Props) {
           reaction={r}
           members={members}
           meId={meId}
-          busy={busy}
           onReact={onReact}
           onHold={() => setSheet(true)}
         />
@@ -60,7 +58,6 @@ function ReactionTag({
   reaction: r,
   members,
   meId,
-  busy,
   onReact,
   onHold,
 }: Omit<Props, 'message'> & { reaction: Reaction; onHold: () => void }) {
@@ -104,7 +101,6 @@ function ReactionTag({
         type="button"
         className={`reaction${pressed ? ' is-mine' : ''}`}
         aria-pressed={pressed}
-        disabled={busy}
         onClick={() => {
           window.clearTimeout(timer.current)
           setAnchor(null)
