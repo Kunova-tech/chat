@@ -113,7 +113,7 @@ class MessageService implements MeetingCards, FileNotices, AttachmentChanges {
     SendResult send(UUID conversationId, UUID senderId, UUID clientMsgId, String body, UUID replyToId,
                     Collection<UUID> mentionIds, boolean mentionsAll, List<UUID> attachmentIds, UUID stickerId) {
         return send(conversationId, senderId, clientMsgId, body, replyToId, mentionIds, mentionsAll, attachmentIds,
-            stickerId, true, null, null);
+            stickerId, true, null, null, false);
     }
 
     /**
@@ -121,10 +121,11 @@ class MessageService implements MeetingCards, FileNotices, AttachmentChanges {
      * 网址还没抓过的先发出去，抓到了再推 message.updated 补上卡片。
      * fileQuote：引用这个会话里某个文件的一页或一格（ADR-0038），和回复一样要写点字或带附件，不能和贴纸一起。
      * workCard：跟着问题一起发的工作卡片（ADR-0044），规矩一样。
+     * keepOriginals：附件的原片一直留着（「原图」，ADR-0045）。
      */
     SendResult send(UUID conversationId, UUID senderId, UUID clientMsgId, String body, UUID replyToId,
                     Collection<UUID> mentionIds, boolean mentionsAll, List<UUID> attachmentIds, UUID stickerId,
-                    boolean linkPreview, FileQuoteRequest fileQuote, WorkCard workCard) {
+                    boolean linkPreview, FileQuoteRequest fileQuote, WorkCard workCard, boolean keepOriginals) {
         var files = attachmentIds.stream().distinct().toList();
         if (stickerId != null && (!body.isBlank() || !files.isEmpty() || fileQuote != null || workCard != null)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "validation_failed",
@@ -171,7 +172,7 @@ class MessageService implements MeetingCards, FileNotices, AttachmentChanges {
                     row = messages.setWorkCard(row.id(), workCard);
                 }
                 if (!files.isEmpty()) {
-                    attachments.attach(row.id(), conversationId, senderId, files);
+                    attachments.attach(row.id(), conversationId, senderId, files, keepOriginals);
                 }
                 String previewUrl = null;
                 if (sticker == null) {

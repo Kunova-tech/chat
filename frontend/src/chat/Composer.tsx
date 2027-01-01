@@ -40,8 +40,8 @@ import { useRecentEmoji } from './recentEmoji'
 import { useVoiceRecording, type VoiceProblem } from './useVoiceRecording'
 import { formatClock, MIN_VOICE_MS, voiceFileName, voiceSupport, type Recording } from './voice'
 import {
-  addFiles, draftFile, isPhotoDraft, isShownQueued, isVideoDraft, removeDraft, replaceDraftFile, retryUpload, sendDrafts, setVideoEdit,
-  takeBackQueued,
+  addFiles, draftFile, hasCompressedCopy, isPhotoDraft, isShownQueued, isVideoDraft, removeDraft, replaceDraftFile, retryUpload, sendDrafts,
+  setVideoEdit, takeBackQueued,
   useAttachmentDrafts, type AttachmentDraft, type QueuedSend,
 } from './attachmentDrafts'
 import { desktop } from '../desktop/bridge'
@@ -70,6 +70,7 @@ import { edit, send } from './sync'
 import { textDrafts as drafts } from './textDrafts'
 import { reportTyping } from './typing'
 import { DraftPhotoViewer } from './DraftPhotoViewer'
+import { KeepOriginal } from './KeepOriginal'
 import { MentionList } from './MentionList'
 import { mentionQuery, type Suggestion } from './mentions'
 import { MAX_MESSAGE_CHARS } from './messageLimit'
@@ -1283,6 +1284,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           {photoTiles.map((f) => (
             <PhotoTile key={f.key} draft={f} conversationId={c.id} onView={() => setViewingPhoto(f.key)} onEdit={() => editDraft(f.key)} />
           ))}
+          {photoTiles.some(hasCompressedCopy) && <li className="composer-photos-original"><KeepOriginal drafts={files} conversationId={c.id} /></li>}
         </ul>
       )}
       {fileChips.length > 0 && !editingMsg && (
@@ -1343,6 +1345,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
               submitParts(captionParts)
             },
             canSend: files.length > 0 && !brokenFile && !tooManyFiles && captionParts.every((p) => p.text.length <= MAX),
+            options: <KeepOriginal drafts={files} conversationId={c.id} />,
             reply: replyTo && !editingMsg ? { title: replyingTo, text: replyText, onCancel: () => setReply(c.id, undefined) } : undefined,
           } : undefined}
           onClose={closePhoto}
@@ -1897,6 +1900,9 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
             <MicIcon />
           </button>
         ) : (
+          <>
+          {/* 手机上在缩略图那一排后面 */}
+          {!mobile && <KeepOriginal drafts={files} conversationId={c.id} />}
           <button
             type="button"
             // 按下时不让输入框失去焦点：手机上键盘不收起，发完接着打字（像 Telegram、微信）
@@ -1918,6 +1924,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           >
             <ArrowUpIcon />
           </button>
+          </>
         )}
       </div>
       {/* 电脑上录音时那句提示写在录音条里（VoiceBar 的 hint），不和声波叠在一起 */}
@@ -1977,7 +1984,7 @@ export function Composer({ conversation: c, members, placeholder, autoFocus = tr
           ) : uploading ? (
             t('chat.sendWhenUploaded')
           ) : (
-            t(c.type === 'channel' ? 'chat.composerHintChannel' : 'chat.composerHint')
+            <span className="composer-hint-keys">{t(c.type === 'channel' ? 'chat.composerHintChannel' : 'chat.composerHint')}</span>
           )}
         </p>
       )}

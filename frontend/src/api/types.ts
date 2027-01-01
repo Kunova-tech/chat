@@ -209,6 +209,10 @@ export interface Attachment {
   /** 最新这一版谁改的、什么时候 */
   editedBy?: string
   editedAt?: string
+  /** 图片、视频的原片留到什么时候，之后只留压缩版（ADR-0045）；没有就是没有期限 */
+  originalUntil?: string
+  /** 原片已经换成压缩版了：下载到的就是它 */
+  compressed?: boolean
 }
 
 export interface SearchHit {

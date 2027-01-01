@@ -19,8 +19,9 @@ public interface MessageAttachments {
     /**
      * 发消息时把已经上传好的附件挂到这条消息上，在发消息的同一个事务里调用。
      * 附件必须是这个人在这个会话里上传、还没挂到别的消息上的，否则抛 400 invalid_attachment，整条消息不会发出。
+     * keepOriginals 是勾了「原图」：图片、视频的原片一直留着，不换成压缩版（ADR-0045）。
      */
-    void attach(UUID messageId, UUID conversationId, UUID senderId, List<UUID> attachmentIds);
+    void attach(UUID messageId, UUID conversationId, UUID senderId, List<UUID> attachmentIds, boolean keepOriginals);
 
     /**
      * 转发消息时把原消息的附件复制一份挂到新消息上（在发消息的同一个事务里调用）：文件本身和缩略图都另存一份、
@@ -58,11 +59,13 @@ public interface MessageAttachments {
      * 视频截了封面时 thumbnail 为 true（缩略图就是封面），videoMs 是视频的时长（量不出来是 null）。
      * round 为 true 是圆形视频消息（手机上按住录的正方形小视频，聊天里画成圆）。
      * version 是第几版：在聊天里编辑过就大于 1（ADR-0039），editedBy、editedAt 是最新这一版谁改的、什么时候。
+     * originalUntil 是图片、视频的原片留到什么时候（没有期限是 null）；compressed 为 true 是已经换成压缩版了（ADR-0045）。
      */
     record Attachment(UUID id, String fileName, String mimeType, long size, Integer width, Integer height,
                       boolean image, boolean thumbnail, Integer durationMs, String waveform, Integer videoMs,
                       boolean round, int version, @JsonInclude(JsonInclude.Include.NON_NULL) UUID editedBy,
-                      @JsonInclude(JsonInclude.Include.NON_NULL) Instant editedAt) {
+                      @JsonInclude(JsonInclude.Include.NON_NULL) Instant editedAt, boolean compressed,
+                      @JsonInclude(JsonInclude.Include.NON_NULL) Instant originalUntil) {
 
         public boolean voice() {
             return durationMs != null;

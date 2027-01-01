@@ -430,6 +430,7 @@ export function send(
     ...(message.linkPreview === false ? { noLinkPreview: true } : {}),
     ...(message.fileQuote ? { fileQuote: message.fileQuote } : {}),
     ...(message.workCard ? { workCard: message.workCard } : {}),
+    ...(message.keepOriginals ? { keepOriginals: true } : {}),
     createdAt: options.createdAt ?? new Date().toISOString(),
     status: 'sending',
   }
@@ -518,6 +519,7 @@ async function attempt(p: PendingMessage): Promise<{ status: number; code: strin
       ...(p.sticker ? { stickerId: p.sticker.id } : {}),
       ...(p.noLinkPreview ? { linkPreview: false } : {}),
       ...(p.workCard ? { workCard: p.workCard } : {}),
+      ...(p.keepOriginals ? { keepOriginals: true } : {}),
       ...(p.fileQuote?.attachment ? {
         fileQuote: { 
           attachmentId: p.fileQuote.attachment.id, version: p.fileQuote.version, page: p.fileQuote.page, sheet: p.fileQuote.sheet,

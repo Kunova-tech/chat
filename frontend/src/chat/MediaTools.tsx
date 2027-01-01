@@ -17,6 +17,7 @@ import {
 import { Sheet } from '../ui/Sheet'
 import { useCopiedImage } from './copiedImage'
 import { DeleteSharedDialog } from './DeleteMessageDialog'
+import { downloadLabel } from './downloadLabel'
 import { Emoji } from './EmojiImg'
 import { EmojiPanel } from './EmojiPanel'
 import { ForwardDialog } from './ForwardDialog'
@@ -173,10 +174,6 @@ function ViewerThumbs({ info }: { info: ViewerInfo }) {
       ))}
     </ul>
   )
-}
-
-function downloadLabel(a: Attachment, t: ReturnType<typeof useTranslation>['t'], lang: string) {
-  return isVideoAttachment(a) ? t('chat.downloadOriginalVideo', { size: formatSize(a.size, lang) }) : t('chat.download')
 }
 
 /* ───────────────────────── 手机：像 Messenger ───────────────────────── */

@@ -6,6 +6,7 @@ import { ArrowLeftIcon, CloseIcon, CopyIcon, DownloadIcon } from '../ui/icons'
 import { filePicture, useImageMenu, type MenuPicture } from './imageMenu'
 import { MAX_ZOOM, MIN_ZOOM, clampPan, dragOffset, isVideoAttachment, shouldDismiss, swipeTarget } from './imageGallery'
 import type { MediaSource } from './mediaSource'
+import { downloadLabel } from './downloadLabel'
 import { DesktopMediaBar, DesktopMediaFooter, MessageMediaBar, MessageMediaFooter, MessageVideoBar, VideoRail } from './MediaTools'
 import { useMobileShell } from '../app/mobile/useMobileShell'
 import { ViewerVideo, type ViewerVideoHandle } from './VideoPlayer'
@@ -570,8 +571,7 @@ export function ImageViewer({ images, currentId, openedId, onShow, onClose, srcO
         {tools ? tools(image) : (
           // 视频看的是服务器转的播放版，下载的是原片：按钮上写明「下载原视频」和原片多大
           <a className="icon-button" href={fileUrl(image.id, true)} download={image.fileName}
-            aria-label={isVideo ? t('chat.downloadOriginalVideo', { size: formatSize(image.size, i18n.language) }) : t('chat.download')}
-            title={isVideo ? t('chat.downloadOriginalVideo', { size: formatSize(image.size, i18n.language) }) : t('chat.download')}>
+            aria-label={downloadLabel(image, t, i18n.language)} title={downloadLabel(image, t, i18n.language)}>
             <DownloadIcon />
           </a>
         )}

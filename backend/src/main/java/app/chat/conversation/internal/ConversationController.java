@@ -246,7 +246,8 @@ class ConversationController {
         var result = messages.send(conversationId, user.id(), body.clientMsgId(), body.body(), body.replyToId(),
             body.mentionIds(), Boolean.TRUE.equals(body.mentionsAll()),
             body.attachmentIds() == null ? List.of() : body.attachmentIds(), body.stickerId(),
-            !Boolean.FALSE.equals(body.linkPreview()), body.fileQuote(), body.workCard());
+            !Boolean.FALSE.equals(body.linkPreview()), body.fileQuote(), body.workCard(),
+            Boolean.TRUE.equals(body.keepOriginals()));
         return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result.message());
     }
 
