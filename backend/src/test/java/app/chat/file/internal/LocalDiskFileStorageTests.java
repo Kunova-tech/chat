@@ -53,6 +53,27 @@ class LocalDiskFileStorageTests {
     }
 
     @Test
+    void copySharesOneFileOnDiskAndEitherCanBeDeleted() throws IOException {
+        var storage = new LocalDiskFileStorage(root);
+        String from = storage.newKey();
+        String to = storage.newKey();
+        storage.store(from, bytes("hello"), 100);
+
+        storage.copy(from, to);
+
+        // 同一份内容两个名字，硬盘上只占一份
+        assertThat(Files.isSameFile(storage.localPath(from), storage.localPath(to))).isTrue();
+        storage.delete(from);
+        try (InputStream in = storage.open(to)) {
+            assertThat(new String(in.readAllBytes(), StandardCharsets.UTF_8)).isEqualTo("hello");
+        }
+        // 原来的已经没了：报错，不留下空文件
+        String none = storage.newKey();
+        assertThatThrownBy(() -> storage.copy(from, none)).isInstanceOf(IOException.class);
+        assertThat(storage.localPath(none)).doesNotExist();
+    }
+
+    @Test
     void rejectsFilesOverTheLimitAndLeavesNothingBehind() throws IOException {
         var storage = new LocalDiskFileStorage(root);
         String key = storage.newKey();
