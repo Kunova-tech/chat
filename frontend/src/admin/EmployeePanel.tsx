@@ -16,7 +16,6 @@ import { Switch } from '../ui/Switch'
 import { ChatIcon, LockIcon, LogOutIcon, MailIcon } from '../ui/icons'
 import { allDepartments, departmentLabel } from '../profile/details'
 import { formatDateTime } from '../lib/format'
-import { useAios } from '../api/aios'
 import { DepartmentsField } from './DepartmentsField'
 import { DriveQuotaSection } from './DriveQuotaSection'
 import { EmployeeActivity } from './EmployeeActivity'
@@ -76,7 +75,6 @@ export function EmployeePanel({
   // 超级管理员：别人不能在这里停用、删除、取消管理员、改他的邮箱（服务器也拒绝）；他自己改自己的邮箱可以
   const guarded = e.platformAdmin === true && !isMe
   const departments = useDepartments().data ?? []
-  const followsAios = !!useAios().data?.link
   // 部门在表单里是选的部门 id 连成一串，第一个是主部门
   const mine = allDepartments(e)
   const latest: Record<Field, string> = { displayName: e.displayName, department: joinIds(mine.map((d) => d.id)), phone: e.phone ?? '' }
@@ -166,16 +164,6 @@ export function EmployeePanel({
             error={fieldError(save.error, 'displayName', t)}
             onChange={(ev) => edit('displayName', ev.target.value)}
           />
-          <DepartmentsField
-            label={t('admin.employees.department')}
-            value={splitIds(form.department)}
-            departments={[...departments, ...mine]}
-            // AIOS 已经删了的部门不再给选（ADR-0042）
-            options={departments.filter((d) => !d.aiosGone)}
-            hint={followsAios ? t('admin.aios.employeeHint') : undefined}
-            error={fieldError(save.error, 'departmentIds', t)}
-            onChange={(ids) => edit('department', joinIds(ids))}
-          />
           <TextField
             label={t('admin.employees.phone')}
             type="tel"
@@ -184,6 +172,15 @@ export function EmployeePanel({
             maxLength={PHONE_MAX}
             error={phoneInvalid ? t('profile.phoneInvalid') : fieldError(save.error, 'phone', t)}
             onChange={(ev) => edit('phone', ev.target.value)}
+          />
+          <DepartmentsField
+            label={t('admin.employees.department')}
+            value={splitIds(form.department)}
+            departments={[...departments, ...mine]}
+            // AIOS 已经删了的部门不再给选（ADR-0042）
+            options={departments.filter((d) => !d.aiosGone)}
+            error={fieldError(save.error, 'departmentIds', t)}
+            onChange={(ids) => edit('department', joinIds(ids))}
           />
           {inline && (
             <div className="field employee-photo-field">

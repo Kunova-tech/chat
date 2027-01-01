@@ -12,7 +12,6 @@ import { SelectMenu } from '../ui/SelectMenu'
  */
 export function DepartmentsField({
   label,
-  hint,
   error,
   value,
   departments,
@@ -20,7 +19,6 @@ export function DepartmentsField({
   onChange,
 }: {
   label: string
-  hint?: string
   error?: string
   /** 选的部门 id，第一个是主部门 */
   value: string[]
@@ -38,9 +36,9 @@ export function DepartmentsField({
     .filter((d) => !value.includes(d.id))
     .map((d) => ({ value: d.id, label: departmentLabel(d, lang) }))
     .sort((a, b) => a.label.localeCompare(b.label, lang))
-  const note = error ?? (value.length > 1 ? t('admin.departments.mainHint') : hint)
+  const note = error ?? t(value.length > 1 ? 'admin.departments.mainHint' : 'admin.departments.severalHint')
   return (
-    <div className="field" role="group" aria-labelledby={id} aria-describedby={note ? `${id}-note` : undefined}>
+    <div className="field dept-field" role="group" aria-labelledby={id} aria-describedby={`${id}-note`}>
       <span className="field-label" id={id}>
         {label}
       </span>
@@ -98,11 +96,9 @@ export function DepartmentsField({
         )}
         {value.length === 0 && more.length === 0 && <span className="dept-picks-none">{t('admin.departments.none')}</span>}
       </div>
-      {note && (
-        <p className={error ? 'field-error' : 'field-hint'} id={`${id}-note`}>
-          {note}
-        </p>
-      )}
+      <p className={error ? 'field-error' : 'field-hint'} id={`${id}-note`}>
+        {note}
+      </p>
     </div>
   )
 }

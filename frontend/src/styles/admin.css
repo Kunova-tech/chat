@@ -1803,14 +1803,22 @@
   height: 13px;
 }
 
-/* 资料：表单宽时两列（显示名称、部门 / 电话、头像），说明和保存占满一行 */
+/* 资料：表单宽时两列（左边显示名称、电话，右边部门），头像、说明和保存占满一行 */
 @container (min-width: 620px) {
   .employee-main .employee-profile-form {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* 部门那一格会变高：占右边两行，左边名字、电话照样挨着（多出来的高度给第二行） */
+    grid-template-rows: auto 1fr;
     column-gap: 16px;
     align-items: start;
   }
 
+  .employee-main .employee-profile-form > .dept-field {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+
+  .employee-profile-form > .employee-photo-field,
   .employee-profile-form > .notice,
   .employee-profile-form > .employee-profile-hint,
   .employee-profile-form > .employee-section-end {
