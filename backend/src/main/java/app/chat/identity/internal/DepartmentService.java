@@ -19,8 +19,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 改名以后部门里的人的资料马上推给同事（和改资料卡一样）。还有人的部门不能删：409 department_in_use。
  * 每个部门可以有一个图标（表情）。
  *
- * <p>部门跟着 AIOS 的公司（ADR-0042，AiosLinks）：新部门在 AIOS 建（这里新建 409 departments_follow_aios，
- * 填员工资料时写没有的名字 404）；对上 AIOS 的部门英文名那一格是 AIOS 的名字，这里改不了，也不能删
+ * <p>部门跟着 AIOS 的公司（ADR-0042，AiosLinks）：这里新建的是「只在 chat」的部门，AIOS 以后有了同名的会自己对上；
+ * 填员工资料时写没有的名字 404，不顺手新建（多半是写错）。对上 AIOS 的部门英文名那一格是 AIOS 的名字，这里改不了，也不能删
  * （409 department_from_aios）。中文名、图标照常改，只在 chat 有的部门和以前一样。
  */
 @Service
@@ -55,9 +55,6 @@ class DepartmentService {
         var en = Dtos.emptyToNull(nameEn);
         var mark = Dtos.emptyToNull(icon);
         requireName(zh, en);
-        if (aios.linked(companyId)) {
-            throw new ApiException(HttpStatus.CONFLICT, "departments_follow_aios", "New departments are added in AIOS");
-        }
         try {
             var id = tx.execute(status -> {
                 var created = departments.insert(companyId, zh, en);

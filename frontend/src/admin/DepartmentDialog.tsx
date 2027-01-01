@@ -15,7 +15,16 @@ import { Emoji } from '../chat/EmojiImg'
  * 新建或修改部门：中文名、英文名两格，至少填一个（ADR-0026）；上面一个图标（表情），点了在下面展开表情面板。
  * 跟着 AIOS 的部门（ADR-0042）名字在 AIOS 改，这里只有中文名和图标
  */
-export function DepartmentDialog({ department, onClose }: { department: DepartmentRow | null; onClose: () => void }) {
+export function DepartmentDialog({
+  department,
+  chatOnly = false,
+  onClose,
+}: {
+  department: DepartmentRow | null
+  /** 公司的部门跟着 AIOS：新建的只在 chat，写明白 */
+  chatOnly?: boolean
+  onClose: () => void
+}) {
   const { t, i18n } = useTranslation()
   const [nameZh, setNameZh] = useState(department?.nameZh ?? '')
   const [nameEn, setNameEn] = useState(department?.nameEn ?? '')
@@ -45,7 +54,11 @@ export function DepartmentDialog({ department, onClose }: { department: Departme
       className="department-dialog"
     >
       <form className="admin-form" onSubmit={submit} noValidate>
-        <p className="dialog-text">{fromAios ? t('admin.aios.dialogLead', { name: department.nameEn }) : t('admin.departments.dialogLead')}</p>
+        <p className="dialog-text">
+          {fromAios
+            ? t('admin.aios.dialogLead', { name: department.nameEn })
+            : t(chatOnly ? 'admin.aios.createLead' : 'admin.departments.dialogLead')}
+        </p>
         <div className="dept-icon-field">
           <span className="field-label">{t('admin.departments.icon')}</span>
           <div className="dept-icon-row">

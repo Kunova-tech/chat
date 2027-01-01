@@ -34,7 +34,7 @@ const withoutOutlet = (name: string, d: DepartmentRow) =>
  * 有人没部门时一条提醒加「分配」），右边是选中的部门（DepartmentParts.tsx）：图标、两个名字、人数、负责人、成员（设负责人、移到别的部门、加人）
  *
  * 部门可以跟着 AIOS（ADR-0042，连谁由超级管理员在「所有公司」定）：名单上面一条写几点更新的，从那里打开对照表（AiosPairing.tsx）；
- * 连着时新部门去 AIOS 建，AIOS 来的部门只改中文名和图标。集团下面有几家公司时名单按公司分段
+ * 连着时正式的部门去 AIOS 建（名单下面那个链接），「＋」建的只在 chat；AIOS 来的部门只改中文名和图标。集团下面有几家公司时名单按公司分段
  */
 export function DepartmentsTab({
   creating,
@@ -93,7 +93,7 @@ export function DepartmentsTab({
   }
   const dialogs = (
     <>
-      {creating && <DepartmentDialog department={null} onClose={() => onCreating(false)} />}
+      {creating && <DepartmentDialog department={null} chatOnly={!!link} onClose={() => onCreating(false)} />}
       {editing && <DepartmentDialog department={editing} onClose={() => setEditing(null)} />}
       {deleting && (
         <Dialog
@@ -186,16 +186,14 @@ export function DepartmentsTab({
               <SortIcon width={15} height={15} aria-hidden="true" />
               {sortName}
             </button>
-            {!link && (
-              <Button
-                className="employee-add"
-                aria-label={t('admin.departments.create')}
-                title={t('admin.departments.create')}
-                onClick={() => onCreating(true)}
-              >
-                <PlusIcon width={17} height={17} />
-              </Button>
-            )}
+            <Button
+              className="employee-add"
+              aria-label={t('admin.departments.create')}
+              title={t('admin.departments.create')}
+              onClick={() => onCreating(true)}
+            >
+              <PlusIcon width={17} height={17} />
+            </Button>
           </div>
           <AiosStrip state={aios} onPair={() => setPairing(true)} />
           <ErrorNotice error={departments.error} />

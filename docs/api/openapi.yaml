@@ -545,7 +545,7 @@ paths:
     post:
       tags: [admin]
       summary: 新建部门
-      description: 中文名、英文名先去掉前后空格，空的当没填，至少要有一个。同一家公司里中文名、英文名各自不能重复（大小写不同算一样）。部门跟着 AIOS 时（ADR-0042）不能在这里建。
+      description: 中文名、英文名先去掉前后空格，空的当没填，至少要有一个。同一家公司里中文名、英文名各自不能重复（大小写不同算一样）。部门跟着 AIOS 时（ADR-0042）这样建的只在 chat（aiosId 是 null），AIOS 以后有了同名的会自己对上。
       requestBody:
         required: true
         content:
@@ -565,7 +565,7 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/AdminNotFound" }
         "409":
-          description: department_name_taken：本公司已经有部门用了这个中文名或英文名；departments_follow_aios：部门跟着 AIOS，到 AIOS 建
+          description: department_name_taken：本公司已经有部门用了这个中文名或英文名
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }

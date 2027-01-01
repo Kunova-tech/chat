@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { useMe } from '../api/account'
 import { useDepartments, useEmployees } from '../api/admin'
-import { useAios } from '../api/aios'
 import { useCompanies } from '../api/platform'
 import { needsDecision } from '../platform/aiosGroups'
 import { useAdminTeams } from '../api/teams'
@@ -53,7 +52,6 @@ export function AdminPage() {
   const tab: Tab = tabs.find((x) => x === asked) ?? tabs[0] ?? 'employees'
   const employees = useEmployees(companyAdmin).data
   const departments = useDepartments(companyAdmin).data
-  const followsAios = !!useAios(companyAdmin).data?.link
   // AIOS 删了、里面还有人的部门：「部门」旁边一个点，提醒去处理
   const toSort = departments?.some((d) => d.aiosGone) ?? false
   // 有公司的商户在 AIOS 停用了：「所有公司」旁边一个点，由超级管理员决定
@@ -86,8 +84,7 @@ export function AdminPage() {
   }, [tab, mobile, counts.employees, counts.departments, counts.teams])
   const addLabel =
     tab === 'teams' ? t('admin.teams.create') : tab === 'departments' ? t('admin.departments.create') : t('admin.employees.add')
-  // 部门跟着 AIOS 时在 AIOS 新建（ADR-0042）
-  const hasAdd = tab !== 'storage' && tab !== 'companies' && tab !== 'updates' && !(tab === 'departments' && followsAios)
+  const hasAdd = tab !== 'storage' && tab !== 'companies' && tab !== 'updates'
   const add = () => (tab === 'employees' ? setAdding(true) : setCreating(true))
 
   const content =

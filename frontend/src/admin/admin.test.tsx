@@ -687,9 +687,13 @@ describe('admin console', () => {
       )
       const list = await screen.findByRole('region', { name: '部门名单' })
       expect(await within(list).findByText(/跟着 AIOS · .+ 更新/)).toBeInTheDocument()
-      expect(within(list).queryByRole('button', { name: '新建部门' })).toBeNull()
+      // 两种都能建：正式的去 AIOS，「＋」建的只在 chat
       expect(within(list).getByRole('link', { name: '去 AIOS 新建部门' })).toHaveAttribute('href', page)
       expect(within(list).getAllByText('只在 chat')).toHaveLength(1)
+      fireEvent.click(within(list).getByRole('button', { name: '新建部门' }))
+      const creating = (await screen.findByRole('heading', { name: '新建部门', hidden: true })).closest('dialog')!
+      expect(within(creating).getByText(/只在 chat 里用/)).toBeInTheDocument()
+      fireEvent.click(within(creating).getByRole('button', { name: '取消', hidden: true }))
 
       fireEvent.click(within(list).getByText('技术部'))
       const detail = screen.getByRole('region', { name: '技术部' })

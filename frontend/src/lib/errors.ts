@@ -49,7 +49,6 @@ const KNOWN = new Set([
   'department_in_use',
   'department_not_found',
   'department_name_required',
-  'departments_follow_aios',
   'department_from_aios',
   'aios_changed',
   'aios_match_twice',

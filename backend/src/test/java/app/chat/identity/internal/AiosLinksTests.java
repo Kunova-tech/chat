@@ -89,10 +89,36 @@ class AiosLinksTests extends IntegrationTest {
         assertThat(edited.status()).as(edited.body()).isEqualTo(200);
         assertThat(edited.json().path("nameEn").asString()).isEqualTo("IT Department");
         assertThat(edited.json().path("nameZh").asString()).isEqualTo("科技部");
-        expect(admin.post("/api/admin/departments", Map.of("nameEn", "Extra")), 409, "departments_follow_aios");
         expect(admin.delete("/api/admin/departments/" + finance), 409, "department_from_aios");
         expect(admin.post("/api/admin/employees", Map.of("displayName", "New", "email", uniqueEmail("n"), "department", "Nowhere")),
             404, "department_not_found");
+    }
+
+    /** 连着 AIOS 也能在 chat 建部门：只在 chat，AIOS 的名单动不了它；AIOS 后来有了同名的就是同一个，人还在。 */
+    @Test
+    void departmentAddedInChatStaysUntilAiosHasOneWithTheSameName() {
+        var a = create("甲", "A");
+        aios(dept("1", "A"));
+        assertThat(start(Map.of(a, "1")).status()).isEqualTo(200);
+
+        var own = create("前台", "Front Desk");
+        expect(admin.post("/api/admin/departments", Map.of("nameEn", "a")), 409, "department_name_taken");
+        var worker = workerIn("前台");
+        links.syncAll();
+        assertThat(rowOf(own).path("aiosId").isNull()).isTrue();
+        assertThat(admin.put("/api/admin/departments/" + own, Map.of("nameZh", "前台", "nameEn", "Reception")).json()
+            .path("nameEn").asString()).isEqualTo("Reception");
+
+        aios(dept("1", "A"), dept("2", "RECEPTION"));
+        links.syncAll();
+        assertThat(names()).containsExactlyInAnyOrderEntriesOf(Map.of("A", "甲/1", "RECEPTION", "前台/2"));
+        assertThat(rowOf(own).path("memberCount").asInt()).isEqualTo(1);
+        assertThat(worker.get("/api/me").json().path("department").path("id").asString()).isEqualTo(own.toString());
+
+        // 里面没人的可以在 chat 删，AIOS 来的不行
+        var spare = create("备用", "Spare");
+        assertThat(admin.delete("/api/admin/departments/" + spare).status()).isEqualTo(204);
+        expect(admin.delete("/api/admin/departments/" + a), 409, "department_from_aios");
     }
 
     @Test
@@ -308,10 +334,9 @@ class AiosLinksTests extends IntegrationTest {
         return made.json().path("id").asString();
     }
 
-    /** 连上以后不能在 chat 新建部门：直接放一个只在 chat 的。 */
+    /** 连着 AIOS 时在 chat 建的：只在 chat。 */
     private String onlyInChat(String en) {
-        return jdbc.sql("INSERT INTO departments (id, company_id, name_en) VALUES (gen_random_uuid(), :c, :en) RETURNING id")
-            .param("c", UUID.fromString(companyId)).param("en", en).query(UUID.class).single().toString();
+        return create(null, en);
     }
 
     private ApiClient workerIn(String department) {
