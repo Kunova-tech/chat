@@ -20,6 +20,7 @@ import { STICKER_ACCEPT, moveTo, moveToFront } from './stickerImage'
 import { AudienceDialog, CompanyPacksDialog, DeletePackDialog, PackIcon, PackNameDialog } from './StickerPackDialogs'
 import { stickerError } from './stickerText'
 import { useStickerUploads, type PendingSticker } from './stickerUploads'
+import { stickerView, warmSticker } from './stickerView'
 
 const RECENT = 'recent'
 const NONE: ReadonlySet<string> = new Set()
@@ -273,6 +274,7 @@ export function StickerPanel({ onPick, onClose, footer }: {
                 aria-label={label}
                 aria-pressed={editing ? chosen : undefined}
                 draggable={editing}
+                onPointerDown={editing ? undefined : () => warmSticker(s.url)}
                 onDragStart={(e) => {
                   setDragging(s.id)
                   e.dataTransfer.effectAllowed = 'move'
@@ -294,7 +296,7 @@ export function StickerPanel({ onPick, onClose, footer }: {
                   onPick(s)
                 }}
               >
-                <img src={s.url} alt="" loading="lazy" draggable={false} />
+                <img src={stickerView(s.url, 'panel')} alt="" loading="lazy" decoding="async" draggable={false} />
                 {editing && (
                   <span className="sticker-check" aria-hidden="true">
                     {chosen && <CheckIcon width={12} height={12} />}

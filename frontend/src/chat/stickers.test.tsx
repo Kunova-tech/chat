@@ -142,7 +142,7 @@ describe('stickers', () => {
   it('a sticker message shows the picture without a bubble and has no edit or copy', () => {
     setup(<MessageItem message={message({ senderId: 'u1' })} grouped={false} members={members} active={false} onActivate={() => {}} />)
     const img = screen.getByRole('img', { name: '贴纸 😺' })
-    expect(img.getAttribute('src')).toBe(cat.url)
+    expect(img.getAttribute('src')).toBe(`${cat.url}/chat`)
     expect(img.getAttribute('width')).toBe('160')
     expect(img.getAttribute('height')).toBe('80')
     expect(img.closest('.msg')!.className).toContain('is-bare')

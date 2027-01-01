@@ -1,6 +1,7 @@
 package app.chat.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import app.chat.support.ApiClient;
 import app.chat.support.IntegrationTest;
@@ -10,6 +11,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -99,6 +101,89 @@ class StickerTests extends IntegrationTest {
         assertThat(image.getWidth()).isEqualTo(512);
         assertThat(image.getColorModel().hasAlpha()).isTrue();
         assertThat(image.getRGB(500, 100) >>> 24).as("右半边还是透明的").isZero();
+    }
+
+    /**
+     * 小图：传完以后后台做成 WebP，面板、聊天各一份；没做好之前转到原图（不让浏览器记住）。要装了 ffmpeg（CI 和正式镜像里有）
+     */
+    @Test
+    void smallVersionsAreMadeInTheBackground() throws Exception {
+        assumeTrue(ffmpegInstalled(), "ffmpeg is not installed here");
+        var ann = employee("Ann");
+        var gif = Files.createTempFile("sticker", ".gif");
+        try {
+            var made = new ProcessBuilder("ffmpeg", "-hide_banner", "-nostdin", "-loglevel", "error", "-y", "-f", "lavfi",
+                "-i", "testsrc2=size=400x300:rate=25:duration=1", gif.toString()).inheritIO().start();
+            assertThat(made.waitFor()).isZero();
+            var original = Files.readAllBytes(gif);
+            var res = ann.upload("/api/stickers/favorites", "a.gif", "image/gif", original);
+            assertThat(res.status()).as(res.body()).isEqualTo(201);
+            var url = res.json().path("url").asString();
+
+            var chat = webp(ann, url + "/chat");
+            var panel = webp(ann, url + "/panel");
+            assertThat(size(chat)).containsExactly(320, 240);
+            assertThat(size(panel)).containsExactly(160, 120);
+            assertThat(frames(chat)).as("聊天里保持原来的帧数").isEqualTo(25);
+            assertThat(frames(panel)).as("面板里帧数减半").isBetween(12, 14);
+            assertThat(panel.length).isLessThan(chat.length);
+            assertThat(chat.length).isLessThan(original.length);
+            // 点开看大图还是原图
+            assertThat(ann.download(url).headers().firstValue("Content-Type")).hasValue("image/gif");
+
+            assertThat(ann.download(url + "/huge").statusCode()).isEqualTo(404);
+            assertThat(ann.download("/api/stickers/files/nope.gif/chat").statusCode()).isEqualTo(404);
+        } finally {
+            Files.deleteIfExists(gif);
+        }
+    }
+
+    /** 还没做好的：转到原图，不让浏览器记住，做好了下次就拿到小的 */
+    @Test
+    void withoutASmallVersionTheOriginalIsUsed() throws Exception {
+        var ann = employee("Ann");
+        var original = "/api/stickers/files/00000000000000000000.png";
+        var res = ann.download(original + "/chat");
+        assertThat(res.statusCode()).isEqualTo(302);
+        assertThat(res.headers().firstValue("Location").orElse("")).endsWith(original);
+        assertThat(res.headers().firstValue("Cache-Control")).hasValue("no-store");
+    }
+
+    /** 等后台做好（最多 30 秒），返回小图 */
+    private static byte[] webp(ApiClient client, String url) throws Exception {
+        for (int i = 0; i < 150; i++) {
+            var res = client.download(url);
+            if (res.headers().firstValue("Content-Type").orElse("").equals("image/webp")) {
+                assertThat(res.headers().firstValue("Cache-Control")).hasValue("private, max-age=31536000, immutable");
+                return res.body();
+            }
+            Thread.sleep(200);
+        }
+        throw new AssertionError("no small version: " + url);
+    }
+
+    /** 动图 WebP 开头的 VP8X 块里的宽高 */
+    private static int[] size(byte[] webp) {
+        assertThat(new String(webp, 12, 4, StandardCharsets.US_ASCII)).isEqualTo("VP8X");
+        return new int[] {1 + (webp[24] & 0xFF) + ((webp[25] & 0xFF) << 8), 1 + (webp[27] & 0xFF) + ((webp[28] & 0xFF) << 8)};
+    }
+
+    private static int frames(byte[] webp) {
+        var text = new String(webp, StandardCharsets.ISO_8859_1);
+        int count = 0;
+        for (int at = text.indexOf("ANMF"); at >= 0; at = text.indexOf("ANMF", at + 4)) {
+            count++;
+        }
+        return count;
+    }
+
+    private static boolean ffmpegInstalled() {
+        try {
+            return new ProcessBuilder("ffmpeg", "-hide_banner", "-version").redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor() == 0;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     /** 两帧 1×1 的 GIF 动图：开头一段注释（元数据），循环设置，结尾后面还拼了别的字节 */

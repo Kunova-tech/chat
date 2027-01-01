@@ -27,6 +27,7 @@ import { ReceiptLine } from './ReadByDialog'
 import { stampPlace, type StampPlace } from './stampPlace'
 import { StickerMessage } from './StickerMessage'
 import { stickerLabel } from './stickerText'
+import { stickerView } from './stickerView'
 import { attachmentLabel, quoteThumbUrl } from './quoteMedia'
 import { rememberReaction } from './quickEmoji'
 import type { Receipt } from './readReceipts'
@@ -36,6 +37,7 @@ import { ReactionTags } from './ReactionTags'
 import { EmojiText } from './EmojiImg'
 import { splitLinks } from './links'
 import { toggleReaction } from './sync'
+import { useShownMessage } from './myReactions'
 import { DeleteMessageDialog } from './DeleteMessageDialog'
 import { useLongPress } from './useLongPress'
 import { TAP_OWNERS, useBubbleTap } from './useBubbleTap'
@@ -234,7 +236,7 @@ export function Quote({ conversationId, replyToId, preview, members }: {
           </span>
         </span>
         <span className={`quote-body${deleted ? ' is-deleted' : ''}`}>
-          {!deleted && sticker && <img className="quote-sticker" src={sticker.url} alt="" />}
+          {!deleted && sticker && <img className="quote-sticker" src={stickerView(sticker.url, 'panel')} alt="" />}
           {deleted ? t('chat.quoteDeleted') : <EmojiText text={body} />}
         </span>
       </span>
@@ -507,7 +509,7 @@ export const MessageItem = memo(MessageItemView, (prev, next) =>
   sameReceipt(prev.receipt, next.receipt))
 
 function MessageItemView({
-  message: m,
+  message,
   grouped,
   members,
   active,
@@ -520,6 +522,8 @@ function MessageItemView({
 }: ItemProps) {
   const { t, i18n } = useTranslation()
   const me = useMe().data!
+  // 刚点的表情先算上，不等服务器
+  const m = useShownMessage(message, me.id)
   const mine = m.senderId === me.id
   const deleted = m.deletedAt !== null
   // 正在底部输入框里编辑这条：气泡加个框，下面写「正在编辑」
@@ -546,7 +550,6 @@ function MessageItemView({
   // 电脑上的悬停工具栏只给鼠标在上面、键盘聚焦在这一条里的那条挂上（见 MessageActions 的 toolbar）
   const { hovered, over: hoverOver, leave: hoverLeave } = useLingeringHover()
   const [focused, setFocused] = useState(false)
-  const [busy, setBusy] = useState(false)
   // 资料卡：第一次点开才挂上，之后一直留着（关闭时焦点要回到这个名字上）
   const [card, setCard] = useState<'never' | 'open' | 'closed'>('never')
   const [error, setError] = useState<unknown>(null)
@@ -567,24 +570,11 @@ function MessageItemView({
     if (!selecting) pressedSinceSelect.current = false
   }, [selecting])
 
-  const run = async (action: () => Promise<void>) => {
-    setError(null)
-    setBusy(true)
-    try {
-      await action()
-      return true
-    } catch (e) {
-      setError(e)
-      return false
-    } finally {
-      setBusy(false)
-    }
-  }
-
   const react = (emoji: string) => {
     // 放上去的才算用过，点已经放过的是去掉
     if (!m.reactions.some((r) => r.emoji === emoji && r.userIds.includes(me.id))) rememberReaction(emoji)
-    void run(() => toggleReaction(m, emoji, me.id))
+    setError(null)
+    toggleReaction(m, emoji, me.id).catch(setError)
   }
 
   // 会议卡片：像一条组织者发的消息，气泡里是卡片
@@ -752,7 +742,7 @@ function MessageItemView({
     <>
       {editing && <p className="msg-editing-note">{t('chat.editingThis')}</p>}
       {m.reactions.length > 0 && (
-        <ReactionTags message={m} members={members} meId={me.id} busy={busy} onReact={react} />
+        <ReactionTags message={m} members={members} meId={me.id} onReact={react} />
       )}
       {error ? <ErrorNotice error={error} /> : null}
       {/* 气泡下面一行小字：「✎ 编辑于 09:18 · 已发送」，编辑时间直接写出来，点它看编辑记录 */}
