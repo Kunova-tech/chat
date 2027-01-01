@@ -2392,6 +2392,98 @@
   color: var(--slate);
 }
 
+.dept-remove {
+  padding: 0 12px;
+  cursor: pointer;
+}
+
+/* 员工资料里的「部门」：一个框，一行一个部门，第一个是主部门；最下面「加部门」 */
+.dept-picks {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
+  background: var(--field);
+}
+
+.dept-picks.is-invalid {
+  border-color: var(--danger);
+}
+
+.dept-picks ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dept-picks li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 6px 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.dept-picks ul:last-child li:last-child {
+  border-bottom: 0;
+}
+
+.dept-picks-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.dept-picks-main,
+.dept-picks-remove,
+.dept-picks-add {
+  border: 0;
+  background: transparent;
+  color: var(--slate);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.dept-picks-main {
+  flex: none;
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 8px;
+}
+
+.dept-picks-remove {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+}
+
+.dept-picks-add {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 14px;
+  border-radius: calc(var(--r-control) - 1px);
+  text-align: start;
+}
+
+.dept-picks-main:hover,
+.dept-picks-remove:hover,
+.dept-picks-add:hover,
+.dept-picks-add[aria-expanded='true'] {
+  background: var(--tag);
+  color: var(--mist);
+}
+
+.dept-picks-none {
+  display: block;
+  padding: 11px 14px;
+  color: var(--slate);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dept-move {
     transition: none;

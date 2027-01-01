@@ -1,5 +1,6 @@
 package app.chat.identity.internal;
 
+import app.chat.identity.Department;
 import app.chat.identity.UserEvents.ProfileChanged;
 import app.chat.identity.UserEvents.UserDeleted;
 import app.chat.identity.internal.AdminDtos.Employee;
@@ -12,6 +13,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -97,20 +100,29 @@ class AdminService {
     }
 
     /**
-     * 改资料卡上的部门、电话（两项一起交，空的是清空）。真的变了才记操作 edit_profile、
+     * 改资料卡上的部门（第一个是主部门）、电话（两项一起交，空的是清空）。departmentIds 是 null 时按部门名 department 换主部门
+     * （以前的页面），名字是空的就清掉所有部门。真的变了才记操作 edit_profile、
      * 发布 ProfileChanged（detailsChanged）：在线的同事收到 user.updated，本人的设备收到 me.updated。
      */
-    Employee editProfile(UUID actorId, UUID employeeId, String department, String phone) {
+    Employee editProfile(UUID actorId, UUID employeeId, List<UUID> departmentIds, String department, String phone) {
         var companyId = access.requireSuperadmin(actorId);
         var newPhone = Dtos.emptyToNull(phone);
         var changed = tx.execute(status -> {
             var user = lockEmployee(companyId, employeeId);
-            var newDepartment = departments.resolve(companyId, department);
-            var oldDepartment = user.department() == null ? null : user.department().id();
-            if (Objects.equals(oldDepartment, newDepartment) && Objects.equals(user.phone(), newPhone)) {
+            var now = departmentIds(user);
+            List<UUID> next;
+            if (departmentIds != null) {
+                next = departmentIds.stream().distinct().toList();
+                next.stream().filter(id -> !now.contains(id)).forEach(id -> departments.require(companyId, id));
+            } else {
+                var main = departments.resolve(companyId, department);
+                next = main == null ? List.of()
+                    : Stream.concat(Stream.of(main), now.stream().skip(1)).distinct().toList();
+            }
+            if (now.equals(next) && Objects.equals(user.phone(), newPhone)) {
                 return false;
             }
-            users.updateProfile(user.id(), newDepartment, newPhone);
+            users.updateProfile(user.id(), next, newPhone);
             actions.record(companyId, actorId, user.id(), "edit_profile");
             return true;
         });
@@ -123,31 +135,53 @@ class AdminService {
     }
 
     /**
-     * 「部门」页的加人、分配、移到别的部门：把这些员工都放进这个部门（已经在里面的不动），
+     * 「部门」页的加人、分配、移到别的部门：把这些员工都放进这个部门（已经在里面的不动）。from 是 null 时只是加进来，
+     * 原来的部门都还在（原来没有部门的，这个就是主部门）；有 from 时是从那个部门移过来：离开 from，它是主部门的话这个接上。
      * 每个真的换了的人记 edit_profile、推 ProfileChanged，和改资料卡一样。
      * 别家公司的、删掉的员工 404 employee_not_found，整批不动。
      */
-    DepartmentRepository.Row moveToDepartment(UUID actorId, UUID departmentId, List<UUID> employeeIds) {
+    DepartmentRepository.Row putInDepartment(UUID actorId, UUID departmentId, List<UUID> employeeIds, UUID from) {
         var companyId = access.requireSuperadmin(actorId);
-        var moved = tx.execute(status -> {
-            departments.require(companyId, departmentId);
+        changeDepartments(actorId, companyId, employeeIds, () -> departments.require(companyId, departmentId),
+            now -> Stream.concat(now.stream().map(id -> id.equals(from) ? departmentId : id), Stream.of(departmentId))
+                .distinct().toList());
+        return departments.row(companyId, departmentId);
+    }
+
+    /** 移出一个部门，别的部门还在；移出的是主部门时，剩下的第一个接上。本来就不在里面的不动。 */
+    void removeFromDepartment(UUID actorId, UUID departmentId, UUID employeeId) {
+        var companyId = access.requireSuperadmin(actorId);
+        changeDepartments(actorId, companyId, List.of(employeeId), () -> departments.require(companyId, departmentId),
+            now -> now.stream().filter(id -> !id.equals(departmentId)).toList());
+    }
+
+    private static List<UUID> departmentIds(UserRow user) {
+        return user.departments().stream().map(Department::id).toList();
+    }
+
+    /** 一个事务里把这些员工的部门（第一个是主部门）换成 next 算出来的，提交以后给真的变了的人推新资料。 */
+    private void changeDepartments(UUID actorId, UUID companyId, List<UUID> employeeIds, Runnable check,
+                                   UnaryOperator<List<UUID>> next) {
+        var changedIds = tx.execute(status -> {
+            check.run();
             var changed = new ArrayList<UUID>();
             for (var id : employeeIds.stream().distinct().sorted().toList()) {
                 var user = lockEmployee(companyId, id);
-                if (user.department() != null && user.department().id().equals(departmentId)) {
+                var now = departmentIds(user);
+                var then = next.apply(now);
+                if (now.equals(then)) {
                     continue;
                 }
-                users.updateProfile(user.id(), departmentId, user.phone());
+                users.updateProfile(user.id(), then, user.phone());
                 actions.record(companyId, actorId, user.id(), "edit_profile");
                 changed.add(user.id());
             }
             return changed;
         });
-        for (var id : moved) {
+        for (var id : changedIds) {
             users.findById(id).ifPresent(u -> events.publishEvent(new ProfileChanged(u.id(), u.displayName(), u.locale(),
                 u.theme(), u.wallpaper(), WallpaperService.url(u.wallpaperKey()), false, AvatarService.url(u.id(), u.avatarKey()), false, true)));
         }
-        return departments.row(companyId, departmentId);
     }
 
     /**
@@ -196,7 +230,7 @@ class AdminService {
                 var id = users.insertActive(companyId, address, displayName, lang, null, null);
                 var newDepartment = departments.resolve(companyId, department);
                 if (newPhone != null || newDepartment != null) {
-                    users.updateProfile(id, newDepartment, newPhone);
+                    users.updateProfile(id, newDepartment == null ? List.of() : List.of(newDepartment), newPhone);
                 }
                 var outgoing = issueTempPassword(users.findById(id).orElseThrow());
                 actions.record(companyId, actorId, id, "add_employee");
@@ -463,7 +497,8 @@ class AdminService {
     static Employee employee(UserRow user) {
         return new Employee(user.id(), user.displayName(), user.email(), user.status().name(), user.superadmin(),
             ownPassword(user), user.lastSignInAt(), user.createdAt(),
-            AvatarService.url(user.id(), user.avatarKey()), user.department(), user.phone(), user.platformAdmin());
+            AvatarService.url(user.id(), user.avatarKey()), user.department(), user.departments(), user.phone(),
+            user.platformAdmin());
     }
 
     /** 超级管理员不能被公司管理员停用、删除、取消管理员、改邮箱：409 cannot_target_platform_admin。 */

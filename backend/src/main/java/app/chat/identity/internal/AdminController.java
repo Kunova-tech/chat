@@ -70,7 +70,7 @@ class AdminController {
     @PutMapping("/api/admin/employees/{id}/profile")
     Employee editProfile(@AuthenticationPrincipal CurrentUser user, @PathVariable String id,
                          @Valid @RequestBody ProfileRequest body) {
-        return admin.editProfile(user.id(), employeeId(id), body.department(), body.phone());
+        return admin.editProfile(user.id(), employeeId(id), body.departmentIds(), body.department(), body.phone());
     }
 
     /** 还没换过自己密码的重发临时密码，换过的发重设密码链接（不清密码、不踢下线）。 */
@@ -126,7 +126,7 @@ class AdminController {
     }
 
     /** 写错格式的 id 和不存在的一样是 404（不是管理员的人在 AdminGate 就已经是 not_found 了）。 */
-    private static UUID employeeId(String id) {
+    static UUID employeeId(String id) {
         try {
             return UUID.fromString(id);
         } catch (IllegalArgumentException e) {

@@ -10,11 +10,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -27,6 +30,7 @@ import org.springframework.stereotype.Component;
  * 几点由部门定（V71，默认 17:30），按每个人自己的时区（通知设置里的，没存过的用默认时区）。每分钟看一次，到点后一小时内
  * 还没提醒过的发一次（服务器到点时正好在重启也不会漏；过了一小时就不补了，跨不过半夜）。一天只发一次，记在 daily_report_sent；
  * 那里也记着当天按哪几个时间提醒过（V74）：部门改了提醒时间，当天按新时间再提醒一次；改回已经提醒过的时间不再提醒。
+ * 在几个部门的人（V92）每个开了日报的部门都提醒：一起到点的合成一条，时间不一样的各提醒各的。
  * 遵守免打扰：那会儿在免打扰的人今天就不提醒了。
  */
 @Component
@@ -79,21 +83,28 @@ class DailyReportJob {
         var sounds = repository.sounds(ids);
         var names = users.findAll(active);
         var payloads = new LinkedHashMap<UUID, Map<String, Object>>();
-        for (var r : recipients) {
-            if (!active.contains(r.userId()) || payloads.containsKey(r.userId())) {
-                continue;
+        var byPerson = recipients.stream().filter(r -> active.contains(r.userId()))
+            .collect(Collectors.groupingBy(DailyReports.Recipient::userId, LinkedHashMap::new, Collectors.toList()));
+        byPerson.forEach((userId, all) -> {
+            var settings = quiet.getOrDefault(userId, QuietHours.DEFAULT);
+            // 在几个部门的人：这会儿到点的频道合成一条；几个部门同一个时间只记一次
+            var claimed = new HashMap<LocalTime, Boolean>();
+            var due = new LinkedHashMap<UUID, DailyReports.Recipient>();
+            for (var r : all) {
+                var today = dueOn(now, zone(settings.timeZone()), r.at(), workDays.get(userId));
+                if (today != null && claimed.computeIfAbsent(r.at(), at -> claim(userId, today, at))) {
+                    due.putIfAbsent(r.channelId(), r);
+                }
             }
-            var settings = quiet.getOrDefault(r.userId(), QuietHours.DEFAULT);
-            var today = dueOn(now, zone(settings.timeZone()), r.at(), workDays.get(r.userId()));
-            if (today == null || !claim(r.userId(), today, r.at()) || settings.quietAt(now)) {
-                continue;
+            if (due.isEmpty() || settings.quietAt(now)) {
+                return;
             }
-            var recipient = names.get(r.userId());
+            var recipient = names.get(userId);
             boolean english = recipient != null && recipient.locale() != null && recipient.locale().startsWith("en");
-            var payload = payload(r, english);
-            payload.put("sound", sounds.getOrDefault(r.userId(), Sounds.DEFAULT).message());
-            payloads.put(r.userId(), payload);
-        }
+            var payload = payload(List.copyOf(due.values()), english);
+            payload.put("sound", sounds.getOrDefault(userId, Sounds.DEFAULT).message());
+            payloads.put(userId, payload);
+        });
         notices.send(payloads, "daily-report", "daily-report");
         return payloads.size();
     }
@@ -133,13 +144,18 @@ class DailyReportJob {
         }
     }
 
-    /** 标题「该写日报了」；正文说去哪个频道写；点开是部门频道；tag 让今天的提醒替换昨天没点掉的。 */
-    static Map<String, Object> payload(DailyReports.Recipient r, boolean english) {
+    /**
+     * 标题「该写日报了」；正文说去哪个频道写（几个部门一起到点的都写上）；点开是（第一个）部门频道；
+     * tag 让今天的提醒替换昨天没点掉的，带上频道：另一个部门晚一点的提醒不会把这条盖掉。
+     */
+    static Map<String, Object> payload(List<DailyReports.Recipient> due, boolean english) {
+        var r = due.getFirst();
+        var channels = due.stream().map(one -> "#" + one.channelName()).collect(Collectors.joining(english ? ", " : "、"));
         var body = new LinkedHashMap<String, Object>();
         body.put("title", english ? "Time for your daily report" : "该写日报了");
-        body.put("body", english ? "Post what you did today in #" + r.channelName() : "在 #" + r.channelName() + " 里写下今天做了什么");
+        body.put("body", english ? "Post what you did today in " + channels : "在 " + channels + " 里写下今天做了什么");
         body.put("url", "/t/" + r.teamId() + "/c/" + r.channelId());
-        body.put("tag", "daily-report");
+        body.put("tag", "daily-report-" + r.channelId());
         body.put("conversationId", r.channelId().toString());
         return body;
     }

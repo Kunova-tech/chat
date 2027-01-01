@@ -1,4 +1,4 @@
-import { departmentLabel } from '../profile/details'
+import { departmentLabels } from '../profile/details'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation, useSearchParams } from 'react-router'
@@ -189,7 +189,9 @@ export function EmployeesTab({
         : formatDateTime(e.lastSignInAt, i18n.language) // 列名已经是「上次登录」，这里只写时间
 
   const q = query.trim().toLowerCase()
-  const deptOf = (e: Employee) => departmentLabel(e.department, i18n.language)
+  // 他在的所有部门都写；按部门筛时在哪个部门都算
+  const deptsOf = (e: Employee) => departmentLabels(e, i18n.language)
+  const deptOf = (e: Employee) => deptsOf(e).join(t('chat.nameSeparator'))
   const stateOf = (e: Employee): Exclude<Filter, 'all' | 'admins' | 'stickers'> =>
     e.status !== 'active' ? 'disabled' : e.passwordSet ? 'active' : 'waiting'
   const isAdmin = (e: Employee) => e.superadmin || e.platformAdmin === true
@@ -198,7 +200,7 @@ export function EmployeesTab({
   const shown = (employees.data ?? []).filter(
     (e) =>
       matches(e, filter) &&
-      (!dept || deptOf(e) === dept) &&
+      (!dept || deptsOf(e).includes(dept)) &&
       (!q || e.displayName.toLowerCase().includes(q) || e.email.toLowerCase().includes(q)),
   )
   const filters: Filter[] = ['all', 'active', 'waiting', 'disabled']
@@ -212,7 +214,7 @@ export function EmployeesTab({
     setNotice(null)
     run(() => enable(e.id))
   }
-  const depts = [...new Set((employees.data ?? []).map(deptOf).filter(Boolean))].sort((a, b) => a.localeCompare(b, i18n.language))
+  const depts = [...new Set((employees.data ?? []).flatMap(deptsOf))].sort((a, b) => a.localeCompare(b, i18n.language))
 
   const dialogs = (
     <>

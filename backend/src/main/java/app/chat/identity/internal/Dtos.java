@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.util.List;
 import java.util.UUID;
 
 /** 账号接口的请求和响应，字段和 docs/api/openapi.yaml 一致。 */
@@ -127,7 +128,7 @@ final class Dtos {
     /**
      * 当前登录的人。email 也是登录用的；companyName 是他所在公司的名字；
      * role 是 superadmin（公司管理员，只管自己公司，值的名字是以前留下的）或 employee。avatarUrl 是头像照片的地址，没有照片时为空。
-     * department 是部门（中英文名，管理员定），phone 自己填；没填时为空。
+     * department 是主部门（中英文名，管理员定），departments 是所有部门（主部门在第一个），phone 自己填；没填时为空。
      * mustChangePassword 为真表示还在用管理员发的临时密码，先换成自己的密码才能用别的功能。
      * platformAdmin 为真是超级管理员：能开公司、停用公司、管各家公司的管理员（ADR-0025），和 role 无关。
      * wallpaper 是选的聊天背景，没选过时为空（前端用默认那套），photo 是自己上传的图片；
@@ -135,7 +136,7 @@ final class Dtos {
      */
     record Me(UUID id, String email, String displayName, String locale, String theme, boolean policyAccepted,
               String companyName, String role, String avatarUrl,
-              Department department, String phone, boolean mustChangePassword, boolean platformAdmin, String coverUrl,
+              Department department, List<Department> departments, String phone, boolean mustChangePassword, boolean platformAdmin, String coverUrl,
               String wallpaper, String wallpaperUrl) {
     }
 

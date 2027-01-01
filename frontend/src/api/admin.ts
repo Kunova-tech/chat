@@ -15,8 +15,9 @@ export interface Employee {
   createdAt: string
   /** 头像照片地址；没有照片是 null */
   avatarUrl: string | null
-  /** 资料卡：部门（中英文名）、电话，没填是 null */
+  /** 资料卡：主部门（中英文名）、电话，没填是 null；departments 是他在的所有部门，主部门在第一个 */
   department?: Department | null
+  departments?: Department[]
   phone?: string | null
   /** 超级管理员：不能在这里停用、删除、取消管理员、改邮箱（服务器回 409 cannot_target_platform_admin） */
   platformAdmin?: boolean
@@ -59,8 +60,8 @@ export const useEmployeeActivity = (id: string) =>
 
 export const renameEmployee = (id: string, displayName: string) => patch<Employee>(employeePath(id), { displayName })
 
-/** 改资料卡：两项一起交，空的是清空 */
-export const editEmployeeProfile = (id: string, profile: { department: string; phone: string }) =>
+/** 改资料卡：两项一起交，空的是清空。departmentIds 的第一个是主部门 */
+export const editEmployeeProfile = (id: string, profile: { departmentIds: string[]; phone: string }) =>
   put<Employee>(employeePath(id, '/profile'), profile)
 
 export const disable = (id: string) => post<void>(employeePath(id, '/disable'))
@@ -192,9 +193,17 @@ export const linkDepartmentChannel = (id: string, channelId: string | null) =>
 export const setDailyReport = (id: string, on: boolean, at?: string) =>
   put<DepartmentChannelLink>(`/api/admin/departments/${encodeURIComponent(id)}/daily-report`, at ? { on, at } : { on })
 
-/** 把这些员工放进这个部门：加人、从别的部门移过来都用它 */
-export const moveToDepartment = (id: string, userIds: string[]) =>
+/** 把这些员工加进这个部门，原来的部门都还在 */
+export const addToDepartment = (id: string, userIds: string[]) =>
   post<DepartmentRow>(`/api/admin/departments/${encodeURIComponent(id)}/members`, { userIds })
+
+/** 从 from 这个部门移到 id，别的部门不动 */
+export const moveToDepartment = (id: string, userIds: string[], from: string) =>
+  post<DepartmentRow>(`/api/admin/departments/${encodeURIComponent(id)}/members`, { userIds, from })
+
+/** 移出这个部门，别的部门还在；移出的是主部门时，剩下的第一个接上 */
+export const removeFromDepartment = (id: string, userId: string) =>
+  del<void>(`/api/admin/departments/${encodeURIComponent(id)}/members/${encodeURIComponent(userId)}`)
 
 /** 还有人的部门删不了：409 department_in_use */
 export const deleteDepartment = (id: string) => del<void>(`/api/admin/departments/${encodeURIComponent(id)}`)

@@ -17,7 +17,7 @@ import org.springframework.stereotype.Repository;
 
 /**
  * 个人网盘的表（ADR-0027）：drive_items、drive_shares、drive_quotas。
- * 「谁能看到」要知道一个人在哪个部门、哪些团队，这里直接读 users.department_id 和 team_members（只读）。
+ * 「谁能看到」要知道一个人在哪个部门、哪些团队，这里直接读 department_people（主部门和别的部门，V92）和 team_members（只读）。
  */
 @Repository
 class DriveRepository {
@@ -78,11 +78,11 @@ class DriveRepository {
         i.height, i.created_by, i.updated_by, i.created_at, i.updated_at, i.deleted_at, i.channel_id, i.preview_key,
         i.version, i.version_note, i.version_by, i.version_at, i.restored_from, i.versions_size""";
 
-    /** 分享对象里有没有这个人：他自己、他的部门、他在的团队 */
+    /** 分享对象里有没有这个人：他自己、他在的部门（可以有几个）、他在的团队 */
     static final String MATCHES_USER = """
         ((s.principal_type = 'user' AND s.principal_id = :user)
          OR (s.principal_type = 'department'
-             AND s.principal_id = (SELECT department_id FROM users WHERE id = :user))
+             AND s.principal_id IN (SELECT department_id FROM department_people WHERE user_id = :user))
          OR (s.principal_type = 'team'
              AND s.principal_id IN (SELECT team_id FROM team_members WHERE user_id = :user)))""";
 
@@ -451,7 +451,10 @@ class DriveRepository {
 
     /** 这个部门的在职员工 */
     List<UUID> departmentMembers(UUID departmentId) {
-        return jdbc.sql("SELECT id FROM users WHERE department_id = :id AND status = 'active'")
+        return jdbc.sql("""
+                SELECT u.id FROM department_people p JOIN users u ON u.id = p.user_id
+                WHERE p.department_id = :id AND u.status = 'active'
+                """)
             .param("id", departmentId).query(UUID.class).list();
     }
 

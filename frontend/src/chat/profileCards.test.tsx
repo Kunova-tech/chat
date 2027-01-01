@@ -313,6 +313,18 @@ describe('profile cards and group info', () => {
     await waitFor(() => expect(copyText).toHaveBeenCalledWith('+60 12-345 678'))
   })
 
+  it('details: someone in several departments shows all of them, the main one first', async () => {
+    const hr = { id: 'd1', nameZh: '人事部', nameEn: 'HR' }
+    const tech = { id: 'd2', nameZh: '技术部', nameEn: 'Tech' }
+    people = basePeople.map((p) => (p.id === 'u2' ? { ...p, department: tech, departments: [tech, hr] } : p))
+    renderAt('/chat/c/c1', backend([chat({})]))
+
+    fireEvent.click(await screen.findByRole('button', { name: /王芳/ }))
+    const card = await screen.findByRole('dialog')
+    await within(card).findByText('技术部')
+    expect([...card.querySelectorAll('.person-card-role')].map((x) => x.textContent)).toEqual(['技术部', '人事部'])
+  })
+
   it('details: only what is filled in shows; nothing filled means no role line and no phone row', async () => {
     people = basePeople.map((p) => (p.id === 'u2' ? { ...p, department: { id: 'd2', nameZh: '销售部', nameEn: null }, phone: null } : p))
     renderAt('/chat/c/c1', backend([chat({})]))

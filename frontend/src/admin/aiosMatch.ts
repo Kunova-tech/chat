@@ -11,13 +11,16 @@ const sameName = (d: DepartmentRow, a: AiosDepartment) => {
   return name !== '' && (plain(d.nameZh) === name || plain(d.nameEn) === name)
 }
 
-/** 没选、但名字一样的：服务器会自动对上（AiosLinks.apply 也是这样找的），免得冒出两个同名的部门 */
+/**
+ * 没选、但名字一样的：服务器会自动对上（AiosLinks.apply 也是这样找的），免得冒出两个同名的部门。
+ * 刚放开的不算：它的英文名就是那个 AIOS 部门的名字，算了就永远放不开
+ */
 function byName(departments: DepartmentRow[], entity: AiosEntity, matches: Matches): Matches {
   const used = new Set(Object.values(matches))
   const found: Matches = {}
   for (const a of entity.departments) {
     if (used.has(a.id)) continue
-    const d = departments.find((x) => !matches[x.id] && !found[x.id] && sameName(x, a))
+    const d = departments.find((x) => !matches[x.id] && !found[x.id] && sameName(x, a) && (x.aiosId !== a.id || isUntouched(x)))
     if (d) found[d.id] = a.id
   }
   return found

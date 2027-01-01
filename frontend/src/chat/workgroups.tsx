@@ -3,7 +3,7 @@ import { useMe } from '../api/account'
 import { useAddChannelMembers, useRemoveChannelMember } from '../api/conversations'
 import { useMembers } from '../api/teams'
 import type { Conversation, Member } from '../api/types'
-import { departmentLabel } from '../profile/details'
+import { allDepartments, departmentLabel } from '../profile/details'
 import { PersonAvatar } from './PersonAvatar'
 import { useLastSeenTexts } from './usePresenceText'
 import { Button } from '../ui/Button'
@@ -29,15 +29,17 @@ function useTeamPeople(channel: Conversation) {
   return { people, inChannel, members }
 }
 
-/** 部门快捷按钮：频道里有人的部门各一个，点了把这个部门的人都勾上（已经勾上的不动） */
+/** 部门快捷按钮：频道里有人的部门各一个，点了把这个部门的人都勾上（已经勾上的不动）；在几个部门的人每个部门都算 */
 function departmentsOf(people: Member[], language: string) {
   const byId = new Map<string, { id: string; name: string; ids: string[] }>()
   for (const p of people) {
-    const name = departmentLabel(p.department, language)
-    if (!p.department || !name) continue
-    const entry = byId.get(p.department.id) ?? { id: p.department.id, name, ids: [] }
-    entry.ids.push(p.userId)
-    byId.set(entry.id, entry)
+    for (const d of allDepartments(p)) {
+      const name = departmentLabel(d, language)
+      if (!name) continue
+      const entry = byId.get(d.id) ?? { id: d.id, name, ids: [] }
+      entry.ids.push(p.userId)
+      byId.set(entry.id, entry)
+    }
   }
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name))
 }

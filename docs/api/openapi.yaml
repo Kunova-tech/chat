@@ -457,7 +457,7 @@ paths:
       tags: [admin]
       summary: 改部门对照表，只能对本公司连着的那个集团或公司的部门
       description: |
-        服务器重新拿一次名单，按现在的来。matches 里没写的部门：AIOS 有同名的自动对上，没有的是「只在 chat」；AIOS 多出来的部门新建。
+        服务器重新拿一次名单，按现在的来。matches 里没写的部门：AIOS 有同名的自动对上，没有的是「只在 chat」；原来对上、这次没写的放开，只留中文名（没有中文名的名字不变）；AIOS 多出来的部门新建。
         自动加进来、还空着的部门（没人、没中文名、没图标），它的 AIOS 部门这次给了别的部门时删掉。
         名字变了的部门，里面的人照改部门名推 me.updated、user.updated。每分钟自动更新一次。
       requestBody:
@@ -749,8 +749,10 @@ paths:
       tags: [admin]
       summary: 把员工放进这个部门（加人、从别的部门移过来）
       description: |
-        已经在这个部门的人不动。每个真的换了部门的人和管理员改资料卡一样：记操作 edit_profile，推 me.updated 和 user.updated（docs/events.md）；
-        他在原部门当负责人的话不再是。有一个 id 不是本公司能用或停用的员工，整批不动、回 404 employee_not_found。
+        一个人可以在几个部门。不交 from 是加进来：原来的部门都还在，原来没有部门的，这个就是他的主部门。
+        交 from 是从那个部门移过来：离开 from，别的部门不动；from 是他的主部门的话，这个接上当主部门。
+        已经在这个部门的人不动。每个真的变了的人和管理员改资料卡一样：记操作 edit_profile，推 me.updated 和 user.updated（docs/events.md）。
+        有一个 id 不是本公司能用或停用的员工，整批不动、回 404 employee_not_found。
       requestBody:
         required: true
         content:
@@ -760,6 +762,7 @@ paths:
               required: [userIds]
               properties:
                 userIds: { type: array, minItems: 1, maxItems: 500, items: { type: string, format: uuid } }
+                from: { type: [string, "null"], format: uuid, description: 从哪个部门移过来；不交是只加进来 }
       responses:
         "200":
           description: 这个部门现在的样子（人数已经算上新来的）
@@ -767,6 +770,31 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/DepartmentRow" }
         "400": { description: validation_failed（空的或超过 500 个）, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404":
+          description: department_not_found 或 employee_not_found；不是公司管理员是 not_found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/admin/departments/{departmentId}/members/{userId}:
+    parameters:
+      - name: departmentId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [admin]
+      summary: 把员工移出这个部门
+      description: |
+        他别的部门不动；移出的是主部门时，剩下的第一个（按名字）接上。本来就不在里面的也回 204。
+        真的变了的记操作 edit_profile，推 me.updated 和 user.updated。
+      responses:
+        "204": { description: 移出了 }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404":
           description: department_not_found 或 employee_not_found；不是公司管理员是 not_found
@@ -2191,6 +2219,7 @@ paths:
                     active: { type: boolean, description: 是不是同公司的在职账号；query 的结果总是 true }
                     coverUrl: { type: [string, "null"], description: 个人资料封面照片的地址（资料卡上面那条用它），没有封面为 null }
                     department: { $ref: "#/components/schemas/Department" }
+                    departments: { $ref: "#/components/schemas/Departments" }
                     phone:
                       type: [string, "null"]
                       description: 电话（资料卡用，公司里的人都能看）；没填或账号已停用时为 null
@@ -5930,6 +5959,7 @@ components:
         createdAt: { type: string, format: date-time }
         avatarUrl: { $ref: "#/components/schemas/AvatarUrl" }
         department: { $ref: "#/components/schemas/Department" }
+        departments: { $ref: "#/components/schemas/Departments" }
         phone: { $ref: "#/components/schemas/Phone" }
 
     Department:
@@ -5942,6 +5972,14 @@ components:
         id: { type: string, format: uuid }
         nameZh: { type: [string, "null"], maxLength: 64 }
         nameEn: { type: [string, "null"], maxLength: 64 }
+
+    Departments:
+      type: array
+      items: { $ref: "#/components/schemas/Department" }
+      description: |
+        他在的所有部门（一个人可以在几个部门，V92）：第一个是主部门，和 department 一样，别的按名字排；不在任何部门是空的。
+        名字旁边只显示主部门，资料卡上全部显示。
+
     DepartmentRow:
       description: 管理后台「部门」页的一行
       allOf:
@@ -6077,9 +6115,12 @@ components:
       type: object
       description: |
         管理员改资料卡。不填或空白是清空；部门不能有控制字符。职位已经去掉了，旧前端交上来的 jobTitle 不管。
-        department 是部门的名字（中文名或英文名都行，大小写不算）：本公司有这个名字的部门就放进去，没有就新建一个部门
-        （名字里有中文字的当中文名，否则当英文名；另一个名字之后在「部门」页补）
+        部门交 departmentIds：他在的所有部门，第一个是主部门，空的是不在任何部门；有一个不是本公司的部门就 404 department_not_found，整个不改。
+        没交 departmentIds 时看 department（以前的页面，只认得一个部门）：部门的名字（中文名或英文名都行，大小写不算），
+        本公司有这个名字的部门就换成主部门、别的部门留着，没有就新建一个部门（名字里有中文字的当中文名，否则当英文名；
+        另一个名字之后在「部门」页补）；空的是所有部门都去掉
       properties:
+        departmentIds: { type: [array, "null"], maxItems: 50, items: { type: string, format: uuid } }
         department: { type: [string, "null"], maxLength: 64 }
         phone: { type: [string, "null"], maxLength: 32, pattern: '^[0-9 +()\-]*$' }
 
@@ -6258,6 +6299,7 @@ components:
         coverUrl: { type: [string, "null"], description: "个人资料页封面照片的地址（GET /api/users/{userId}/cover/{version}），没有封面为 null" }
         avatarUrl: { $ref: "#/components/schemas/AvatarUrl" }
         department: { $ref: "#/components/schemas/Department" }
+        departments: { $ref: "#/components/schemas/Departments" }
         phone: { $ref: "#/components/schemas/Phone" }
         mustChangePassword:
           type: boolean
@@ -6368,8 +6410,9 @@ components:
         joinedAt: { type: string, format: date-time }
         avatarUrl: { $ref: "#/components/schemas/AvatarUrl" }
         department:
-          description: 部门（中英文名，ADR-0026），没填是 null；频道消息上名字旁边的小标签按界面语言挑一个显示
+          description: 主部门（中英文名，ADR-0026），没填是 null；频道消息上名字旁边的小标签按界面语言挑一个显示
           oneOf: [{ $ref: "#/components/schemas/Department" }, { type: "null" }]
+        departments: { $ref: "#/components/schemas/Departments" }
 
     Conversation:
       type: object

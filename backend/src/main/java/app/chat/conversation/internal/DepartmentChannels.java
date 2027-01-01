@@ -136,6 +136,7 @@ class DepartmentChannels implements DailyReports {
                 SELECT dc.department_id, c.id, c.team_id, c.name, dc.daily_report_at FROM department_channels dc
                   JOIN conversations c ON c.id = dc.channel_id
                  WHERE dc.daily_report
+                 ORDER BY lower(c.name), c.id
                 """)
             .query((rs, n) -> new Object[] {rs.getObject(1, UUID.class), new Recipient(null, rs.getObject(2, UUID.class),
                 rs.getObject(3, UUID.class), rs.getString(4), rs.getObject(5, LocalTime.class))})

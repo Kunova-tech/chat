@@ -9,7 +9,7 @@ import type { Conversation, Person } from '../api/types'
 import { usePeople } from '../api/users'
 import { useStartCall } from '../calls/useStartCall'
 import { copyText } from '../lib/clipboard'
-import { departmentLabel, telHref } from '../profile/details'
+import { departmentLabels, telHref } from '../profile/details'
 import { errorMessage } from '../lib/errors'
 import { Avatar } from '../ui/Avatar'
 import { Button } from '../ui/Button'
@@ -99,7 +99,7 @@ function CardBody({ userId, onClose, onNewGroup }: { userId: string; onClose: ()
   }
 
   if (!person) return <p className="dialog-text">{t('common.loading')}</p>
-  const role = departmentLabel(person.department, i18n.language)
+  const departments = departmentLabels(person, i18n.language)
   const phone = inactive ? null : person.phone
   // 名字下面「当地时间 10:35」：他设了时区才写；和我不在一个时区时连差几个小时一起写
   const localNow = availability?.timeZone
@@ -123,7 +123,11 @@ function CardBody({ userId, onClose, onNewGroup }: { userId: string; onClose: ()
         </div>
         <p className="person-card-name name-wrap">
           {person.displayName}
-          {role && <span className="member-dept-tag person-card-role">{role}</span>}
+          {departments.map((name) => (
+            <span key={name} className="member-dept-tag person-card-role">
+              {name}
+            </span>
+          ))}
         </p>
         <div className="person-card-meta">
           <p className={`person-card-status is-${inactive ? 'inactive' : status}`}>

@@ -96,6 +96,12 @@ export async function pickDepartment(scope: Locator, name: string) {
   await scope.page().getByRole('option', { name, exact: true }).click()
 }
 
+/** 员工资料里的部门能选几个：点「选部门」（还没有部门时）或「加部门」，点那一项 */
+export async function addDepartment(scope: Locator, name: string) {
+  await scope.getByRole('group', { name: '部门' }).getByRole('button', { name: /^(选|加)部门$/ }).click()
+  await scope.page().getByRole('option', { name, exact: true }).click()
+}
+
 /** 用邮件里的临时密码登录，换成 PASSWORD；还没同意当前隐私说明的顺便同意。返回他的用户 id */
 export async function setOwnPassword(request: APIRequestContext, email: string): Promise<string> {
   const temp = await tempPasswordFromMail(request, email)

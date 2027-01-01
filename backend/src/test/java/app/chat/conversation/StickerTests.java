@@ -377,9 +377,10 @@ class StickerTests extends IntegrationTest {
         assertThat(sendSticker(dan, chat, saved.json().path("id").asString()).status()).isEqualTo(201);
 
         // 后来进了这个部门、团队的人自动能用；改回全公司大家都有
-        assertThat(admin.put("/api/admin/employees/" + idOf(eve) + "/profile", Map.of("department", "贴纸部" + tag)).status())
+        var other = admin.post("/api/admin/departments", Map.of("nameZh", "别的部" + tag, "nameEn", "")).json().path("id").asString();
+        assertThat(admin.put("/api/admin/employees/" + idOf(eve) + "/profile", Map.of("departmentIds", List.of(other, dept))).status())
             .isEqualTo(200);
-        assertThat(companyPack(eve, pack)).isNotNull();
+        assertThat(companyPack(eve, pack)).as("不是主部门也算").isNotNull();
         assertThat(admin.patch("/api/stickers/packs/" + pack, Map.of("everyone", true)).status()).isEqualTo(200);
         assertThat(companyPack(dan, pack)).isNotNull();
     }

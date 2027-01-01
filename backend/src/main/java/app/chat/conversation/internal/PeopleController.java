@@ -28,9 +28,12 @@ class PeopleController {
 
     static final int MAX_IDS = 100;
 
-    /** 资料卡上的部门、电话没填时为 null；停用的人不给电话（部门照旧给）。 */
+    /**
+     * 资料卡上的主部门、电话没填时为 null；停用的人不给电话（部门照旧给）。
+     * departments 是他在的所有部门，主部门在第一个。
+     */
     record Person(UUID id, String displayName, String email, String avatarUrl, boolean active, Department department,
-                  String phone, String coverUrl) {
+                  List<Department> departments, String phone, String coverUrl) {
     }
 
     private final UserDirectory directory;
@@ -75,7 +78,7 @@ class PeopleController {
             .map(found -> {
                 var isActive = active.contains(found.id());
                 return new Person(found.id(), found.displayName(), found.email(), found.avatarUrl(), isActive,
-                    found.department(), isActive ? found.phone() : null, found.coverUrl());
+                    found.department(), found.departments(), isActive ? found.phone() : null, found.coverUrl());
             })
             .sorted(Comparator.comparing(Person::displayName))
             .toList();

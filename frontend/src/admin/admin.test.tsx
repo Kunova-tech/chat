@@ -96,6 +96,12 @@ async function openPanel(name: string) {
   return document.querySelector('.employee-panel.is-inline') as HTMLElement
 }
 
+/** 员工资料里：点「选部门」或「加部门」，选一个（一个人可以在几个部门） */
+async function addDepartment(root: HTMLElement, name: string, button = '加部门') {
+  fireEvent.click(within(root).getByRole('button', { name: button, hidden: true }))
+  fireEvent.click(await within(root).findByRole('option', { name, hidden: true }))
+}
+
 /** 点开部门下拉，选一项（只能选、不能打字） */
 async function pickDepartment(root: HTMLElement, name: string, label = '部门') {
   fireEvent.click(within(root).getByRole('combobox', { name: label, hidden: true }))
@@ -328,13 +334,16 @@ describe('admin console', () => {
   it('edit profile: name, department and phone save together (no job title)', async () => {
     // 手机上是员工表（每行一个启用开关、「管理」弹出面板）
     stubViewport(true)
-    let saved = employee({ department: dept('财务部', 'Finance'), phone: null })
-    const base = backend({ employees: [saved], departments: [dept('财务部', 'Finance', 1), dept('会计部', null)] })
+    const finance = dept('财务部', 'Finance', 1)
+    const accounting = dept('会计部', null)
+    let saved = employee({ department: finance, phone: null })
+    const base = backend({ employees: [saved], departments: [finance, accounting] })
     const { fetchMock } = renderAt('/admin?tab=employees', (url, init) => {
       if (url === '/api/admin/employees') return { status: 200, body: [saved] }
       if (url.endsWith('/u2/profile') && init?.method === 'PUT') {
         const body = JSON.parse(init.body as string)
-        saved = { ...saved, phone: body.phone, department: dept(body.department) }
+        const departments = [finance, accounting].filter((d) => body.departmentIds.includes(d.id))
+        saved = { ...saved, phone: body.phone, department: departments[0], departments }
         return { status: 200, body: saved }
       }
       if (url.endsWith('/employees/u2') && init?.method === 'PATCH') {
@@ -348,9 +357,13 @@ describe('admin console', () => {
     const panel = await openPanel('Chen Chen')
     const save = within(panel).getByRole('button', { name: '保存', hidden: true })
     expect(save).toBeDisabled()
-    expect(within(panel).getByRole('combobox', { name: '部门', hidden: true })).toHaveTextContent('财务部')
+    const field = within(panel).getByRole('group', { name: '部门', hidden: true })
+    expect(within(field).getByText('财务部')).toBeInTheDocument()
+    // 只有一个部门：不用写哪个是主部门
+    expect(within(field).queryByText('主部门')).toBeNull()
     expect(within(panel).queryByLabelText('职位')).not.toBeInTheDocument()
-    await pickDepartment(panel, '会计部')
+    fireEvent.click(within(field).getByRole('button', { name: '去掉 财务部', hidden: true }))
+    await addDepartment(field, '会计部', '选部门')
     fireEvent.change(within(panel).getByLabelText('电话'), { target: { value: 'abc' } })
     expect(within(panel).getByText('电话只能有数字、空格和 + - ( )')).toBeInTheDocument()
     expect(save).toBeDisabled()
@@ -358,7 +371,7 @@ describe('admin console', () => {
     fireEvent.click(save)
 
     await waitFor(() => expect(callsTo(fetchMock, '/u2/profile')).toHaveLength(1))
-    expect(bodyOf(callsTo(fetchMock, '/u2/profile')[0])).toEqual({ department: '会计部', phone: '012-345 6789' })
+    expect(bodyOf(callsTo(fetchMock, '/u2/profile')[0])).toEqual({ departmentIds: [accounting.id], phone: '012-345 6789' })
     // 名字没改：不调改名
     expect(callsTo(fetchMock, '/employees/u2')).toHaveLength(0)
     expect(await screen.findByText('会计部', { selector: '.member-dept-tag' })).toBeInTheDocument()
@@ -720,7 +733,7 @@ describe('admin console', () => {
       fireEvent.click(await screen.findByRole('option', { name: '营运部', hidden: true }))
       fireEvent.click(within(detail).getByRole('button', { name: '移过去' }))
       await waitFor(() => expect(callsTo(fetchMock, `/departments/${ops.id}/members`)).toHaveLength(1))
-      expect(bodyOf(callsTo(fetchMock, `/departments/${ops.id}/members`)[0])).toEqual({ userIds: ['u7', 'u8'] })
+      expect(bodyOf(callsTo(fetchMock, `/departments/${ops.id}/members`)[0])).toEqual({ userIds: ['u7', 'u8'], from: old.id })
       await waitFor(() =>
         expect(callsTo(fetchMock, `/departments/${old.id}`).some(([, init]) => (init as RequestInit)?.method === 'DELETE')).toBe(true),
       )
@@ -830,7 +843,50 @@ describe('admin console', () => {
       expect(options.map((o) => o.textContent)).toEqual(['销售部'])
       fireEvent.click(options[0])
       await waitFor(() => expect(callsTo(fetchMock, `/departments/${sales.id}/members`)).toHaveLength(1))
-      expect(bodyOf(callsTo(fetchMock, `/departments/${sales.id}/members`)[0])).toEqual({ userIds: ['u7'] })
+      expect(bodyOf(callsTo(fetchMock, `/departments/${sales.id}/members`)[0])).toEqual({ userIds: ['u7'], from: finance.id })
+    })
+
+    it('shows people whose main department is another one, and takes them out without touching the others', async () => {
+      const finance = dept('财务部', 'Finance', 1)
+      const sales = dept('销售部', 'Sales', 1)
+      const design = dept('设计部', 'Design', 0)
+      const ann = employee({ id: 'u7', displayName: 'Ann', department: sales, departments: [sales, finance] })
+      const base = backend({ departments: [finance, sales, design], employees: [ann] })
+      const { fetchMock } = renderAt('/admin?tab=departments', (url, init) => {
+        if (url.endsWith('/members/u7')) return { status: 204 }
+        return base(url, init)
+      })
+      fireEvent.click(await screen.findByText('财务部', { selector: '.admin-name-text' }))
+      const detail = await screen.findByRole('region', { name: '财务部' })
+      await within(detail).findByRole('link', { name: 'Ann' })
+      expect(within(detail).getByText(/主部门：销售部/)).toBeInTheDocument()
+      // 已经在的部门不用再「移到」
+      fireEvent.click(within(detail).getByRole('button', { name: '把 Ann 移到别的部门' }))
+      expect((await screen.findAllByRole('option', { hidden: true })).map((o) => o.textContent)).toEqual(['设计部'])
+      fireEvent.click(within(detail).getByRole('button', { name: '把 Ann 移出这个部门' }))
+      await waitFor(() => expect(callsTo(fetchMock, `/departments/${finance.id}/members/u7`)).toHaveLength(1))
+      expect((callsTo(fetchMock, `/departments/${finance.id}/members/u7`)[0][1] as RequestInit).method).toBe('DELETE')
+    })
+
+    it('adds people without taking them out of their departments', async () => {
+      const finance = dept('财务部', 'Finance', 0)
+      const sales = dept('销售部', 'Sales', 1)
+      const design = dept('设计部', 'Design', 1)
+      const ann = employee({ id: 'u7', displayName: 'Ann', department: sales, departments: [sales, design] })
+      const base = backend({ departments: [finance, sales, design], employees: [ann] })
+      const { fetchMock } = renderAt('/admin?tab=departments', (url, init) => {
+        if (url.endsWith('/members')) return { status: 200, body: finance }
+        return base(url, init)
+      })
+      fireEvent.click(await screen.findByText('财务部', { selector: '.admin-name-text' }))
+      fireEvent.click(within(await screen.findByRole('region', { name: '财务部' })).getByRole('button', { name: '加人' }))
+      const dialog = document.querySelector('dialog.dept-people-dialog') as HTMLElement
+      expect(within(dialog).getByText(/原来的部门也还在/)).toBeInTheDocument()
+      expect(within(dialog).getByText(/现在在 销售部、设计部/)).toBeInTheDocument()
+      fireEvent.click(within(dialog).getByRole('checkbox', { name: /Ann/, hidden: true }))
+      fireEvent.click(within(dialog).getByRole('button', { name: /加进来/, hidden: true }))
+      await waitFor(() => expect(callsTo(fetchMock, `/departments/${finance.id}/members`)).toHaveLength(1))
+      expect(bodyOf(callsTo(fetchMock, `/departments/${finance.id}/members`)[0])).toEqual({ userIds: ['u7'] })
     })
 
     it('picks a channel for the department without adding anyone', async () => {
@@ -938,6 +994,42 @@ describe('admin console', () => {
       await waitFor(() => expect(callsTo(fetchMock, `/departments/${finance.id}`)).toHaveLength(1))
       expect(bodyOf(callsTo(fetchMock, `/departments/${finance.id}`)[0])).toEqual({ nameZh: '财务部', nameEn: 'Finance', icon: '' })
     })
+  })
+
+  it('edit profile: one person in several departments, and which one is the main one', async () => {
+    const finance = dept('财务部', 'Finance', 1)
+    const sales = dept('销售部', 'Sales', 1)
+    const design = dept('设计部', 'Design', 0)
+    let saved = employee({ department: finance, departments: [finance, sales] })
+    const all = [finance, sales, design]
+    const base = backend({ employees: [saved], departments: all })
+    const { fetchMock } = renderAt('/admin?tab=employees', (url, init) => {
+      if (url === '/api/admin/employees') return { status: 200, body: [saved] }
+      if (url.endsWith('/u2/profile') && init?.method === 'PUT') {
+        const departments = (bodyOf([url, init]).departmentIds as string[]).map((id) => all.find((d) => d.id === id)!)
+        saved = { ...saved, department: departments[0], departments }
+        return { status: 200, body: saved }
+      }
+      return base(url, init)
+    })
+    const field = await screen.findByRole('group', { name: '部门' })
+    const rows = () => within(field).getAllByRole('listitem').map((li) => li.querySelector('.dept-picks-name')?.textContent)
+    await waitFor(() => expect(rows()).toEqual(['财务部', '销售部']))
+    expect(within(field).getByText('主部门').closest('li')).toHaveTextContent('财务部')
+    // 名单上两个都写
+    expect(screen.getByText('财务部、销售部')).toBeInTheDocument()
+
+    await addDepartment(field, '设计部')
+    fireEvent.click(within(field).getByRole('button', { name: '把 销售部 设为主部门' }))
+    expect(rows()).toEqual(['销售部', '财务部', '设计部'])
+    // 都选上了，没有能加的
+    expect(within(field).queryByRole('button', { name: '加部门' })).toBeNull()
+    fireEvent.click(within(field).getByRole('button', { name: '去掉 财务部' }))
+    fireEvent.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(callsTo(fetchMock, '/u2/profile')).toHaveLength(1))
+    expect(bodyOf(callsTo(fetchMock, '/u2/profile')[0]).departmentIds).toEqual([sales.id, design.id])
+    await waitFor(() => expect(rows()).toEqual(['销售部', '设计部']))
+    expect(screen.getByRole('button', { name: '保存' })).toBeDisabled()
   })
 
   describe('department picker', () => {
@@ -1065,29 +1157,30 @@ describe('admin console', () => {
       expect(fireEvent.keyDown(department, { key: 'Escape' })).toBe(true)
     })
 
-    it('the manage panel uses the same list and saves the pick', async () => {
+    it('the manage panel offers the same departments and saves the pick', async () => {
       let saved = staff[0]
       const base = backend({ employees: staff, departments: [sales, finance, engineering] })
       const { fetchMock } = renderAt('/admin?tab=employees', (url, init) => {
         if (url === '/api/admin/employees') return { status: 200, body: [saved, ...staff.slice(1)] }
         if (url.endsWith('/u2/profile') && init?.method === 'PUT') {
-          saved = { ...saved, department: engineering }
+          saved = { ...saved, department: sales, departments: [sales, engineering] }
           return { status: 200, body: saved }
         }
         return base(url, init)
       })
 
       const panel = await openPanel('Chen Chen')
-      const department = within(panel).getByRole('combobox', { name: '部门', hidden: true })
+      const department = within(panel).getByRole('group', { name: '部门', hidden: true })
       expect(department).toHaveTextContent('Sales')
-      fireEvent.click(department)
-      await waitFor(() => expect(optionNames(panel)).toEqual(['未选择', 'Engineering', 'Finance', 'Sales']))
+      // 已经在的那个不再列出来
+      fireEvent.click(within(department).getByRole('button', { name: '加部门', hidden: true }))
+      await waitFor(() => expect(optionNames(panel)).toEqual(['Engineering', 'Finance']))
       fireEvent.click(within(panel).getByRole('option', { name: 'Engineering', hidden: true }))
       expect(department).toHaveTextContent('Engineering')
       fireEvent.click(within(panel).getByRole('button', { name: '保存', hidden: true }))
 
       await waitFor(() => expect(callsTo(fetchMock, '/u2/profile')).toHaveLength(1))
-      expect(bodyOf(callsTo(fetchMock, '/u2/profile')[0])).toEqual({ department: 'Engineering', phone: '' })
+      expect(bodyOf(callsTo(fetchMock, '/u2/profile')[0])).toEqual({ departmentIds: [sales.id, engineering.id], phone: '' })
     })
   })
 

@@ -56,7 +56,7 @@ export function GoneDepartment({
   const lang = i18n.language
   const [to, setTo] = useState('')
   const move = useAdminAction(async (target: string) => {
-    if (members.length > 0) await moveToDepartment(target, members.map((e) => e.id))
+    if (members.length > 0) await moveToDepartment(target, members.map((e) => e.id), d.id)
     // 没删掉也没关系：里面没人了，服务器一分钟内自己会收
     await deleteDepartment(d.id).catch(() => undefined)
   })

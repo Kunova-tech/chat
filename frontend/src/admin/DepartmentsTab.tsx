@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { deleteDepartment, departmentsKey, employeesKey, useAdminAction, useDepartments, useEmployees, type DepartmentRow } from '../api/admin'
 import { useAios } from '../api/aios'
-import { departmentLabel } from '../profile/details'
+import { allDepartments, departmentLabel } from '../profile/details'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 import { PlusIcon, SearchIcon, SortIcon } from '../ui/icons'
@@ -132,7 +132,7 @@ export function DepartmentsTab({
     const first = rows.some((d) => d.aiosCompany) ? outlets(rows, '')[0][1][0] : rows[0]
     const picked = rows.find((d) => d.id === pickedId) ?? first ?? null
     const staff = employees.data ?? []
-    const members = picked ? staff.filter((e) => e.department?.id === picked.id) : []
+    const members = picked ? staff.filter((e) => allDepartments(e).some((x) => x.id === picked.id)) : []
     const departmentList = (list: DepartmentRow[]) => (
       <ul className="employee-list">
         {list.map((d) => (

@@ -14,6 +14,6 @@ public interface DailyReports {
     record Recipient(UUID userId, UUID channelId, UUID teamId, String channelName, LocalTime at) {
     }
 
-    /** 所有开了日报的部门里在职的人（还在那个频道里的；被移出去的不提醒）。 */
+    /** 所有开了日报的部门里在职的人（还在那个频道里的；被移出去的不提醒）。在几个部门的人每个部门一条。 */
     List<Recipient> recipients();
 }

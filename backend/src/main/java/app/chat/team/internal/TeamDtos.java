@@ -50,8 +50,8 @@ final class TeamDtos {
     record Leader(UUID id, String displayName) {
     }
 
-    /** avatarUrl 是头像照片的地址，没有照片时为空。 */
+    /** avatarUrl 是头像照片的地址，没有照片时为空。department 是主部门，departments 是他在的所有部门（主部门在第一个）。 */
     record Member(UUID userId, String displayName, String email, String role, Instant joinedAt, String avatarUrl,
-                  app.chat.identity.Department department) {
+                  app.chat.identity.Department department, List<app.chat.identity.Department> departments) {
     }
 }

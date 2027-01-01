@@ -329,7 +329,8 @@ class DriveTests extends IntegrationTest {
         jdbc.sql("INSERT INTO departments (id, company_id, name_zh) VALUES (:id, :company, :name)")
             .param("id", department).param("company", accounts.companyOf(UUID.fromString(carolId)))
             .param("name", "网盘测试部 " + department.toString().substring(0, 6)).update();
-        jdbc.sql("UPDATE users SET department_id = :d WHERE id = :id").param("d", department)
+        // 这个不是 Carol 的主部门（V92），一样看得到
+        jdbc.sql("INSERT INTO user_more_departments (user_id, department_id) VALUES (:id, :d)").param("d", department)
             .param("id", UUID.fromString(carolId)).update();
         var again = owner.put("/api/drive/items/" + project + "/shares", Map.of("entries", List.of(
             Map.of("type", "user", "id", amyId, "role", "viewer"),

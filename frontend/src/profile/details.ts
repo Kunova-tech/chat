@@ -1,4 +1,4 @@
-import type { Department } from '../api/types'
+import type { Department, ProfileDetails } from '../api/types'
 
 /** 资料卡上的部门、电话：几个地方（资料卡、个人资料、管理后台）共用的小工具 */
 
@@ -20,3 +20,11 @@ export function departmentLabel(department: Department | null | undefined, langu
   const en = department.nameEn?.trim() || ''
   return language.startsWith('en') ? en || zh : zh || en
 }
+
+/** 他在的所有部门，主部门在第一个（一个人可以在几个部门，ADR-0026）；老服务器只给主部门 */
+export const allDepartments = (person: ProfileDetails | null | undefined): Department[] =>
+  person?.departments ?? (person?.department ? [person.department] : [])
+
+/** 资料卡、管理后台写的：他在的所有部门的名字。名字旁边地方小的只写主部门，用 departmentLabel */
+export const departmentLabels = (person: ProfileDetails | null | undefined, language: string): string[] =>
+  allDepartments(person).map((d) => departmentLabel(d, language)).filter(Boolean)

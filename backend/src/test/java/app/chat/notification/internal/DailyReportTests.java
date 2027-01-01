@@ -128,6 +128,52 @@ class DailyReportTests extends IntegrationTest {
     }
 
     @Test
+    void someoneInTwoDepartmentsIsRemindedForBoth() throws Exception {
+        var leader = employee("Leader");
+        var worker = employee("Worker");
+        var teamId = createTeam("Two", leader, worker);
+        var tech = channel(leader, teamId, "技术日报", List.of(idOf(worker)));
+        var hr = channel(leader, teamId, "人事日报", List.of(idOf(worker)));
+        var admin = companyAdmin();
+        var tag = UUID.randomUUID().toString().substring(0, 8);
+        var departments = Map.of("Tech " + tag, tech, "HR " + tag, hr);
+        var ids = new HashMap<String, String>();
+        departments.forEach((name, channel) -> {
+            var id = department(admin, name);
+            ids.put(channel, id);
+            admin.put("/api/admin/departments/" + id + "/channel", Map.of("channelId", channel));
+            assertThat(admin.put("/api/admin/departments/" + id + "/daily-report", Map.of("on", true)).status()).isEqualTo(200);
+            assertThat(admin.post("/api/admin/departments/" + id + "/members", Map.of("userIds", List.of(idOf(worker)))).status())
+                .isEqualTo(200);
+        });
+        var device = "https://fcm.googleapis.com/fcm/send/" + UUID.randomUUID();
+        subscribeAt(worker, device);
+
+        // 两个部门都是 17:30：合成一条，两个频道都写上
+        clock.set(LocalDateTime.of(2027, 1, 4, 17, 31).atZone(ZONE).toInstant());
+        job.remind();
+        var both = pushes.await(device, 1).getFirst().payload();
+        assertThat(both.path("body").asString()).contains("#技术日报").contains("#人事日报");
+        clock.advance(Duration.ofMinutes(5));
+        job.remind();
+        assertThat(pushes.to(device)).hasSize(1);
+
+        // 一个改成 18:00：各提醒各的，通知的 tag 不一样，后一条不会盖掉前一条
+        assertThat(admin.put("/api/admin/departments/" + ids.get(hr) + "/daily-report", Map.of("on", true, "at", "18:00")).status())
+            .isEqualTo(200);
+        clock.set(LocalDateTime.of(2027, 1, 5, 17, 31).atZone(ZONE).toInstant());
+        job.remind();
+        assertThat(pushes.await(device, 2).get(1).payload().path("url").asString()).isEqualTo("/t/" + teamId + "/c/" + tech);
+        clock.set(LocalDateTime.of(2027, 1, 5, 18, 1).atZone(ZONE).toInstant());
+        job.remind();
+        job.remind();
+        var later = pushes.await(device, 3);
+        assertThat(later).hasSize(3);
+        assertThat(later.get(2).payload().path("url").asString()).isEqualTo("/t/" + teamId + "/c/" + hr);
+        assertThat(later.get(2).payload().path("tag").asString()).isNotEqualTo(later.get(1).payload().path("tag").asString());
+    }
+
+    @Test
     void remindersFollowEachPersonsWorkDays() throws Exception {
         var leader = employee("Leader");
         var weekend = employee("Weekend");

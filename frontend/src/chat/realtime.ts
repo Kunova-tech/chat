@@ -691,7 +691,7 @@ function setActiveCall(queryClient: QueryClient, conversationId: string, call: A
 /** 事件里带了资料卡两项才换（老服务器不带，就别把缓存里的清掉） */
 function detailsOf(data: ProfileDetails): ProfileDetails {
   if (!('department' in data)) return {}
-  return { department: data.department ?? null, phone: data.phone ?? null }
+  return { department: data.department ?? null, departments: data.departments, phone: data.phone ?? null }
 }
 
 function patchMember(

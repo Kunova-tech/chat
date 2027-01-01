@@ -32,6 +32,15 @@ describe('matching departments with AIOS', () => {
     expect(firstMatches([row('old', { aiosId: 'gone' })], entity)).toEqual({})
   })
 
+  it('lets go of a wrong match although the name is the one from AIOS', () => {
+    const entity = group('g', ['R&D Department'])
+    const hall = row('hall', { nameZh: '前厅部', nameEn: 'R&D Department', aiosId: 'g-0', memberCount: 1 })
+    expect(firstMatches([hall], entity)).toEqual({ hall: 'g-0' })
+    const after = outcome([hall], entity, {})
+    expect(after).toMatchObject({ auto: {}, merged: {} })
+    expect(after.added.map((a) => a.name)).toEqual(['R&D Department'])
+  })
+
   it('merges an untouched department AIOS added into the one picked instead', () => {
     const entity = group('g', ['Marketing Department'])
     const added = row('new', { nameEn: 'Marketing Department', aiosId: 'g-0' })

@@ -11,7 +11,7 @@ import { Button } from '../ui/Button'
 import { BuildingIcon, ClockIcon, EyeIcon, PencilIcon, LockIcon, MailIcon, PhoneIcon } from '../ui/icons'
 import { AvatarEditor } from './AvatarEditor'
 import { CoverEditor } from './CoverEditor'
-import { departmentLabel } from './details'
+import { departmentLabels } from './details'
 import { PhoneSetting } from './PhoneSetting'
 import { WorkHoursSetting } from './WorkHoursSetting'
 
@@ -89,7 +89,7 @@ function AboutRow({ icon, children, sub, end }: { icon: ReactNode; children: Rea
 /** 关于我：电话（点「改」展开表单），登录邮箱和部门只能看（管理员填） */
 function AboutMe({ me, lang }: { me: Me; lang: string }) {
   const { t } = useTranslation()
-  const dept = departmentLabel(me.department, lang)
+  const dept = departmentLabels(me, lang).join(t('chat.nameSeparator'))
   return (
     <div className="profile-about">
       {/* 电话那一行本身就是输入框：点了直接改，离开就存 */}

@@ -34,7 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <ul>
  * <li>AIOS 改名，对上的部门跟着改；AIOS 新建的，chat 有同名的（只在 chat 的，或者 AIOS 删了又重建的）就对上它，没有就新建</li>
  * <li>AIOS 删了或停用了：里面没人就删掉，有人就先留着、标上 aios_gone_at，人移走以后再删</li>
- * <li>没对上的部门是「只在 chat」，不动；对错了由公司管理员在对照表里改</li>
+ * <li>没对上的部门是「只在 chat」，不动；对错了由公司管理员在对照表里改，放开的只留中文名，AIOS 那个另外新建</li>
  * </ul>
  * 拿不到名单、名单不完整、商户停用了，或者对上过的部门一下子全没了：什么都不改，继续用上一次的。
  */
@@ -274,7 +274,9 @@ class AiosLinks {
         var paired = pairs.values().stream().map(DepartmentRepository.Row::id).collect(Collectors.toCollection(HashSet::new));
         for (var d : wanted.values()) {
             if (!pairs.containsKey(d.id())) {
-                rows.stream().filter(r -> !paired.contains(r.id()) && called(r, AiosNames.full(d))).findFirst()
+                // 对照表里刚把它放开的不算：它的英文名就是这个 AIOS 部门的名字，算了就永远放不开
+                rows.stream().filter(r -> !paired.contains(r.id()) && called(r, AiosNames.full(d))
+                        && !(matches != null && d.id().equals(r.aiosId()) && !untouched(r))).findFirst()
                     .ifPresent(r -> {
                         pairs.put(d.id(), r);
                         paired.add(r.id());
@@ -285,13 +287,23 @@ class AiosLinks {
         // AIOS 没有了的：没人就删，有人就先留着。对照表里没对上的变回「只在 chat」；
         // 自动加进来、还空着的，对照时把它的 AIOS 部门给了别的部门：删掉，不留一个重复的空部门
         int removed = 0;
+        int renamed = 0;
+        var members = new ArrayList<UUID>();
         var staying = new ArrayList<DepartmentRepository.Row>();
         for (var row : rows) {
             if (paired.contains(row.id()) || row.aiosId() == null) {
                 staying.add(row);
             } else if (matches != null && !(untouched(row) && pairs.containsKey(row.aiosId()))) {
                 departments.setAios(row.id(), null, false);
-                staying.add(row);
+                // 放开了的：英文名是 AIOS 那个部门的，还给它，只留自己的中文名（没有中文名就只好留着）
+                if (row.nameZh() != null && wanted.containsKey(row.aiosId())) {
+                    departments.update(row.id(), row.nameZh(), null, row.icon());
+                    staying.add(row.withoutEnglish());
+                    renamed++;
+                    members.addAll(departments.memberIds(row.id()));
+                } else {
+                    staying.add(row);
+                }
             } else if (row.memberCount() == 0) {
                 departments.detachDeletedUsers(row.id());
                 departments.delete(row.id());
@@ -311,8 +323,6 @@ class AiosLinks {
                 || !Objects.equals(wanted.get(e.getKey()).company(), e.getValue().aiosCompany()))
             .toList();
         changing.forEach(e -> departments.stepAside(e.getValue().id()));
-        var members = new ArrayList<UUID>();
-        int renamed = 0;
         for (var e : changing) {
             var row = e.getValue();
             var name = names.get(e.getKey());

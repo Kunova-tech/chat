@@ -6,6 +6,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -22,7 +23,11 @@ class UserRepository {
         company_role, must_change_password, temp_password_expires_at, last_sign_in_at, created_at,
         avatar_key, department_id, phone, platform_admin, cover_key, wallpaper, wallpaper_key,
         (SELECT d.name_zh FROM departments d WHERE d.id = users.department_id) AS department_zh,
-        (SELECT d.name_en FROM departments d WHERE d.id = users.department_id) AS department_en
+        (SELECT d.name_en FROM departments d WHERE d.id = users.department_id) AS department_en,
+        ARRAY(SELECT ARRAY[d.id::text, d.name_zh::text, d.name_en::text]
+                FROM user_more_departments m JOIN departments d ON d.id = m.department_id
+               WHERE m.user_id = users.id AND m.department_id IS DISTINCT FROM users.department_id
+               ORDER BY lower(coalesce(d.name_zh, d.name_en)), d.id) AS more_departments
         """;
 
     /** 和 :viewer 同一家公司、现在能用的账号（有密码、没停用、公司没停用）。:viewer 自己能不能用不管。 */
@@ -373,6 +378,7 @@ class UserRepository {
             .param("email", "deleted-" + id + "@deleted.invalid")
             .param("name", displayName)
             .update();
+        jdbc.sql("DELETE FROM user_more_departments WHERE user_id = :id").param("id", id).update();
     }
 
     /** 设自己选的密码（用设密码链接、重设链接、自己改密码）：顺便清掉「必须改密码」和临时密码的过期时间。 */
@@ -494,16 +500,21 @@ class UserRepository {
             .update();
     }
 
-    /** 管理员改资料卡上的部门、电话（null 是清空）。 */
-    void updateProfile(UUID id, UUID departmentId, String phone) {
+    /** 管理员改资料卡上的部门（第一个是主部门，空的是不在任何部门）、电话（null 是清空）。 */
+    void updateProfile(UUID id, List<UUID> departmentIds, String phone) {
         jdbc.sql("""
                 UPDATE users SET department_id = :department, phone = :phone, updated_at = now()
                  WHERE id = :id
                 """)
             .param("id", id)
-            .param("department", departmentId)
+            .param("department", departmentIds.isEmpty() ? null : departmentIds.getFirst())
             .param("phone", phone)
             .update();
+        jdbc.sql("DELETE FROM user_more_departments WHERE user_id = :id").param("id", id).update();
+        for (var more : departmentIds.stream().skip(1).distinct().toList()) {
+            jdbc.sql("INSERT INTO user_more_departments (user_id, department_id) VALUES (:id, :department)")
+                .param("id", id).param("department", more).update();
+        }
     }
 
     private static OffsetDateTime timestamp(Instant instant) {
@@ -518,6 +529,21 @@ class UserRepository {
     private static Department department(ResultSet rs) throws SQLException {
         var id = rs.getObject("department_id", UUID.class);
         return id == null ? null : new Department(id, rs.getString("department_zh"), rs.getString("department_en"));
+    }
+
+    /** 他在的所有部门：主部门在第一个，别的按名字排。 */
+    private static List<Department> departments(ResultSet rs) throws SQLException {
+        var all = new ArrayList<Department>();
+        var main = department(rs);
+        if (main != null) {
+            all.add(main);
+        }
+        // 一个也没有时是空的一维数组，有的时候每个元素是 [id, 中文名, 英文名]
+        for (var one : (Object[]) rs.getArray("more_departments").getArray()) {
+            var d = (Object[]) one;
+            all.add(new Department(UUID.fromString((String) d[0]), (String) d[1], (String) d[2]));
+        }
+        return List.copyOf(all);
     }
 
     private static UserRow map(ResultSet rs, int row) throws SQLException {
@@ -539,6 +565,7 @@ class UserRepository {
             instant(rs, "created_at"),
             rs.getString("avatar_key"),
             department(rs),
+            departments(rs),
             rs.getString("phone"),
             rs.getBoolean("platform_admin"),
             rs.getString("cover_key"),

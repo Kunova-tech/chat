@@ -244,7 +244,7 @@ class AccountService {
         return new Me(user.id(), user.email(), user.displayName(), user.locale(), user.theme(),
             consents.hasAccepted(user.id(), policyVersion), company(user).name(),
             user.superadmin() ? "superadmin" : "employee", AvatarService.url(user.id(), user.avatarKey()),
-            user.department(), user.phone(), user.mustChangePassword(),
+            user.department(), user.departments(), user.phone(), user.mustChangePassword(),
             user.platformAdmin(), CoverService.url(user.id(), user.coverKey()), user.wallpaper(),
             WallpaperService.url(user.wallpaperKey()));
     }

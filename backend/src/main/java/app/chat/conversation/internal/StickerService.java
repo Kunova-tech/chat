@@ -12,6 +12,7 @@ import app.chat.conversation.internal.StickerDtos.StickersChanged;
 import app.chat.conversation.internal.StickerDtos.StickersResponse;
 import app.chat.conversation.internal.StickerRepository.Audience;
 import app.chat.conversation.internal.StickerRepository.PackRow;
+import app.chat.identity.Department;
 import app.chat.identity.UserDirectory;
 import app.chat.identity.UserSummary;
 import app.chat.realtime.EventPusher;
@@ -32,7 +33,6 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -318,7 +318,7 @@ class StickerService {
             .sorted(java.util.Comparator.comparing(UserSummary::displayName, String.CASE_INSENSITIVE_ORDER))
             .toList();
         var departments = new java.util.LinkedHashMap<UUID, DepartmentOption>();
-        people.stream().map(UserSummary::department).filter(Objects::nonNull)
+        people.stream().flatMap(u -> u.departments().stream())
             .sorted(java.util.Comparator.comparing(d -> d.nameZh() == null ? "" : d.nameZh()))
             .forEach(d -> departments.putIfAbsent(d.id(), new DepartmentOption(d.id(), d.nameZh(), d.nameEn())));
         var teamOptions = teams.companyTeams(companyOf(userId)).entrySet().stream()
@@ -403,7 +403,7 @@ class StickerService {
     }
 
     /** 看的人：公司、部门、在哪些团队（判断选没选给他）、能不能管公司贴纸 */
-    private record Viewer(UUID id, UUID company, UUID department, Set<UUID> teams, boolean canEdit) {
+    private record Viewer(UUID id, UUID company, Set<UUID> departments, Set<UUID> teams, boolean canEdit) {
 
         boolean within(PackRow pack, Audience audience) {
             if (pack.everyone()) {
@@ -413,7 +413,7 @@ class StickerService {
                 return false;
             }
             return audience.users().contains(id)
-                || (department != null && audience.departments().contains(department))
+                || audience.departments().stream().anyMatch(departments::contains)
                 || audience.teams().stream().anyMatch(teams::contains);
         }
     }
@@ -421,7 +421,7 @@ class StickerService {
     private Viewer viewer(UUID userId) {
         var me = users.find(userId)
             .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "user_not_found", "User not found"));
-        return new Viewer(userId, me.companyId(), me.department() == null ? null : me.department().id(),
+        return new Viewer(userId, me.companyId(), me.departments().stream().map(Department::id).collect(java.util.stream.Collectors.toSet()),
             teams.teamIdsOf(userId), canEdit(userId));
     }
 

@@ -2,6 +2,7 @@ package app.chat.identity.internal;
 
 import app.chat.identity.Department;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -9,7 +10,7 @@ import java.util.UUID;
  * companyRole 为空或 superadmin（管理员）；mustChangePassword、tempPasswordExpiresAt 是临时密码时留下的字段，新代码不再用。
  * platformAdmin 是超级管理员（开公司、停用公司、管各家公司的管理员，ADR-0025），只由启动时的 PLATFORM_ADMIN_EMAIL 指定。
  * avatarKey 是头像照片的文件名（AvatarStorage 里，带版本号），没有照片时为空。
- * department、phone 是资料卡上的部门、电话，没填时为空。
+ * department 是主部门，departments 是他在的所有部门（主部门在第一个，可以是空的），phone 是电话，没填时为空。
  */
 record UserRow(
     UUID id,
@@ -29,6 +30,7 @@ record UserRow(
     Instant createdAt,
     String avatarKey,
     Department department,
+    List<Department> departments,
     String phone,
     boolean platformAdmin,
     /** 个人资料页的封面照片文件名（V67），没有是 null */

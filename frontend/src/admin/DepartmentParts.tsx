@@ -2,9 +2,11 @@ import { useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import {
+  addToDepartment,
   linkDepartmentChannel,
   setDailyReport,
   moveToDepartment,
+  removeFromDepartment,
   useDepartmentChannels,
   updateDepartment,
   useAdminAction,
@@ -16,7 +18,7 @@ import {
 import { EmojiPanel } from '../chat/EmojiPanel'
 import { Emoji } from '../chat/EmojiImg'
 import { avatarHue } from '../lib/format'
-import { departmentLabel } from '../profile/details'
+import { allDepartments, departmentLabel, departmentLabels } from '../profile/details'
 import type { AiosState } from '../api/aios'
 import { AiosPageLink, GoneDepartment } from './AiosParts'
 import { otherName } from './departments'
@@ -85,7 +87,8 @@ export function DepartmentIconDialog({ department, onClose }: { department: Depa
 
 /**
  * 右边的详情：顶上大图标（点了换图标）、名字、修改和删除；两张数字卡（人数、负责人）；
- * 「名称」卡片（两种界面各显示什么）；「成员」卡片（设负责人、移到别的部门、加人）。
+ * 「名称」卡片（两种界面各显示什么）；「成员」卡片（移到别的部门、移出、加人）。一个人可以在几个部门：
+ * 加人不离开原来的部门，这里不是他的主部门时写明主部门是哪个。
  * 跟着 AIOS 的部门：名字去 AIOS 改，这里只改中文名和图标，不能删；AIOS 已经删了的多一张卡片，把人都移走
  */
 export function DepartmentDetail({
@@ -112,7 +115,11 @@ export function DepartmentDetail({
   const lang = i18n.language
   const [picking, setPicking] = useState(false)
   const [adding, setAdding] = useState(false)
-  const move = useAdminAction(({ to, userId }: { to: string; userId: string }) => moveToDepartment(to, [userId]))
+  // to 是空的就是只移出
+  const move = useAdminAction(async ({ to, userId }: { to: string; userId: string }) => {
+    if (to) await moveToDepartment(to, [userId], d.id)
+    else await removeFromDepartment(d.id, userId)
+  })
   const name = departmentLabel(d, lang)
   const other = otherName(d, lang)
   const linked = !!aios?.link
@@ -201,44 +208,63 @@ export function DepartmentDetail({
           <p className="dept-hint">{t('admin.departments.noMembers')}</p>
         ) : (
           <ul className="dept-members">
-            {sorted.map((e) => (
-              <li key={e.id} className="dept-member">
-                <PersonAvatar name={e.displayName} userId={e.id} size={40} src={e.avatarUrl} active={e.status === 'active'} />
-                <span className="dept-member-text">
-                  <span className="dept-member-name">
-                    <Link to={`/admin?person=${e.id}`} replace className="name-clip">
-                      {e.displayName}
-                    </Link>
+            {sorted.map((e) => {
+              const main = allDepartments(e)[0]
+              const inThese = new Set(allDepartments(e).map((x) => x.id))
+              const targets = elsewhere.filter((x) => !inThese.has(x.value))
+              const busy = move.isPending && move.variables?.userId === e.id
+              return (
+                <li key={e.id} className="dept-member">
+                  <PersonAvatar name={e.displayName} userId={e.id} size={40} src={e.avatarUrl} active={e.status === 'active'} />
+                  <span className="dept-member-text">
+                    <span className="dept-member-name">
+                      <Link to={`/admin?person=${e.id}`} replace className="name-clip">
+                        {e.displayName}
+                      </Link>
+                    </span>
+                    <span className="dept-sub name-clip">
+                      {main && main.id !== d.id && `${t('admin.departments.mainIs', { name: departmentLabel(main, lang) })} · `}
+                      {e.email}
+                    </span>
                   </span>
-                  <span className="dept-sub name-clip">{e.email}</span>
-                </span>
-                {elsewhere.length > 0 && (
-                  // 一个小按钮「移到 ›」，点开是别的部门；移的时候按钮转圈
-                  <SelectMenu
-                    className="dept-move"
-                    value=""
-                    label={t('admin.departments.moveToLabel', { name: e.displayName })}
-                    options={elsewhere}
-                    onChange={(to) => to && move.mutate({ to, userId: e.id })}
-                    disabled={move.isPending && move.variables?.userId === e.id}
-                    trigger={
-                      <>
-                        <ArrowRightIcon width={14} height={14} aria-hidden="true" />
-                        {t('admin.departments.moveTo')}
-                        <ChevronDownIcon width={13} height={13} aria-hidden="true" className="dept-move-chevron" />
-                      </>
-                    }
-                  />
-                )}
-              </li>
-            ))}
+                  {targets.length > 0 && (
+                    // 一个小按钮「移到 ›」，点开是别的部门；移的时候按钮转圈
+                    <SelectMenu
+                      className="dept-move"
+                      value=""
+                      label={t('admin.departments.moveToLabel', { name: e.displayName })}
+                      options={targets}
+                      onChange={(to) => to && move.mutate({ to, userId: e.id })}
+                      disabled={busy}
+                      trigger={
+                        <>
+                          <ArrowRightIcon width={14} height={14} aria-hidden="true" />
+                          {t('admin.departments.moveTo')}
+                          <ChevronDownIcon width={13} height={13} aria-hidden="true" className="dept-move-chevron" />
+                        </>
+                      }
+                    />
+                  )}
+                  <button
+                    type="button"
+                    className="dept-move dept-remove"
+                    aria-label={t('admin.departments.removeLabel', { name: e.displayName })}
+                    title={t('admin.departments.removeLabel', { name: e.displayName })}
+                    disabled={busy}
+                    onClick={() => move.mutate({ to: '', userId: e.id })}
+                  >
+                    {t('admin.departments.remove')}
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         )}
       </section>
 
       {picking && <DepartmentIconDialog department={d} onClose={() => setPicking(false)} />}
       {adding && (
-        <AddPeopleDialog department={d} departments={departments} employees={employees} onClose={() => setAdding(false)} />
+        <AddPeopleDialog department={d} employees={employees} onClose={() => setAdding(false)} />
       )}
     </section>
   )
@@ -368,12 +394,10 @@ function DailyReportRow({ department: d, link }: { department: DepartmentRow; li
 /** 把人加进这个部门：公司里不在这个部门的人，可以搜、可以多选；选好的人从原来的部门移过来 */
 function AddPeopleDialog({
   department: d,
-  departments,
   employees,
   onClose,
 }: {
   department: DepartmentRow
-  departments: DepartmentRow[]
   employees: Employee[]
   onClose: () => void
 }) {
@@ -381,11 +405,10 @@ function AddPeopleDialog({
   const lang = i18n.language
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<string[]>([])
-  const add = useAdminAction((ids: string[]) => moveToDepartment(d.id, ids))
+  const add = useAdminAction((ids: string[]) => addToDepartment(d.id, ids))
   const words = query.trim().toLowerCase()
-  const names = new Map(departments.map((x) => [x.id, departmentLabel(x, lang)]))
   const outside = employees
-    .filter((e) => e.department?.id !== d.id)
+    .filter((e) => !allDepartments(e).some((x) => x.id === d.id))
     .sort((a, b) => a.displayName.localeCompare(b.displayName, lang))
   const shown = outside.filter((e) => !words || e.displayName.toLowerCase().includes(words) || e.email.toLowerCase().includes(words))
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
@@ -432,7 +455,7 @@ function AddPeopleDialog({
           <ul className="dept-people">
             {shown.map((e) => {
               const on = picked.includes(e.id)
-              const from = e.department ? names.get(e.department.id) : null
+              const now = departmentLabels(e, lang).join(t('chat.nameSeparator'))
               return (
                 <li key={e.id}>
                   <label className={on ? 'dept-person is-on' : 'dept-person'}>
@@ -441,7 +464,7 @@ function AddPeopleDialog({
                     <span className="dept-member-text">
                       <span className="dept-member-name name-clip">{e.displayName}</span>
                       <span className="dept-sub name-clip">
-                        {from ? t('admin.departments.nowIn', { name: from }) : t('admin.departments.noDepartment')}
+                        {now ? t('admin.departments.nowIn', { name: now }) : t('admin.departments.noDepartment')}
                         {' · '}
                         {e.email}
                       </span>

@@ -2,23 +2,22 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
-import { editEmployeeProfile, employeesKey, renameEmployee, useAdminAction, type Employee } from '../api/admin'
+import { editEmployeeProfile, employeesKey, renameEmployee, useAdminAction, useDepartments, type Employee } from '../api/admin'
 import { useOpenChat } from '../api/chats'
 import { conversationPath } from '../api/conversations'
 import { fieldError } from '../lib/errors'
 import { PHONE_MAX, validPhone } from '../profile/details'
 import { PersonAvatar } from '../chat/PersonAvatar'
 import { Button } from '../ui/Button'
-import { PickField } from '../ui/PickField'
 import { Dialog } from '../ui/Dialog'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { TextField } from '../ui/Field'
 import { Switch } from '../ui/Switch'
 import { ChatIcon, LockIcon, LogOutIcon, MailIcon } from '../ui/icons'
-import { departmentLabel } from '../profile/details'
+import { allDepartments, departmentLabel } from '../profile/details'
 import { formatDateTime } from '../lib/format'
 import { useAios } from '../api/aios'
-import { useDepartmentOptions } from './departments'
+import { DepartmentsField } from './DepartmentsField'
 import { DriveQuotaSection } from './DriveQuotaSection'
 import { EmployeeActivity } from './EmployeeActivity'
 import { StickerEditorSwitch } from './StickerEditorSwitch'
@@ -36,9 +35,12 @@ export type PanelAsk =
 
 type Field = 'displayName' | 'department' | 'phone'
 
+const joinIds = (ids: string[]) => ids.join(',')
+const splitIds = (text: string) => text.split(',').filter(Boolean)
+
 /**
  * 「管理」面板：一个员工的所有编辑都在这里（启用、停用在列表上）。
- * 资料（名字、部门、电话）一起保存；部门从现有的里选，也可以写新的；改邮箱、发链接、管理员、删照片、删除员工各自弹确认框。
+ * 资料（名字、部门、电话）一起保存；部门从现有的里选，可以选几个（DepartmentsField）；改邮箱、发链接、管理员、删照片、删除员工各自弹确认框。
  * 电脑上从右边滑出，手机上整屏。换人时用 key 重新挂载，表单从他现在的资料开始；
  * 没在改的格子跟着最新的资料走（别的管理员刚改了也不会拿旧的盖回去）。
  * inline（电脑上的名单加详情，2026-12 草图「管理 B」）：不弹出来，直接放在名单右边；上面是头像、名字、邮箱，
@@ -73,11 +75,15 @@ export function EmployeePanel({
   const active = e.status === 'active'
   // 超级管理员：别人不能在这里停用、删除、取消管理员、改他的邮箱（服务器也拒绝）；他自己改自己的邮箱可以
   const guarded = e.platformAdmin === true && !isMe
-  const departments = useDepartmentOptions()
+  const departments = useDepartments().data ?? []
   const followsAios = !!useAios().data?.link
-  // 部门按界面语言显示名字，交给服务器的也是这个名字（服务器认中文名、英文名）
-  const currentDepartment = departmentLabel(e.department, i18n.language)
-  const latest: Record<Field, string> = { displayName: e.displayName, department: currentDepartment, phone: e.phone ?? '' }
+  // 部门在表单里是选的部门 id 连成一串，第一个是主部门
+  const mine = allDepartments(e)
+  const latest: Record<Field, string> = { displayName: e.displayName, department: joinIds(mine.map((d) => d.id)), phone: e.phone ?? '' }
+  const departmentNames = (text: string) =>
+    splitIds(text)
+      .map((id) => departmentLabel([...departments, ...mine].find((d) => d.id === id), i18n.language))
+      .join(t('chat.nameSeparator'))
   // 正在改的格子：写了什么、开始改时是什么
   const [draft, setDraft] = useState<Partial<Record<Field, { text: string; base: string }>>>({})
   const form: Record<Field, string> = {
@@ -93,10 +99,10 @@ export function EmployeePanel({
   // 名字和资料卡是两个接口：只交改了的那个
   const save = useAdminAction(async (next: Record<Field, string>) => {
     const name = next.displayName.trim()
-    const profile = { department: next.department.trim(), phone: next.phone.trim() }
+    const phone = next.phone.trim()
     if (name !== latest.displayName) keep(await renameEmployee(e.id, name))
-    if (profile.department !== latest.department || profile.phone !== latest.phone) {
-      keep(await editEmployeeProfile(e.id, profile))
+    if (next.department !== latest.department || phone !== latest.phone) {
+      keep(await editEmployeeProfile(e.id, { departmentIds: splitIds(next.department), phone }))
     }
   })
   /** 存好了：交上去的格子不算在改了；存的时候又接着打的字留着 */
@@ -160,14 +166,15 @@ export function EmployeePanel({
             error={fieldError(save.error, 'displayName', t)}
             onChange={(ev) => edit('displayName', ev.target.value)}
           />
-          <PickField
+          <DepartmentsField
             label={t('admin.employees.department')}
-            value={form.department}
-            options={departments}
-            placeholder={t('admin.departments.none')}
+            value={splitIds(form.department)}
+            departments={[...departments, ...mine]}
+            // AIOS 已经删了的部门不再给选（ADR-0042）
+            options={departments.filter((d) => !d.aiosGone)}
             hint={followsAios ? t('admin.aios.employeeHint') : undefined}
-            error={fieldError(save.error, 'department', t)}
-            onChange={(department) => edit('department', department)}
+            error={fieldError(save.error, 'departmentIds', t)}
+            onChange={(ids) => edit('department', joinIds(ids))}
           />
           <TextField
             label={t('admin.employees.phone')}
@@ -195,7 +202,7 @@ export function EmployeePanel({
             <p className="field-hint" role="status">
               {t('admin.employees.changedMeanwhile', {
                 list: meanwhile
-                  .map((f) => t('admin.employees.changedField', { field: labels[f], value: latest[f] || t('admin.employees.emptyValue') }))
+                  .map((f) => t('admin.employees.changedField', { field: labels[f], value: (f === 'department' ? departmentNames(latest[f]) : latest[f]) || t('admin.employees.emptyValue') }))
                   .join(t('chat.nameSeparator')),
               })}
             </p>

@@ -22,8 +22,9 @@ export interface Me {
   /** 头像照片地址（带版本号，换了照片地址就变）；没有照片是 null */
   avatarUrl: string | null
   /** 发送已读回执（默认开，老服务器没有这个字段就当开着）：关了别人看不到我读没读，我也看不到别人的 */
-  /** 资料卡：部门由管理员定，电话自己填；没填是 null（老服务器没有这几个字段） */
+  /** 资料卡：部门由管理员定，电话自己填；没填是 null（老服务器没有这几个字段）。departments 见 ProfileDetails */
   department?: Department | null
+  departments?: Department[]
   phone?: string | null
   /** 还在用管理员发的临时密码：先换成自己的密码才能用别的功能（老服务器没有这个字段就当不用） */
   mustChangePassword?: boolean
@@ -45,7 +46,10 @@ export interface Department {
 }
 
 export interface ProfileDetails {
+  /** 主部门：名字旁边显示的那个 */
   department?: Department | null
+  /** 他在的所有部门，主部门在第一个；用 profile/details.ts 的 allDepartments 读 */
+  departments?: Department[]
   phone?: string | null
 }
 
@@ -79,8 +83,9 @@ export interface Member {
   joinedAt: string
   /** 头像照片地址；没有照片是 null */
   avatarUrl: string | null
-  /** 资料卡上的部门（中英文名，ADR-0026）；没填是 null，老服务器没有这个字段 */
+  /** 资料卡上的主部门（中英文名，ADR-0026）；没填是 null，老服务器没有这个字段。departments 是他在的所有部门 */
   department?: Department | null
+  departments?: Department[]
 }
 
 /** self：「我的笔记」，跟自己聊天，只有自己一个成员 */

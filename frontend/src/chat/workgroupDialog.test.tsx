@@ -33,7 +33,8 @@ const members = [
   member('boss', '老板', null),
   member('amy', 'Amy', marketing),
   member('ben', 'Ben', it_),
-  member('dan', 'Dan', marketing),
+  // 主部门是信息部，也在市场部：两个部门都算他
+  { ...member('dan', 'Dan', it_), departments: [it_, marketing] },
   // 在团队里但不在这个频道：也能选，标上「不在频道」
   member('eve', 'Eve', marketing),
 ]

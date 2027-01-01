@@ -6,7 +6,7 @@ import type { PinnedMessage } from '../api/types'
 import { usePeople } from '../api/users'
 import { useStartCall } from '../calls/useStartCall'
 import { errorMessage } from '../lib/errors'
-import { departmentLabel, telHref } from '../profile/details'
+import { departmentLabels, telHref } from '../profile/details'
 import { Avatar } from '../ui/Avatar'
 import { BuildingIcon, DownloadIcon, FileIcon, MailIcon, PhoneIcon, PinIcon, VideoIcon } from '../ui/icons'
 import type { SharedFile } from './detailsPanelState'
@@ -30,7 +30,7 @@ export function DmProfile({ userId, conversationId, onOpenCard }: { userId: stri
   const call = useStartCall()
   if (!person) return <p className="details-empty">{t('common.loading')}</p>
   const inactive = person.active === false
-  const dept = departmentLabel(person.department, i18n.language)
+  const dept = departmentLabels(person, i18n.language).join(t('chat.nameSeparator'))
   const phone = inactive ? null : person.phone
   return (
     <section className="details-section details-profile">

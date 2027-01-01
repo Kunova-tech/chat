@@ -41,8 +41,8 @@ class DepartmentController {
         }
     }
 
-    /** 要放进这个部门的员工，一次最多 500 个。 */
-    record MembersRequest(@NotNull @Size(min = 1, max = 500) List<@NotNull UUID> userIds) {
+    /** 要放进这个部门的员工，一次最多 500 个。from 是从哪个部门移过来，不交是只加进来、原来的部门都还在。 */
+    record MembersRequest(@NotNull @Size(min = 1, max = 500) List<@NotNull UUID> userIds, UUID from) {
     }
 
     private final DepartmentService departments;
@@ -70,11 +70,18 @@ class DepartmentController {
         return departments.update(user.id(), departmentId(id), body.nameZh(), body.nameEn(), body.icon());
     }
 
-    /** 加人、分配没有部门的人、从别的部门移过来：都是把人放进这个部门。 */
+    /** 加人（原来的部门还在）、分配没有部门的人、从别的部门移过来（带 from）：都是把人放进这个部门。 */
     @PostMapping("/api/admin/departments/{id}/members")
     DepartmentRepository.Row members(@AuthenticationPrincipal CurrentUser user, @PathVariable String id,
                                      @Valid @RequestBody MembersRequest body) {
-        return admin.moveToDepartment(user.id(), departmentId(id), body.userIds());
+        return admin.putInDepartment(user.id(), departmentId(id), body.userIds(), body.from());
+    }
+
+    /** 移出这个部门，别的部门还在。 */
+    @DeleteMapping("/api/admin/departments/{id}/members/{userId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void removeMember(@AuthenticationPrincipal CurrentUser user, @PathVariable String id, @PathVariable String userId) {
+        admin.removeFromDepartment(user.id(), departmentId(id), AdminController.employeeId(userId));
     }
 
     @DeleteMapping("/api/admin/departments/{id}")

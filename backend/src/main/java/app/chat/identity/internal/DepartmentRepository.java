@@ -23,6 +23,10 @@ class DepartmentRepository {
      */
     record Row(UUID id, String nameZh, String nameEn, String icon, int memberCount, String aiosId, boolean aiosGone,
                String aiosCompany) {
+
+        Row withoutEnglish() {
+            return new Row(id, nameZh, null, icon, memberCount, aiosId, aiosGone, aiosCompany);
+        }
     }
 
     private final JdbcClient jdbc;
@@ -39,8 +43,9 @@ class DepartmentRepository {
     /** 部门里在职的人（能登录、没停用），按名字排。 */
     List<UUID> activeMemberIds(UUID id) {
         return jdbc.sql("""
-                SELECT id FROM users WHERE department_id = :id AND status = 'active'
-                 ORDER BY lower(display_name), id
+                SELECT u.id FROM department_people p JOIN users u ON u.id = p.user_id
+                 WHERE p.department_id = :id AND u.status = 'active'
+                 ORDER BY lower(u.display_name), u.id
                 """)
             .param("id", id).query(UUID.class).list();
     }
@@ -49,8 +54,8 @@ class DepartmentRepository {
     List<Row> list(UUID companyId) {
         return jdbc.sql("""
                 SELECT d.id, d.name_zh, d.name_en, d.icon, d.aios_id, d.aios_gone_at IS NOT NULL AS aios_gone, d.aios_company,
-                       (SELECT count(*) FROM users u
-                         WHERE u.department_id = d.id AND u.status IN ('active', 'disabled')) AS members
+                       (SELECT count(*) FROM department_people p JOIN users u ON u.id = p.user_id
+                         WHERE p.department_id = d.id AND u.status IN ('active', 'disabled')) AS members
                   FROM departments d
                  WHERE d.company_id = :company
                  ORDER BY lower(coalesce(d.name_zh, d.name_en)), d.id
@@ -170,7 +175,10 @@ class DepartmentRepository {
 
     /** 部门里的人：能用的和停用的员工 id（改名后给他们推新的部门名）。 */
     List<UUID> memberIds(UUID id) {
-        return jdbc.sql("SELECT id FROM users WHERE department_id = :id AND status IN ('active', 'disabled')")
+        return jdbc.sql("""
+                SELECT u.id FROM department_people p JOIN users u ON u.id = p.user_id
+                 WHERE p.department_id = :id AND u.status IN ('active', 'disabled')
+                """)
             .param("id", id)
             .query(UUID.class)
             .list();
@@ -179,6 +187,12 @@ class DepartmentRepository {
     /** 删掉的员工身上还挂着这个部门：删部门前先摘掉（删掉的人不显示部门）。 */
     void detachDeletedUsers(UUID id) {
         jdbc.sql("UPDATE users SET department_id = NULL WHERE department_id = :id AND status NOT IN ('active', 'disabled')")
+            .param("id", id)
+            .update();
+        jdbc.sql("""
+                DELETE FROM user_more_departments m USING users u
+                 WHERE u.id = m.user_id AND m.department_id = :id AND u.status NOT IN ('active', 'disabled')
+                """)
             .param("id", id)
             .update();
     }

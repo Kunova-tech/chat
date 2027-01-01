@@ -19,7 +19,7 @@ class DirectoryController {
 
     /** active 总是 true（这里只给在职的），和按 id 查人（conversation 模块的 PeopleController）的结果同一种样子 */
     record Colleague(UUID id, String displayName, String email, String avatarUrl, boolean active, Department department,
-                     String phone) {
+                     List<Department> departments, String phone) {
     }
 
     private final UserDirectory directory;
@@ -39,7 +39,7 @@ class DirectoryController {
             .filter(found -> !found.id().equals(user.id()))
             .limit(size)
             .map(found -> new Colleague(found.id(), found.displayName(), found.email(), found.avatarUrl(), true,
-                found.department(), found.phone()))
+                found.department(), found.departments(), found.phone()))
             .toList();
     }
 }

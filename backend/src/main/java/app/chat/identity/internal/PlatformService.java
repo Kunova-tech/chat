@@ -429,7 +429,7 @@ class PlatformService {
         var newPhone = Dtos.emptyToNull(phone);
         var newDepartment = departments.resolve(companyId, department);
         if (newPhone != null || newDepartment != null) {
-            users.updateProfile(id, newDepartment, newPhone);
+            users.updateProfile(id, newDepartment == null ? List.of() : List.of(newDepartment), newPhone);
         }
         actions.record(companyId, actorId, id, "add_company_admin");
         return users.findById(id).orElseThrow();

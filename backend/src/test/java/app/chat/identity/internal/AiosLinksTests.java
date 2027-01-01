@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +33,9 @@ class AiosLinksTests extends IntegrationTest {
     private String group;
     private String companyId;
     private ApiClient admin;
+    private UUID bossId;
+    /** start 刚连上、还没照对照表改时的部门 */
+    private Map<String, String> matchedByName;
 
     @BeforeEach
     void company() {
@@ -42,8 +46,15 @@ class AiosLinksTests extends IntegrationTest {
         var id = accounts.elsewhere(code, email, "Boss");
         accounts.makeSuperadmin(id);
         accounts.makePlatformAdmin(id);
+        bossId = id;
         companyId = accounts.companyOf(id).toString();
         admin = signedIn(email);
+    }
+
+    /** 共用的库：不留超级管理员，AdminBootstrapTests 要看到一个都没有（上次没过的类会排到它前面跑）。 */
+    @AfterEach
+    void noSuperAdminLeftBehind() {
+        jdbc.sql("UPDATE users SET platform_admin = false WHERE id = :id").param("id", bossId).update();
     }
 
     @Test
@@ -58,10 +69,11 @@ class AiosLinksTests extends IntegrationTest {
         expect(admin.get("/api/admin/aios/departments"), 409, "aios_not_linked");
         expect(match(Map.of(tech, "1")), 409, "aios_not_linked");
 
-        // 只对了技术部；财务部没选，但和 AIOS 的同名（大小写不同也算），自动对上
-        var started = start(Map.of(tech, "1"));
+        // 财务部和 AIOS 的同名（大小写不同也算），连上就自动对上；技术部名字不一样，在对照表里对
+        var started = start(Map.of(tech, "1", finance, "2"));
         assertThat(started.status()).as(started.body()).isEqualTo(200);
         assertThat(started.json().path("link").path("entityName").asString()).isEqualTo("Holdings");
+        assertThat(matchedByName).containsEntry("account department", "财务部/2").containsEntry("TECHNOLOGY DEPARTMENT", "技术部/-");
         assertThat(started.json().path("page").asString()).endsWith("/system/core/organization");
         var catalog = admin.get("/api/admin/aios/departments");
         assertThat(catalog.status()).as(catalog.body()).isEqualTo(200);
@@ -134,7 +146,8 @@ class AiosLinksTests extends IntegrationTest {
         aios(dept("3", "Other"));
         links.syncAll();
         var id = worker.get("/api/me").json().path("id").asString();
-        assertThat(admin.post("/api/admin/departments/" + other + "/members", Map.of("userIds", List.of(id))).status()).isEqualTo(200);
+        assertThat(admin.post("/api/admin/departments/" + other + "/members", Map.of("userIds", List.of(id), "from", full)).status())
+            .isEqualTo(200);
         links.syncAll();
         assertThat(names()).containsOnlyKeys("Other");
     }
@@ -200,6 +213,32 @@ class AiosLinksTests extends IntegrationTest {
         assertThat(names()).containsOnlyKeys("One", "Two");
         assertThat(admin.delete("/api/admin/departments/" + a).status()).isEqualTo(204);
         create(null, "Back in chat");
+    }
+
+    /** 对错了的放回「只在 chat」：它的英文名已经是 AIOS 的了，不能因为同名又自动对回去 */
+    @Test
+    void aWrongMatchCanBeTakenBack() throws Exception {
+        var hall = create("前厅部", "Front Of House");
+        var worker = workerIn("前厅部");
+        aios(dept("1", "Research"), dept("2", "Kitchen"));
+        start(Map.of(hall, "1"));
+        assertThat(rowOf(hall).path("nameEn").asString()).isEqualTo("Research");
+
+        try (var mine = StompTestClient.connect(port, worker)) {
+            assertThat(match(Map.of()).status()).isEqualTo(200);
+            assertThat(mine.withinOneSecond("me.updated")).isNotNull();
+        }
+        // AIOS 的名字还给 AIOS 那个部门，人留在原来的部门里
+        assertThat(rowOf(hall).path("aiosId").isNull()).isTrue();
+        assertThat(rowOf(hall).path("nameEn").isNull()).isTrue();
+        assertThat(rowOf(hall).path("memberCount").asInt()).isEqualTo(1);
+        assertThat(names()).containsEntry("Research", "-/1").containsEntry("Kitchen", "-/2");
+
+        var edited = admin.put("/api/admin/departments/" + hall, Map.of("nameZh", "前厅部", "nameEn", "Front Of House"));
+        assertThat(edited.status()).as(edited.body()).isEqualTo(200);
+        links.syncAll();
+        assertThat(names()).containsExactlyInAnyOrderEntriesOf(
+            Map.of("Front Of House", "前厅部/-", "Research", "-/1", "Kitchen", "-/2"));
     }
 
     @Test
@@ -288,6 +327,7 @@ class AiosLinksTests extends IntegrationTest {
             var linked = admin.put("/api/platform/companies/" + companyId + "/aios", Map.of("entityId", group));
             assertThat(linked.status()).as(linked.body()).isEqualTo(200);
             assertThat(linked.json().path("aios").path("entityName").asString()).isEqualTo("Holdings");
+            matchedByName = new TreeMap<>(names());
         }
         return match(matches);
     }

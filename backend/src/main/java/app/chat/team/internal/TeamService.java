@@ -165,7 +165,7 @@ class TeamService {
                 person == null ? "" : person.displayName(),
                 showEmail && person != null ? person.email() : null,
                 row.role().value(), row.joinedAt(), person == null ? null : person.avatarUrl(),
-                person == null ? null : person.department());
+                person == null ? null : person.department(), person == null ? List.of() : person.departments());
         }).toList();
     }
 

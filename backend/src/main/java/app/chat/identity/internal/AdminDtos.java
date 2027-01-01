@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /** 管理后台接口的请求和响应，字段和 docs/api/openapi.yaml 一致。 */
@@ -19,19 +20,21 @@ final class AdminDtos {
      * 员工列表的一行（能用的和停用的，不含等审核和被拒的）。email 也是他登录用的；
      * status 是 active 或 disabled；lastSignInAt 为空表示还没登录过；
      * passwordSet 为假表示还没换成自己的密码（还在用临时密码，或者老账号从没设过密码）；avatarUrl 是头像照片的地址，没有照片时为空。
-     * department 是部门（中英文名），phone 是电话，没填时为空。
+     * department 是主部门（中英文名），departments 是他在的所有部门（主部门在第一个），phone 是电话，没填时为空。
      * platformAdmin 为真是超级管理员（ADR-0025）：公司管理员不能停用、删除他，不能取消他的管理员，不能改他的邮箱。
      */
     record Employee(UUID id, String displayName, String email, String status, boolean superadmin,
                     boolean passwordSet, Instant lastSignInAt, Instant createdAt, String avatarUrl,
-                    Department department, String phone, boolean platformAdmin) {
+                    Department department, List<Department> departments, String phone, boolean platformAdmin) {
     }
 
     /**
-     * 管理员改资料卡：两项一起交，不填或空白是清空。先去掉前后空格；部门最多 64 字、不能有控制字符，
-     * 电话规则同自己改（Dtos.PHONE_RULE）。
+     * 管理员改资料卡：两项一起交，不填或空白是清空。先去掉前后空格；电话规则同自己改（Dtos.PHONE_RULE）。
+     * 部门交 departmentIds：他在的所有部门，第一个是主部门，空的是不在任何部门。
+     * 没交 departmentIds 的是以前的页面，只认得一个部门，交的是部门名 department（最多 64 字、不能有控制字符）：换掉主部门，别的部门留着。
      */
     record ProfileRequest(
+        @Size(max = 50) List<@NotNull UUID> departmentIds,
         @Size(max = 64) @Pattern(regexp = Dtos.NO_CONTROL_CHARS) String department,
         @Size(max = 32) @Pattern(regexp = Dtos.PHONE_RULE) String phone) {
 
