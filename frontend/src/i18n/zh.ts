@@ -1689,6 +1689,13 @@ export const zh = {
     download: '下载',
     // 视频播放的是服务器转的小一点的版本，下载的是原片
     downloadOriginalVideo: '下载原视频（{{size}}）',
+    downloadOriginalVideoUntil: '下载原视频（{{size}}，留到 {{date}}）',
+    downloadOriginalPhotoUntil: '下载原图（{{size}}，留到 {{date}}）',
+    downloadCompressedVideo: '下载视频（压缩版，{{size}}）',
+    downloadCompressedPhoto: '下载图片（压缩版，{{size}}）',
+    sendOriginal: '原片',
+    sendOriginalPhoto: '原图',
+    originalHint: '勾上就一直保留；不勾的话，7 天后只留压缩版',
     openImage: '查看大图：{{name}}',
     imageViewer: '图片和视频',
     imageCount: '第 {{n}} 个，共 {{total}} 个',

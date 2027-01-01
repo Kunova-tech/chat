@@ -19,6 +19,8 @@ export interface PendingMessage {
   fileQuote?: FileQuote
   /** 「问 Head」带着的工作 */
   workCard?: WorkCard
+  /** 勾了「原图」：附件的原片一直留着 */
+  keepOriginals?: boolean
   createdAt: string
   /** sending：在发或者等网络恢复后自动重发；failed：服务器拒绝了，要用户处理 */
   status: 'sending' | 'failed'

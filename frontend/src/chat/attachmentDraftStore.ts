@@ -23,6 +23,8 @@ export interface StoredDraft {
   /** 剪过的视频：怎么剪的、剪之前传好的原片（AttachmentDraft 里的同名字段） */
   videoEdit?: VideoEdit
   source?: Attachment
+  /** 勾了「原图」 */
+  original?: boolean
   /** 已经点了发送、在等上传的那条消息（StoredQueuedSend.id）；刷新后和那条的字一起放回输入框 */
   queueId?: string
 }

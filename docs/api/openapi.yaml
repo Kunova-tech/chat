@@ -2489,6 +2489,10 @@ paths:
                   description: |
                     先用 POST /api/conversations/{id}/attachments 传好的附件，按顺序显示。只能用自己在这个会话里传的、
                     还没发出去的附件，否则 400 invalid_attachment
+                keepOriginals:
+                  type: boolean
+                  default: false
+                  description: 「原图」：这条消息里图片、视频的原片一直留着。不写就是压缩版做好 7 天后只留压缩版（ADR-0045）
                 stickerId:
                   type: string
                   format: uuid
@@ -7115,6 +7119,8 @@ components:
         version: { type: integer, description: 第几版。在线编辑、恢复过就大于 1（ADR-0039），上面的 size 等都是最新这一版的 }
         editedBy: { type: string, format: uuid, description: 最新这一版谁改的；没改过没有 }
         editedAt: { type: string, format: date-time, description: 最新这一版什么时候存的；没改过没有 }
+        originalUntil: { type: string, format: date-time, description: 图片、视频的原片留到什么时候，之后只留压缩版（ADR-0045）；没有期限时没有这一项 }
+        compressed: { type: boolean, description: 原片已经换成压缩版了，size、mimeType、下载到的都是压缩版 }
 
     FileHistory:
       type: object

@@ -550,12 +550,12 @@ class AttachmentService implements MessageAttachments {
     // ---- MessageAttachments ----
 
     @Override
-    public void attach(UUID messageId, UUID conversationId, UUID senderId, List<UUID> attachmentIds) {
+    public void attach(UUID messageId, UUID conversationId, UUID senderId, List<UUID> attachmentIds, boolean keepOriginals) {
         if (attachmentIds.size() > MAX_PER_MESSAGE) {
             throw invalidAttachment();
         }
         for (int i = 0; i < attachmentIds.size(); i++) {
-            if (!attachments.claim(attachmentIds.get(i), messageId, conversationId, senderId, i)) {
+            if (!attachments.claim(attachmentIds.get(i), messageId, conversationId, senderId, i, keepOriginals)) {
                 throw invalidAttachment();
             }
         }
@@ -590,6 +590,7 @@ class AttachmentService implements MessageAttachments {
                 attachments.insertAttached(new AttachmentRow(id, teamId, toConversationId, toMessageId,
                     uploaderId, key, thumbKey, source.fileName(), source.mimeType(), source.size(), source.width(),
                     source.height(), source.durationMs(), source.waveform(), source.videoMs(), source.round(), Instant.now()), i);
+                attachments.inheritOriginal(source.id(), id);
                 // 视频的播放版、图片的屏幕版跟着原来的：转好的也复制一份；还在排队的新的这条也排上（不等原来那条）
                 var play = attachments.play(source.id());
                 if (play.ready()) {
@@ -781,7 +782,8 @@ class AttachmentService implements MessageAttachments {
     private static Attachment view(AttachmentRow row) {
         return new Attachment(row.id(), row.fileName(), row.mimeType(), row.size(), row.width(), row.height(),
             row.image(), row.thumbKey() != null || row.image(), row.durationMs(), row.waveform(), row.videoMs(),
-            row.round(), row.version(), row.version() == 1 ? null : row.editedBy(), row.editedAt());
+            row.round(), row.version(), row.version() == 1 ? null : row.editedBy(), row.editedAt(), row.compressed(),
+            row.originalUntil());
     }
 
     /** 浏览器录音的几种格式，按文件开头认：webm（Chrome、Edge、安卓）、ogg（Firefox）、mp4（Safari、iPhone） */

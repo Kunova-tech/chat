@@ -429,6 +429,8 @@ export interface Outgoing {
   fileQuote?: { attachmentId: string; version?: number; page?: number; sheet?: string; cell?: string }
   /** 「问 Head」带着的那项工作，规矩和 fileQuote 一样 */
   workCard?: WorkCard
+  /** 「原图」：图片、视频的原片一直留着；不写就是压缩版做好 7 天后只留压缩版（ADR-0045） */
+  keepOriginals?: boolean
 }
 
 /** 输入框里贴了网址：服务器去抓网页，拿到了是卡片，拿不到是 null（204） */

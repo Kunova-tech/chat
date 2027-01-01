@@ -20,14 +20,14 @@ class AttachmentRepository {
     record AttachmentRow(UUID id, UUID teamId, UUID conversationId, UUID messageId, UUID uploaderId, String objectKey,
                          String thumbKey, String fileName, String mimeType, long size, Integer width, Integer height,
                          Integer durationMs, String waveform, Integer videoMs, boolean round, Instant createdAt,
-                         int version, UUID editedBy, Instant editedAt) {
+                         int version, UUID editedBy, Instant editedAt, boolean compressed, Instant originalUntil) {
 
         /** 刚传上来的：第一版 */
         AttachmentRow(UUID id, UUID teamId, UUID conversationId, UUID messageId, UUID uploaderId, String objectKey,
                       String thumbKey, String fileName, String mimeType, long size, Integer width, Integer height,
                       Integer durationMs, String waveform, Integer videoMs, boolean round, Instant createdAt) {
             this(id, teamId, conversationId, messageId, uploaderId, objectKey, thumbKey, fileName, mimeType, size, width,
-                height, durationMs, waveform, videoMs, round, createdAt, 1, null, null);
+                height, durationMs, waveform, videoMs, round, createdAt, 1, null, null, false, null);
         }
 
         /** 这一版是谁弄的（改的人；第一版是发的人；账号没了是 null）、什么时候 */
@@ -43,7 +43,7 @@ class AttachmentRepository {
         AttachmentRow at(VersionRow old) {
             return new AttachmentRow(id, teamId, conversationId, messageId, uploaderId, old.objectKey(), null, fileName,
                 mimeType, old.size(), null, null, null, null, null, false, createdAt, old.number(), old.createdBy(),
-                old.createdAt());
+                old.createdAt(), false, null);
         }
 
         boolean image() {
@@ -64,7 +64,7 @@ class AttachmentRepository {
     private static final String SELECT = """
         SELECT id, team_id, conversation_id, message_id, uploader_id, object_key, thumb_key, file_name, mime_type,
                size_bytes, width, height, duration_ms, waveform, video_ms, round, created_at,
-               version, edited_by, edited_at
+               version, edited_by, edited_at, compressed, original_until
         FROM attachments
         """;
 
@@ -110,14 +110,15 @@ class AttachmentRepository {
         return jdbc.sql(SELECT + " WHERE id = :id").param("id", id).query(AttachmentRepository::map).optional();
     }
 
-    /** 挂到消息上：只有这个人在这个会话里上传、还没挂过的才行。返回是否挂上了 */
-    boolean claim(UUID id, UUID messageId, UUID conversationId, UUID uploaderId, int position) {
+    /** 挂到消息上：只有这个人在这个会话里上传、还没挂过的才行。keepOriginal 是勾了「原图」。返回是否挂上了 */
+    boolean claim(UUID id, UUID messageId, UUID conversationId, UUID uploaderId, int position, boolean keepOriginal) {
         return jdbc.sql("""
-                UPDATE attachments SET message_id = :m, position = :p
+                UPDATE attachments SET message_id = :m, position = :p, keep_original = :keep,
+                                       original_until = CASE WHEN :keep THEN NULL ELSE original_until END
                 WHERE id = :id AND conversation_id = :c AND uploader_id = :u AND message_id IS NULL
                 """)
             .param("id", id).param("m", messageId).param("p", position).param("c", conversationId)
-            .param("u", uploaderId)
+            .param("u", uploaderId).param("keep", keepOriginal)
             .update() == 1;
     }
 
@@ -309,14 +310,79 @@ class AttachmentRepository {
             .optional();
     }
 
-    /** 转好了：记下播放版。附件在转的时候被删了（或者不在排队了）返回 false，调用方删掉播放版的文件 */
+    /** 转好了：记下播放版，原片从现在起再留 7 天（勾了「原图」的一直留）。附件在转的时候被删了（或者不在排队了）返回 false，调用方删掉播放版的文件 */
     boolean finishPlay(UUID id, String key, long size) {
         return jdbc.sql("""
-                UPDATE attachments SET play_key = :key, play_size = :size, play_state = 'done'
+                UPDATE attachments SET play_key = :key, play_size = :size, play_state = 'done',
+                                       original_until = CASE WHEN keep_original THEN NULL ELSE now() + make_interval(days => :days) END
                 WHERE id = :id AND play_state = 'pending'
                 """)
-            .param("id", id).param("key", key).param("size", size)
+            .param("id", id).param("key", key).param("size", size).param("days", KEEP_ORIGINAL_DAYS)
             .update() == 1;
+    }
+
+    // ---- 原片到期换成压缩版（Originals，ADR-0045）----
+
+    /** 压缩版做好以后，原片再留几天：压坏了、有人要原片还来得及 */
+    static final int KEEP_ORIGINAL_DAYS = 7;
+
+    /** 原片到期了的一个附件 */
+    record DueOriginal(UUID id, UUID messageId, long size, String playKey, long playSize) {
+    }
+
+    List<DueOriginal> originalsDue(int limit) {
+        return jdbc.sql("""
+                SELECT id, message_id, size_bytes, play_key, play_size FROM attachments
+                WHERE original_until < now() AND message_id IS NOT NULL AND play_state = 'done' AND play_key IS NOT NULL
+                ORDER BY original_until LIMIT :limit
+                """)
+            .param("limit", limit)
+            .query((rs, i) -> new DueOriginal(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getLong(3),
+                rs.getString(4), rs.getLong(5)))
+            .list();
+    }
+
+    /** 这个的原片不删了 */
+    void keepOriginal(UUID id) {
+        jdbc.sql("UPDATE attachments SET keep_original = true, original_until = NULL WHERE id = :id").param("id", id).update();
+    }
+
+    /**
+     * 原片换成压缩版：文件、大小、类型、名字的后缀都跟着换，图片的宽高按比例缩（最长边 2560）。
+     * 返回要从硬盘上删的原片；已经不用换了是空的
+     */
+    List<String> dropOriginal(UUID id) {
+        return jdbc.sql("""
+                WITH old AS (
+                    SELECT id, object_key, mime_type LIKE 'image/%' AS image,
+                           least(1.0, :side / greatest(width, height, 1)::numeric) AS ratio
+                    FROM attachments
+                    WHERE id = :id AND original_until < now() AND play_state = 'done' AND play_key IS NOT NULL
+                    FOR UPDATE
+                )
+                UPDATE attachments a
+                SET object_key = a.play_key, size_bytes = a.play_size, compressed = true, original_until = NULL,
+                    play_key = NULL, play_size = NULL, play_state = 'skipped',
+                    mime_type = CASE WHEN old.image THEN 'image/jpeg' ELSE 'video/mp4' END,
+                    file_name = CASE WHEN a.file_name ~* CASE WHEN old.image THEN '[.]jpe?g$' ELSE '[.]mp4$' END THEN a.file_name
+                                     ELSE left(regexp_replace(a.file_name, '[.][^.]*$', ''), 250)
+                                          || CASE WHEN old.image THEN '.jpg' ELSE '.mp4' END END,
+                    width = CASE WHEN old.image THEN round(a.width * old.ratio)::int ELSE a.width END,
+                    height = CASE WHEN old.image THEN round(a.height * old.ratio)::int ELSE a.height END
+                FROM old WHERE a.id = old.id
+                RETURNING old.object_key
+                """)
+            .param("id", id).param("side", ImageViews.LONG_SIDE).query(String.class).list();
+    }
+
+    /** 转发出去的：要不要留原片、留到什么时候、是不是已经换过了，都跟着原来那个 */
+    void inheritOriginal(UUID from, UUID to) {
+        jdbc.sql("""
+                UPDATE attachments t
+                SET keep_original = s.keep_original, original_until = s.original_until, compressed = s.compressed
+                FROM attachments s WHERE s.id = :from AND t.id = :to
+                """)
+            .param("from", from).param("to", to).update();
     }
 
     /** 不用转（skipped）或者转不出来（failed） */
@@ -360,7 +426,8 @@ class AttachmentRepository {
         return jdbc.sql("""
                 SELECT a.id, a.team_id, a.conversation_id, a.message_id, a.uploader_id, a.object_key, a.thumb_key,
                        a.file_name, a.mime_type, a.size_bytes, a.width, a.height, a.duration_ms, a.waveform,
-                       a.video_ms, a.round, a.created_at, a.version, a.edited_by, a.edited_at, m.seq, m.sender_id, m.created_at AS sent_at
+                       a.video_ms, a.round, a.created_at, a.version, a.edited_by, a.edited_at, a.compressed,
+                       a.original_until, m.seq, m.sender_id, m.created_at AS sent_at
                 """ + SHARED_FROM + query.kind().sql + """
                   AND (CAST(:sender AS uuid) IS NULL OR m.sender_id = :sender)
                   AND (CAST(:cursor AS bigint) IS NULL OR m.seq %s :cursor)
@@ -447,7 +514,9 @@ class AttachmentRepository {
             rs.getObject("created_at", OffsetDateTime.class).toInstant(),
             rs.getInt("version"),
             rs.getObject("edited_by", UUID.class),
-            instant(rs.getObject("edited_at", OffsetDateTime.class)));
+            instant(rs.getObject("edited_at", OffsetDateTime.class)),
+            rs.getBoolean("compressed"),
+            instant(rs.getObject("original_until", OffsetDateTime.class)));
     }
 
     private static Instant instant(OffsetDateTime at) {

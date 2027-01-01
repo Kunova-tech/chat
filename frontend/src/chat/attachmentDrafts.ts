@@ -43,6 +43,8 @@ export interface AttachmentDraft {
   source?: Attachment
   /** 服务器正在剪（status 还是 uploading） */
   processing?: boolean
+  /** 勾了「原图」（chat/KeepOriginal.tsx）：原片一直留着，不在 7 天后换成压缩版。整条消息一起算，有一个是就都是 */
+  original?: boolean
 }
 
 /** 点发送那一刻输入框里的东西 */
@@ -83,6 +85,12 @@ export const isShownQueued = (q: QueuedSend) => q.state === 'waiting' || q.state
 export const isVideoDraft = (d: Pick<AttachmentDraft, 'type' | 'previewUrl'>) => d.type.startsWith('video/') && !!d.previewUrl
 /** 有本地预览、发之前能整屏放大看的照片，chat/DraftPhotoViewer.tsx 画 */
 export const isPhotoDraft = (d: Pick<AttachmentDraft, 'type' | 'previewUrl'>) => d.type.startsWith('image/') && !!d.previewUrl
+
+/** 小于这个的图片服务器不做压缩版（后端 ImageViews.MIN_BYTES），原图本来就一直留着 */
+const COMPRESSED_FROM = 512 * 1024
+/** 服务器会做压缩版、过几天只留压缩版的：视频，和不太小的 JPEG、PNG。才有「原图」可选 */
+export const hasCompressedCopy = (d: Pick<AttachmentDraft, 'type' | 'size'>) =>
+  d.type.startsWith('video/') || (/^image\/(jpeg|png)$/.test(d.type) && d.size >= COMPRESSED_FROM)
 
 interface State {
   byConversation: Record<string, AttachmentDraft[]>
@@ -174,6 +182,7 @@ function persist(conversationId: string) {
         uploadedAt: d.source || d.status === 'done' ? uploadedAt.get(d.key) : undefined,
         ...(d.videoEdit ? { videoEdit: d.videoEdit } : {}),
         ...(d.source ? { source: d.source } : {}),
+        ...(d.original ? { original: true } : {}),
         ...(queueId ? { queueId } : {}),
       }
     })
@@ -239,6 +248,7 @@ export function restoreAttachmentDrafts(userId: string): Promise<void> {
             attachment: ok ? d.attachment : undefined,
             videoEdit: d.videoEdit,
             source: recent ? d.source : undefined,
+            original: d.original,
           }
           return [draft, d.queueId !== undefined && metaIds.has(d.queueId) ? d.queueId : undefined]
         })
@@ -315,6 +325,8 @@ export function addFiles(conversationId: string, picked: Iterable<File | ShellFi
       previewUrl: localPreview(file),
       status: 'uploading',
       progress: 0,
+      // 已经勾了「原图」，后面再加的也是
+      ...(list.some((d) => d.original) ? { original: true } : {}),
     }
     files.set(draft.key, file)
     list.splice(insertAt++, 0, draft)
@@ -450,6 +462,12 @@ export function setVideoEdit(conversationId: string, key: string, edit: VideoEdi
   else persist(conversationId)
 }
 
+/** 「原图」勾上、去掉：输入框里的一起变 */
+export function setKeepOriginal(conversationId: string, original: boolean) {
+  useAttachmentDrafts.getState().set(conversationId, drafts(conversationId).map((d) => ({ ...d, original })))
+  persist(conversationId)
+}
+
 /** 草稿对应的本地文件（编辑图片时要用原文件）。已经发出去或移除了返回 undefined */
 export function draftFile(key: string): File | undefined {
   const file = files.get(key)
@@ -547,6 +565,7 @@ function post(conversationId: string, message: OutgoingDraft, list: AttachmentDr
     ...(message.noLinkPreview ? { linkPreview: false } : {}),
     ...(message.fileQuote ? { fileQuote: message.fileQuote } : {}),
     ...(message.workCard ? { workCard: message.workCard } : {}),
+    ...(list.some((d) => d.original) ? { keepOriginals: true } : {}),
   }
   const clientMsgId = queued
     ? (send(conversationId, outgoing, { clientMsgId: queued.id, createdAt: queued.createdAt }), queued.id)

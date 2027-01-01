@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { Attachment } from '../api/types'
@@ -45,6 +45,8 @@ export interface SendPreview {
   enterSends: boolean
   /** 打开时光标就在说明框里，贴完图能直接打字；手机上不放（会弹键盘），焦点先在关闭上 */
   focusCaption: boolean
+  /** 发送键那一排的选项（「原图」） */
+  options?: ReactNode
   /** 在回复哪条（编辑别人的图时自动引用原消息）：说明框上面一条，能取消 */
   reply?: { title: string; text: string; onCancel: () => void }
 }
@@ -305,6 +307,7 @@ function PreviewFooter({ drafts, info, preview }: { drafts: AttachmentDraft[]; i
             </li>
           )}
         </ul>
+        {preview.options}
         <button type="button" className="send-preview-send" aria-label={t('chat.send')} title={t('chat.send')}
           disabled={!preview.canSend}
           onClick={(e) => {

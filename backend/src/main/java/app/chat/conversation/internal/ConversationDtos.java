@@ -56,11 +56,12 @@ final class ConversationDtos {
      * body 可以为空，但这时至少要有一个附件（在 MessageService 里检查）。
      * 带 stickerId 就是发贴纸：正文要为空、不能带附件。
      * linkPreview：正文里有网址时要不要带卡片，不写就是要（输入框里点了 × 就是 false）。
+     * keepOriginals：附件里图片、视频的原片一直留着（「原图」，ADR-0045），不写就是 7 天后只留压缩版。
      */
     record SendRequest(@NotNull UUID clientMsgId, @NotNull @Size(max = MAX_BODY) String body, UUID replyToId,
                        @Size(max = 50) List<@NotNull UUID> mentionIds, Boolean mentionsAll,
                        @Size(max = 10) List<@NotNull UUID> attachmentIds, UUID stickerId, Boolean linkPreview,
-                       @Valid FileQuoteRequest fileQuote, @Valid WorkCard workCard) {
+                       @Valid FileQuoteRequest fileQuote, @Valid WorkCard workCard, Boolean keepOriginals) {
     }
 
     /**

@@ -3870,7 +3870,7 @@
   position: relative;
   justify-content: center;
   margin-top: 4px;
-  padding: 12px 104px 14px;
+  padding: 12px 120px 14px;
   border-top: 1px solid rgb(255 255 255 / 0.06);
 }
 
@@ -4435,6 +4435,104 @@
   .viewer-slide img {
     border-radius: 0;
   }
+}
+
+/* 「原图」：样子照微信，小圆圈加两个字，没有底色和边框 */
+.keep-original {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--slate);
+  font: inherit;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.keep-original:hover,
+.keep-original[aria-checked='true'] {
+  color: var(--mist);
+}
+
+.keep-original-dot {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+.keep-original[aria-checked='true'] .keep-original-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.keep-original-dot svg {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+
+/* 发图预览的底是黑的（手机、没有聊天区域时），不跟主题走 */
+.viewer:not(.is-pane) .keep-original {
+  color: #f2f4f8;
+}
+
+/* 电脑上发送键在右下角，「原图」在左边对着它，缩略图还在正中间 */
+.send-preview.is-desktop .keep-original {
+  position: absolute;
+  top: 50%;
+  left: 24px;
+  margin-top: -16px;
+}
+
+@media (pointer: coarse) {
+  .keep-original {
+    min-height: 44px;
+  }
+
+  .send-preview.is-desktop .keep-original {
+    margin-top: -22px;
+  }
+}
+
+/* 手机上跟在待发的缩略图后面，底下直接就是聊天背景：垫一小块底，字才看得清 */
+.composer-photos-original {
+  flex: none;
+  align-self: flex-end;
+}
+
+.composer-photos-original .keep-original {
+  min-height: 32px;
+  padding: 0 12px 0 8px;
+  border-radius: 16px;
+  background: var(--deep);
+}
+
+/* 电脑上在发送键左边：「回车发送」那句先收起来，别的提示（传好再发、出错）往左让 */
+.composer .composer-box .keep-original {
+  align-self: center;
+  margin-left: auto;
+}
+
+.composer .composer-box .keep-original + .composer-send {
+  margin-left: 12px;
+}
+
+.composer:has(.composer-box .keep-original) .composer-hint-keys {
+  display: none;
+}
+
+.composer:has(.composer-box .keep-original) > .composer-hint {
+  right: calc(clamp(16px, 3vw, 28px) + 152px);
+  max-width: calc(100% - 460px);
 }
 
 /* 输入框上方待发的附件 */

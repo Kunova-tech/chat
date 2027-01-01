@@ -2,8 +2,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/client'
 import { editVideo } from '../api/files'
 import {
-  addFiles, draftFile, removeDraft, replaceDraftFile, retryUpload, setVideoEdit, takeDrafts, useAttachmentDrafts,
+  addFiles, draftFile, hasCompressedCopy, removeDraft, replaceDraftFile, retryUpload, sendDrafts, setKeepOriginal, setVideoEdit, takeDrafts,
+  useAttachmentDrafts,
 } from './attachmentDrafts'
+import { send } from './sync'
+
+vi.mock('./sync', () => ({ send: vi.fn(() => 'client-1') }))
 
 vi.mock('../api/files', async (original) => ({
   ...(await original<typeof import('../api/files')>()),
@@ -44,6 +48,32 @@ describe('attachment drafts', () => {
     return f
   }
   const GB = 1024 * 1024 * 1024
+
+  it('offers the original only for what the server compresses, and sends the choice with the message', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+    expect(hasCompressedCopy({ type: 'video/mp4', size: 10 })).toBe(true)
+    expect(hasCompressedCopy({ type: 'image/png', size: 600 * 1024 })).toBe(true)
+    expect(hasCompressedCopy({ type: 'image/png', size: 100 * 1024 })).toBe(false)
+    expect(hasCompressedCopy({ type: 'image/gif', size: 5 * 1024 * 1024 })).toBe(false)
+
+    const message = { text: '', replyTo: null, picked: [] as [string, string][], pickedAll: null }
+    addFiles('c1', [new File(['v'], 'a.mp4', { type: 'video/mp4' })])
+    setKeepOriginal('c1', true)
+    // 选了以后再加的也是；编辑换了文件也还是
+    addFiles('c1', [new File(['v'], 'b.mp4', { type: 'video/mp4' })])
+    replaceDraftFile('c1', drafts()[0].key, new File(['w'], 'a2.mp4', { type: 'video/mp4' }))
+    expect(drafts().map((d) => d.original)).toEqual([true, true])
+    await vi.waitFor(() => expect(drafts().every((d) => d.status === 'done')).toBe(true))
+    sendDrafts('c1', message)
+    expect(vi.mocked(send).mock.lastCall![1]).toMatchObject({ keepOriginals: true })
+
+    // 下一条照默认的来
+    addFiles('c1', [new File(['v'], 'c.mp4', { type: 'video/mp4' })])
+    await vi.waitFor(() => expect(drafts().every((d) => d.status === 'done')).toBe(true))
+    sendDrafts('c1', message)
+    expect(vi.mocked(send).mock.lastCall![1]).not.toHaveProperty('keepOriginals')
+  })
 
   it('an edited video is cut on the server after the upload, and only the cut one is sent', async () => {
     URL.createObjectURL = vi.fn(() => 'blob:clip')
